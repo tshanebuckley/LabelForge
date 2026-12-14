@@ -73,8 +73,29 @@ try {
         'no' | & $am.FullName create avd -n $avd -k $image -d 'pixel_7' --force; Check 'avdmanager'
     } else { Write-Host 'already exists' }
 
+    Step 'Emulator keyboard (use the PC keyboard inside Android)'
+    $avdHome = if ($env:ANDROID_AVD_HOME) { $env:ANDROID_AVD_HOME } else { Join-Path $env:USERPROFILE '.android\avd' }
+    $config = Join-Path $avdHome "$avd.avd\config.ini"
+    $keyboardChanged = $false
+    if (Test-Path $config) {
+        $lines = @(Get-Content $config)
+        if (-not ($lines | Where-Object { $_ -match '^hw\.keyboard\s*=\s*yes' })) {
+            $lines = @($lines | Where-Object { $_ -notmatch '^hw\.keyboard\s*=' }) + 'hw.keyboard=yes'
+            Set-Content -Path $config -Value $lines -Encoding ASCII
+            $keyboardChanged = $true
+            Write-Host 'Turned on hw.keyboard (the emulator reads this at start-up).'
+        } else { Write-Host 'already on' }
+    } else { Write-Host "config.ini not found at $config" -ForegroundColor Yellow }
+
     Step "Starting the emulator (graphics: $gpu)"
     $running = (& $adb devices) -match '^emulator-\d+\s+device'
+    if ($running -and $keyboardChanged) {
+        Write-Host 'Restarting the emulator so the keyboard setting takes effect...'
+        & $adb -e emu kill | Out-Null
+        $wait = (Get-Date).AddSeconds(60)
+        while (((& $adb devices) -match '^emulator-\d+') -and (Get-Date) -lt $wait) { Start-Sleep -Seconds 2 }
+        $running = $false
+    }
     if (-not $running) {
         $emuArgs = @('-avd', $avd, '-gpu', $gpu, '-no-snapshot', '-no-boot-anim')
         if (-not (Test-Path $bootedMarker)) {

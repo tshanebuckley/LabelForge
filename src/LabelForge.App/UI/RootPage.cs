@@ -35,7 +35,7 @@ public sealed class RootPage : ContentPage
             var button = new Button
             {
                 Text = _meta[i].Title, CornerRadius = 0, BorderWidth = 0, FontSize = 15,
-                HeightRequest = 52, Padding = new Thickness(8, 0), BackgroundColor = Colors.Transparent,
+                MinimumHeightRequest = 52, Padding = new Thickness(4, 0), BackgroundColor = Colors.Transparent,
                 ImageSource = new FontImageSource { Glyph = _meta[i].Icon, FontFamily = Theme.IconFont, Size = 20 },
                 ContentLayout = new Button.ButtonContentLayout(Button.ButtonContentLayout.ImagePosition.Left, 8),
             };
@@ -69,6 +69,24 @@ public sealed class RootPage : ContentPage
         };
 
         ShowTab(0);
+    }
+
+    private bool? _iconOnly;
+
+    /// <summary>On narrow screens (phone upright) tabs show icons only; names stay as tooltips and screen-reader text.</summary>
+    protected override void OnSizeAllocated(double width, double height)
+    {
+        base.OnSizeAllocated(width, height);
+        var iconOnly = width < 560;
+        if (iconOnly == _iconOnly) return;
+        _iconOnly = iconOnly;
+        for (var i = 0; i < _buttons.Count; i++)
+        {
+            var b = _buttons[i].Button;
+            b.Text = iconOnly ? "" : _meta[i].Title;
+            ((FontImageSource)b.ImageSource).Size = iconOnly ? 26 : 20;
+            b.ContentLayout = new Button.ButtonContentLayout(Button.ButtonContentLayout.ImagePosition.Left, iconOnly ? 0 : 8);
+        }
     }
 
     public void ShowTab(int index)

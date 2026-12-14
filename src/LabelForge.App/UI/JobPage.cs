@@ -51,6 +51,14 @@ public sealed class JobPage : TabView
     private readonly Button _printButton = Theme.FilledButton("Print", Theme.Icons.Print);
 
     private readonly Grid _body = new() { ColumnSpacing = 24 };
+    private readonly Grid _topBar = new() { ColumnSpacing = 12, RowSpacing = 6 };
+    private readonly Label _pageTitle = Theme.Title("Print labels");
+    private readonly Label _templateCaption = new Label { Text = "Template", VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurfaceVariant);
+    private readonly Button _saveWide = Theme.Outlined("Save as template", Theme.Icons.Save);
+    private readonly Button _saveIcon = Theme.Icon(Theme.Icons.Save, "Save as template (Ctrl+S)");
+    private bool? _compactTop;
+    // label length
+    private readonly VerticalStackLayout _lengthHost = new() { Spacing = 4 };
     private readonly ScrollView _leftScroll = new();
     private readonly ScrollView _rightScroll = new();
     private readonly ScrollView _singleScroll = new();
@@ -86,17 +94,13 @@ public sealed class JobPage : TabView
             if (_templatePicker.SelectedIndex >= 0 && _templatePicker.SelectedIndex < _entries.Count)
                 LoadTemplate(_entries[_templatePicker.SelectedIndex].Id);
         };
-        var save = Theme.Outlined("Save as template", Theme.Icons.Save);
-        ToolTipProperties.SetText(save, "Keep this layout with the values you entered (Ctrl+S)");
-        save.Clicked += async (_, _) => await SaveAsTemplateAsync();
-        var topBar = new Grid
-        {
-            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
-            ColumnSpacing = 16, Padding = new Thickness(20, 12),
-        }.Bg(Theme.Surface);
-        topBar.Add(Theme.Title("Print labels"), 0, 0);
-        topBar.Add(new HorizontalStackLayout { Spacing = 8, Children = { new Label { Text = "Template", VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurfaceVariant), _templatePicker } }, 1, 0);
-        topBar.Add(save, 2, 0);
+        _saveWide.Clicked += async (_, _) => await SaveAsTemplateAsync();
+        _saveIcon.Clicked += async (_, _) => await SaveAsTemplateAsync();
+        ToolTipProperties.SetText(_saveWide, "Keep this layout with the values you entered (Ctrl+S)");
+        _topBar.Padding = new Thickness(16, 10);
+        _topBar.Bg(Theme.Surface);
+        ArrangeTopBar(compact: true);
+        var topBar = _topBar;
 
         // ----- left: details + conditions
         var addCondition = Theme.Outlined("Add condition", Theme.Icons.Add);
@@ -112,6 +116,7 @@ public sealed class JobPage : TabView
             Children =
             {
                 Theme.SectionTitle("On the label"),
+                _lengthHost,
                 Theme.Secondary("Choose what's printed. Lines you switch off are still saved in the QR code when it's on."),
                 _onLabelHost,
             },
@@ -192,6 +197,45 @@ public sealed class JobPage : TabView
         base.OnSizeAllocated(width, height);
         var wide = width >= 900;
         if (wide != _wide) ArrangeBody(wide);
+        var compact = width < 700;
+        if (compact != _compactTop) ArrangeTopBar(compact);
+    }
+
+    /// <summary>Wide: title · template picker · "Save as template". Narrow (phone upright): title + save icon, picker below at full width.</summary>
+    private void ArrangeTopBar(bool compact)
+    {
+        _compactTop = compact;
+        _topBar.Children.Clear();
+        _topBar.RowDefinitions.Clear();
+        _topBar.ColumnDefinitions.Clear();
+        if (compact)
+        {
+            _topBar.ColumnDefinitions.Add(new(GridLength.Star));
+            _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
+            _topBar.RowDefinitions.Add(new(GridLength.Auto));
+            _topBar.RowDefinitions.Add(new(GridLength.Auto));
+            _templatePicker.MinimumWidthRequest = 0;
+            _templatePicker.HorizontalOptions = LayoutOptions.Fill;
+            _pageTitle.VerticalOptions = LayoutOptions.Center;
+            _topBar.Add(_pageTitle, 0, 0);
+            _topBar.Add(_saveIcon, 1, 0);
+            _topBar.Add(_templatePicker, 0, 1);
+            Grid.SetColumnSpan(_templatePicker, 2);
+        }
+        else
+        {
+            _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
+            _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
+            _topBar.ColumnDefinitions.Add(new(GridLength.Star));
+            _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
+            _templatePicker.MinimumWidthRequest = 260;
+            _templatePicker.HorizontalOptions = LayoutOptions.Start;
+            Grid.SetColumnSpan(_templatePicker, 1);
+            _topBar.Add(_pageTitle, 0, 0);
+            _topBar.Add(_templateCaption, 1, 0);
+            _topBar.Add(_templatePicker, 2, 0);
+            _topBar.Add(_saveWide, 3, 0);
+        }
     }
 
     private void ArrangeBody(bool wide)
@@ -282,6 +326,7 @@ public sealed class JobPage : TabView
         _templateInfo.Text = (string.IsNullOrWhiteSpace(_schema.Description) ? "" : _schema.Description + "\n") +
                              $"{g.TapeWidthMm:0.##} mm tape · {length}";
 
+        ApplyRememberedLength();
         _form = new DynamicForm(_schema, _values, skipKeys: _schema.Qr?.ShowIf is { } qk ? new[] { qk } : null);
         _form.Changed += QueueReplan;
         _detailsHost.Children.Clear();
@@ -298,13 +343,11 @@ public sealed class JobPage : TabView
     {
         _onLabelHost.Children.Clear();
         if (_schema is null || _values is null) return;
-        var any = false;
         for (var i = 0; i < _schema.Lines.Count; i++)
         {
             var line = _schema.Lines[i];
             if (!line.Toggle) continue;
             var id = FieldValues.LineId(_schema, i);
-            any = true;
             _onLabelHost.Add(SwitchRow(line.Label ?? line.Text, !_values.HiddenLines.Contains(id), on =>
             {
                 if (on) _values.HiddenLines.Remove(id); else _values.HiddenLines.Add(id);
@@ -313,11 +356,79 @@ public sealed class JobPage : TabView
         }
         if (_schema.Qr?.ShowIf is { } qrKey && _schema.Fields.FirstOrDefault(f => f.Key == qrKey) is { } qrField)
         {
-            any = true;
             var note = _schema.Qr.Content == "all" ? " (all details)" : "";
             _onLabelHost.Add(SwitchRow(qrField.DisplayLabel + note, _values[qrKey] is true, on => { _values[qrKey] = on; QueueReplan(); }));
         }
-        _onLabelCard.IsVisible = any;
+        _onLabelCard.IsVisible = true; // the length control is always there
+        BuildLengthControl();
+    }
+
+    private string LengthPrefKey => $"maxlen:{_schema?.Id}";
+
+    /// <summary>Applies a length remembered for this template (set with the control below) to the loaded template.</summary>
+    private void ApplyRememberedLength()
+    {
+        if (_schema is null) return;
+        var saved = Preferences.Get(LengthPrefKey, -1.0);
+        if (saved <= 0) return;
+        if (_schema.Label.LengthMode == "fixed") _schema.Label.FixedLengthMm = saved;
+        else _schema.Label.MaxLengthMm = Math.Max(saved, _schema.Label.MinLengthMm);
+    }
+
+    /// <summary>
+    /// "Maximum label length" stepper (or "Label length" for fixed-length templates). Labels stay as short as their
+    /// text allows; text that doesn't fit is shrunk, down to the template's minimum text size. Remembered per template.
+    /// </summary>
+    private void BuildLengthControl()
+    {
+        _lengthHost.Children.Clear();
+        if (_schema is null) return;
+        var g = _schema.Label;
+        var isFixed = g.LengthMode == "fixed";
+        double Current() => isFixed ? g.FixedLengthMm : g.MaxLengthMm;
+        var min = isFixed ? 5 : Math.Max(5, g.MinLengthMm);
+        const double max = 150;
+
+        var entry = new Entry
+        {
+            Text = Current().ToString("0.#", System.Globalization.CultureInfo.InvariantCulture),
+            Keyboard = Keyboard.Numeric, HorizontalTextAlignment = TextAlignment.Center, MinimumWidthRequest = 80,
+        };
+        SemanticProperties.SetDescription(entry, isFixed ? "Label length in millimetres" : "Maximum label length in millimetres");
+        void Set(double v)
+        {
+            v = Math.Clamp(Math.Round(v, 1), min, max);
+            if (isFixed) g.FixedLengthMm = v; else g.MaxLengthMm = v;
+            Preferences.Set(LengthPrefKey, v);
+            QueueReplan();
+        }
+        entry.TextChanged += (_, a) =>
+        {
+            if (double.TryParse(a.NewTextValue, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v >= min && v <= max)
+                Set(v);
+        };
+        var minus = Theme.Icon("\ue15b", "1 mm shorter");
+        var plus = Theme.Icon(Theme.Icons.Add, "1 mm longer");
+        minus.Clicked += (_, _) => entry.Text = Math.Clamp(Current() - 1, min, max).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        plus.Clicked += (_, _) => entry.Text = Math.Clamp(Current() + 1, min, max).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+        var row = Theme.Wrap(minus, entry, plus, new Label { Text = "mm", VerticalOptions = LayoutOptions.Center, Margin = new Thickness(4, 0, 12, 0) }.Fg(Theme.OnSurfaceVariant));
+        var reset = Theme.TextButton("Template default");
+        reset.Clicked += (_, _) =>
+        {
+            Preferences.Remove(LengthPrefKey);
+            if (_schema is null) return;
+            var original = _repo.Load(_schema.Id).Label;
+            entry.Text = (isFixed ? original.FixedLengthMm : original.MaxLengthMm).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            Preferences.Remove(LengthPrefKey);
+        };
+        row.Children.Add(reset);
+
+        _lengthHost.Add(Theme.FieldLabel(isFixed ? "Label length" : "Maximum label length"));
+        _lengthHost.Add(row);
+        _lengthHost.Add(Theme.Secondary(isFixed
+            ? "Every label is exactly this long."
+            : $"Labels are only as long as their text needs ({min:0.#} mm at least), up to this length. Longer text is set smaller."));
     }
 
     private static Grid SwitchRow(string text, bool on, Action<bool> changed)

@@ -22,7 +22,7 @@ public sealed class ConditionsPage : TabView
         restore.Clicked += async (_, _) =>
         {
             if (!await DisplayAlert("Restore built-in conditions?",
-                    "Resets the built-in conditions (Treatment, Genotype, Timepoint, Sex, Stain, Antibody stain, Section, Staining panel, Tissue, Cell line, Organoid type, Organoid age) to their original values. Your other conditions are kept.",
+                    "Resets the built-in conditions (Antibody stain, Section, Staining panel, Cell line, Organoid type, Organoid age) to their original values. Your other conditions are kept.",
                     "Restore", "Cancel")) return;
             _repo.RestoreBuiltIns(overwrite: true);
         };

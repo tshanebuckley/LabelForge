@@ -14,7 +14,7 @@
     <Compile Include="../../src/LabelForge.App/Services/StripRenderer.cs" Link="App/StripRenderer.cs" />
     <Compile Include="../../src/LabelForge.App/Services/SkiaTextMeasurer.cs" Link="App/SkiaTextMeasurer.cs" />
     <Compile Include="../../src/LabelForge.App/Services/PrintJobBuilder.cs" Link="App/PrintJobBuilder.cs" />
-    <None Include="../../templates/*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="templates" />
+    <None Include="../../templates/**/*.json" CopyToOutputDirectory="PreserveNewest" Link="templates/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="3.116.1" />

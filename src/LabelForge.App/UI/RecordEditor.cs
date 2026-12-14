@@ -93,7 +93,20 @@ public sealed class RecordListEditor : VerticalStackLayout
 public sealed class RecordForm : FlexLayout
 {
     private const string OtherItem = "Other…";
+    private readonly List<View> _simpleFields = new();
+    private int _columns;
     public event Action? Changed;
+
+    /// <summary>1 column on a phone held upright, 2 on wider screens, 3-4 on a docked monitor.</summary>
+    protected override void OnSizeAllocated(double width, double height)
+    {
+        base.OnSizeAllocated(width, height);
+        var cols = width switch { < 420 => 1, < 700 => 2, < 1000 => 3, _ => 4 };
+        if (cols == _columns || width <= 0) return;
+        _columns = cols;
+        foreach (var v in _simpleFields)
+            FlexLayout.SetBasis((BindableObject)v, new Microsoft.Maui.Layouts.FlexBasis(1f / cols - 0.001f, true));
+    }
 
     public RecordForm(ConditionDef def, ConditionRecord rec, ConditionLibrary lib, int depth)
     {
@@ -121,9 +134,10 @@ public sealed class RecordForm : FlexLayout
             var control = f.Type == FieldKinds.Dropdown ? DropdownControl(f, rec) : TextControl(f, rec);
             var stack = new VerticalStackLayout
             {
-                Spacing = 2, Margin = new Thickness(0, 0, 12, 6), WidthRequest = 190,
+                Spacing = 2, Margin = new Thickness(0, 0, 12, 6),
                 Children = { Theme.FieldLabel(f.DisplayLabel, f.Required), control },
             };
+            _simpleFields.Add(stack);
             Children.Add(stack);
         }
     }

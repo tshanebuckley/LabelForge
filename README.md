@@ -128,7 +128,10 @@ any number of templates. Each condition shows up on the Print tab as **its own s
   suggestions). Values can have a **short form** printed with `{key|short}` (Vehicle → Veh) to keep labels short.
 - **Optional conditions** have a trash button on their section and come back with **Add condition**.
 
-Built-ins: Treatment, Genotype, Timepoint, Sex, Stain, Tissue. A template lists the conditions it uses:
+Built-ins: Antibody stain, Section, Staining panel, Cell line, Organoid type, Organoid age. More examples
+(Treatment, Genotype, Timepoint, Sex, Stain, Tissue) are in `conditions/examples`, and two more templates
+(standard slide, 1.5 ml tube) in `templates/examples`. Import them on the Templates tab ("Import file" or
+"Paste JSON"); a condition file goes into the app's conditions folder. A template lists the conditions it uses:
 
 ```jsonc
 "conditions": [
@@ -160,12 +163,19 @@ Template features this uses: `"forEach": "panel.sections"` repeats a line per it
 `{stains}`, plus `{i}`); `{panel.name}` reads a field; lines with `"toggle": true` get a switch;
 `"qr": { "content": "all", "sizeMm": 12 }`.
 
+## Label length
+
+The "On the label" card has **Maximum label length** (− / + in 1 mm steps, or type it). Labels stay as short as
+their text needs, up to that length; longer text is set smaller. The value is remembered per template and is kept
+by "Save as template". "Template default" goes back to the template's own value.
+
 ## UI conventions
 
 The interface follows Material Design 3 and WCAG 2.2 AA: 48×48 touch targets, a visible label on every input,
 errors shown in words next to the control they belong to (plus a summary in the preview), icon-only buttons with
 spoken descriptions and tooltips, light and dark themes with sufficient contrast, and one primary action per
-screen ("Print N labels" in the bottom bar).
+screen ("Print N labels" in the bottom bar). On narrow screens (a phone held upright) the tabs show icons only,
+the top bar stacks, and multi-field forms drop to one column.
 
 ## Templates (schemas)
 

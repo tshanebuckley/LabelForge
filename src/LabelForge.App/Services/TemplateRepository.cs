@@ -2,10 +2,17 @@ using LabelForge.Core.Schema;
 
 namespace LabelForge.App.Services;
 
-/// <summary>Templates live as JSON files in the app's data folder; built-ins are copied there on first start.</summary>
+/// <summary>
+/// Templates live as JSON files in the app's data folder. The built-in template (organoid slide) is copied there on
+/// first start. The calibration label is read straight from the app package and isn't listed with the templates.
+/// Other examples (standard slide, 1.5 ml tube) are in the repository under templates/examples for import.
+/// </summary>
 public sealed class TemplateRepository
 {
-    public static readonly string[] BuiltIn = { "slide-standard", "slide-organoid", "tube-1-5ml", "calibration" };
+    public static readonly string[] BuiltIn = { "slide-organoid" };
+
+    /// <summary>Earlier built-ins that are no longer defaults; removed from the data folder once (v4).</summary>
+    private static readonly string[] Retired = { "slide-standard", "tube-1-5ml", "calibration" };
 
     public SchemaStore Store { get; } = new(Path.Combine(FileSystem.AppDataDirectory, "templates"));
 
@@ -14,22 +21,11 @@ public sealed class TemplateRepository
 
     public void EnsureSeeded()
     {
-        if (!Preferences.Get("seeded-v1", false))
+        if (!Preferences.Get("seeded-v4", false))
         {
+            foreach (var id in Retired) Store.Delete(id);
             RestoreBuiltIns(overwrite: false);
-            Preferences.Set("seeded-v1", true);
-        }
-        // v2: built-in templates now use the condition library instead of free-text list fields.
-        if (!Preferences.Get("seeded-v2", false))
-        {
-            RestoreBuiltIns(overwrite: true);
-            Preferences.Set("seeded-v2", true);
-        }
-        // v3: adds the organoid slide template (sections & stains); existing templates are kept.
-        if (!Preferences.Get("seeded-v3", false))
-        {
-            RestoreBuiltIns(overwrite: false);
-            Preferences.Set("seeded-v3", true);
+            Preferences.Set("seeded-v4", true);
         }
     }
 
@@ -40,12 +36,17 @@ public sealed class TemplateRepository
         foreach (var id in BuiltIn)
         {
             if (!overwrite && Store.Exists(id)) continue;
-            using var stream = FileSystem.OpenAppPackageFileAsync($"templates/{id}.json").GetAwaiter().GetResult();
-            using var reader = new StreamReader(stream);
-            var schema = SchemaJson.Parse(reader.ReadToEnd());
-            if (Store.Save(schema).IsValid) n++;
+            if (Store.Save(LoadPackaged(id)).IsValid) n++;
         }
         return n;
+    }
+
+    /// <summary>A template bundled with the app (e.g. "calibration"), not from the data folder.</summary>
+    public LabelSchema LoadPackaged(string id)
+    {
+        using var stream = FileSystem.OpenAppPackageFileAsync($"templates/{id}.json").GetAwaiter().GetResult();
+        using var reader = new StreamReader(stream);
+        return SchemaJson.Parse(reader.ReadToEnd());
     }
 
     public IReadOnlyList<SchemaStore.Entry> List() => Store.List();

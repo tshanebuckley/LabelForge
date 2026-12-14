@@ -25,10 +25,10 @@ public sealed class TemplatesPage : TabView
         pasteButton.Clicked += async (_, _) => await ImportFromClipboardAsync();
         var fileButton = Theme.Outlined("Import file", Theme.Icons.Upload);
         fileButton.Clicked += async (_, _) => await ImportFromFileAsync();
-        var restoreButton = Theme.TextButton("Restore built-ins", Theme.Icons.Restore);
+        var restoreButton = Theme.TextButton("Restore built-in", Theme.Icons.Restore);
         restoreButton.Clicked += async (_, _) =>
         {
-            if (!await DisplayAlert("Restore built-in templates?", "This overwrites the built-in templates (slide, 1.5 ml tube, calibration) with the originals. Your own templates are kept.", "Restore", "Cancel")) return;
+            if (!await DisplayAlert("Restore built-in templates?", "This resets the built-in Organoid slide template to its original. Your own templates are kept.", "Restore", "Cancel")) return;
             _repo.RestoreBuiltIns(overwrite: true);
             Changed();
         };
@@ -186,24 +186,25 @@ public sealed class TemplatesPage : TabView
           "id": "my-template",
           "name": "My template",
           "description": "",
-          "label": { "tapeWidthMm": 12.7, "lengthMode": "auto", "minLengthMm": 8, "maxLengthMm": 30, "maxFontMm": 3.0, "cutGuides": "ticks", "cutBetween": "none" },
+          "label": { "tapeWidthMm": 19.05, "lengthMode": "auto", "minLengthMm": 10, "maxLengthMm": 25, "maxFontMm": 3.0, "cutGuides": "ticks", "cutBetween": "none" },
           "conditions": [
-            { "ref": "treatment" },
-            { "ref": "timepoint", "optional": true, "enabled": false }
+            { "ref": "cell_line" },
+            { "ref": "organoid_age", "optional": true }
           ],
           "fields": [
-            { "key": "count", "type": "integer", "label": "Copies of each", "default": 1, "min": 1, "max": 50 },
-            { "key": "start", "type": "integer", "label": "First number", "default": 1, "format": "00" }
+            { "key": "count", "type": "integer", "label": "Labels", "default": 1, "min": 1, "max": 50 },
+            { "key": "start", "type": "integer", "label": "First number", "default": 1, "format": "000" }
           ],
           "repeat": {
             "axes": [ { "name": "k", "from": 1, "to": "count" } ],
             "counter": { "name": "n", "start": "start" }
           },
           "lines": [
-            { "text": "#{n} {treatment|short}", "size": 1.2, "bold": true },
-            { "text": "{today:yyMMdd} {timepoint}", "size": 0.9 }
+            { "text": "#{n} {today:yyMMdd}", "size": 1.1, "bold": true },
+            { "text": "{cell_line} {organoid_age}", "size": 1.0 }
           ]
         }
         """;
+
 
 }

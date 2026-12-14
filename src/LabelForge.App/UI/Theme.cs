@@ -77,7 +77,7 @@ public static class Theme
         new Label { Text = text, FontSize = 22, FontAttributes = FontAttributes.Bold }.Fg(OnSurface);
 
     public static Label SectionTitle(string text) =>
-        new Label { Text = text, FontSize = 17, FontAttributes = FontAttributes.Bold, Margin = new Thickness(0, 0, 0, 2) }.Fg(OnSurface);
+        new Label { Text = text, FontSize = 17, FontAttributes = FontAttributes.Bold, Margin = new Thickness(0, 0, 0, 2), LineBreakMode = LineBreakMode.WordWrap }.Fg(OnSurface);
 
     public static Label Body(string text, double size = 15) =>
         new Label { Text = text, FontSize = size, LineBreakMode = LineBreakMode.WordWrap }.Fg(OnSurface);
@@ -188,6 +188,7 @@ public static class Theme
             Text = glyph, FontFamily = IconFont, FontSize = 22, Padding = 0,
             WidthRequest = Touch, HeightRequest = Touch, CornerRadius = 24,
             BackgroundColor = Colors.Transparent, BorderWidth = 0,
+            FontAutoScalingEnabled = false, // a glyph in a fixed 48×48 box; large system text would clip it
         };
         var c = danger ? Error : OnSurfaceVariant;
         b.SetAppThemeColor(Button.TextColorProperty, c.L, c.D);
@@ -201,8 +202,8 @@ public static class Theme
     {
         var b = new Button
         {
-            Text = text, CornerRadius = 8, BorderWidth = 1, Padding = new Thickness(12, 0),
-            HeightRequest = 40, MinimumHeightRequest = 40, FontSize = 14, BackgroundColor = Colors.Transparent,
+            Text = text, CornerRadius = 8, BorderWidth = 1, Padding = new Thickness(12, 6),
+            MinimumHeightRequest = 40, FontSize = 14, BackgroundColor = Colors.Transparent,
             Margin = new Thickness(0, 4, 8, 4), // 40 high + 8 vertical spacing ≥ the 48 target
         };
         b.SetAppThemeColor(Button.BorderColorProperty, OutlineVariant.L, OutlineVariant.D);

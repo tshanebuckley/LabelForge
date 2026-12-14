@@ -41,7 +41,8 @@ public sealed class ConditionSection : ContentView
         var kind = Theme.Tag(def.IsSet ? "Set" : "Single", accent: def.IsSet);
         _count.Fg(Theme.OnSurfaceVariant);
         var header = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
-        var titleRow = new HorizontalStackLayout { Spacing = 8, Children = { title, kind } };
+        kind.Margin = new Thickness(8, 0, 0, 0);
+        var titleRow = Theme.Wrap(title, kind); // wraps instead of squeezing long names
         var titleBlock = new VerticalStackLayout
         {
             Spacing = 2,
@@ -183,9 +184,16 @@ public sealed class ConditionSection : ContentView
             else
             {
                 var text = new Label { Text = value, FontSize = 16, VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurface);
-                valueView = shortForm == value
-                    ? text
-                    : new HorizontalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Center, Children = { text, Theme.Tag($"label: {shortForm}") } };
+                text.LineBreakMode = LineBreakMode.WordWrap;
+                if (shortForm == value) valueView = text;
+                else
+                {
+                    var tag = Theme.Tag($"label: {shortForm}");
+                    tag.Margin = new Thickness(8, 2, 0, 2);
+                    var wrap = Theme.Wrap(text, tag);
+                    wrap.VerticalOptions = LayoutOptions.Center;
+                    valueView = wrap;
+                }
             }
 
             var up = Theme.Icon(Theme.Icons.Up, $"Move {value} up");

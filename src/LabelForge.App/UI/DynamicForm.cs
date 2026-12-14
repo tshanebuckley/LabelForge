@@ -63,7 +63,7 @@ public sealed class DynamicForm : VerticalStackLayout
             case FieldTypes.Integer:
             {
                 // Stepper: −  [value]  +   (works with touch, mouse and keyboard; ±1 within min/max)
-                var entry = new Entry { Text = (Values[f.Key] as int?)?.ToString() ?? "", Keyboard = Keyboard.Numeric, HorizontalTextAlignment = TextAlignment.Center, WidthRequest = 96 };
+                var entry = new Entry { Text = (Values[f.Key] as int?)?.ToString() ?? "", Keyboard = Keyboard.Numeric, HorizontalTextAlignment = TextAlignment.Center, MinimumWidthRequest = 80 };
                 var minus = Theme.Icon("", $"Decrease {f.DisplayLabel}");   // remove
                 var plus = Theme.Icon(Theme.Icons.Add, $"Increase {f.DisplayLabel}");
                 void Step(int d)
@@ -87,8 +87,8 @@ public sealed class DynamicForm : VerticalStackLayout
                     (null, int b) => $"up to {b}",
                     _ => "",
                 };
-                var row = new HorizontalStackLayout { Spacing = 4, Children = { minus, entry, plus } };
-                if (range.Length > 0) row.Add(new Label { Text = range, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(8, 0, 0, 0) }.Fg(Theme.OnSurfaceVariant));
+                var row = Theme.Wrap(minus, entry, plus);
+                if (range.Length > 0) row.Children.Add(new Label { Text = range, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(8, 0, 0, 0) }.Fg(Theme.OnSurfaceVariant));
                 return row;
             }
 

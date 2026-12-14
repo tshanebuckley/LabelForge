@@ -170,7 +170,7 @@ public sealed class ConditionEditorPage : ContentPage
             var index = i;
             var o = _options[i];
             var value = new Entry { Text = o.Value, Placeholder = "Value" };
-            var shortForm = new Entry { Text = o.Short, Placeholder = "Short form", WidthRequest = 130 };
+            var shortForm = new Entry { Text = o.Short, Placeholder = "Short" };
             SemanticProperties.SetDescription(value, $"Value {index + 1}");
             SemanticProperties.SetDescription(shortForm, $"Short form for value {index + 1}");
             value.TextChanged += (_, a) =>
@@ -190,7 +190,7 @@ public sealed class ConditionEditorPage : ContentPage
 
             var row = new Grid
             {
-                ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) },
+                ColumnDefinitions = { new(new GridLength(2, GridUnitType.Star)), new(new GridLength(1, GridUnitType.Star)), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) },
                 ColumnSpacing = 6,
             };
             row.Add(value, 0, 0); row.Add(shortForm, 1, 0); row.Add(up, 2, 0); row.Add(down, 3, 0); row.Add(del, 4, 0);

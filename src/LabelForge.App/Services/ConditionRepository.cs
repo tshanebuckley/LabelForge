@@ -5,7 +5,11 @@ namespace LabelForge.App.Services;
 /// <summary>The condition library: one JSON file per condition in the app's data folder.</summary>
 public sealed class ConditionRepository
 {
-    public static readonly string[] BuiltIn = { "treatment", "genotype", "timepoint", "sex", "stain", "tissue", "antibody_stain", "section", "panel", "cell_line", "organoid_type", "organoid_age" };
+    /// <summary>Built-ins: the organoid slide conditions.</summary>
+    public static readonly string[] BuiltIn = { "antibody_stain", "section", "panel", "cell_line", "organoid_type", "organoid_age" };
+
+    /// <summary>Earlier built-ins that are no longer defaults; removed once (v3). Examples remain in conditions/examples.</summary>
+    private static readonly string[] Retired = { "treatment", "genotype", "timepoint", "sex", "stain", "tissue" };
 
     private ConditionLibrary? _library;
 
@@ -15,17 +19,11 @@ public sealed class ConditionRepository
 
     public ConditionRepository()
     {
-        if (!Preferences.Get("conditions-seeded-v1", false))
+        if (!Preferences.Get("conditions-seeded-v3", false))
         {
+            foreach (var id in Retired) Store.Delete(id);
             RestoreBuiltIns(overwrite: false);
-            Preferences.Set("conditions-seeded-v1", true);
-        }
-        // v2: multi-field conditions for stained sections (antibody stain → section → panel) and organoid info.
-        if (!Preferences.Get("conditions-seeded-v2", false))
-        {
-            foreach (var id in new[] { "antibody_stain", "section", "panel", "cell_line", "organoid_type", "organoid_age" }) RestoreOne(id, overwrite: false);
-            Invalidate();
-            Preferences.Set("conditions-seeded-v2", true);
+            Preferences.Set("conditions-seeded-v3", true);
         }
     }
 

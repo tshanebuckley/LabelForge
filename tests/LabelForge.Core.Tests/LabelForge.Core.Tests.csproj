@@ -12,7 +12,8 @@
     <ProjectReference Include="../../src/LabelForge.Core/LabelForge.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="../../templates/*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="templates" />
-    <None Include="../../conditions/*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="conditions" />
+    <!-- Built-ins and the examples, all copied flat so tests can load any of them by id. -->
+    <None Include="../../templates/**/*.json" CopyToOutputDirectory="PreserveNewest" Link="templates/%(Filename)%(Extension)" />
+    <None Include="../../conditions/**/*.json" CopyToOutputDirectory="PreserveNewest" Link="conditions/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

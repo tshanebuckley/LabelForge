@@ -109,7 +109,7 @@ public sealed class PrinterPage : TabView
     private async Task PrintCalibrationAsync()
     {
         if (!_printer.IsConnected) { await DisplayAlert("No printer", "Connect to the printer first.", "OK"); return; }
-        var schema = _repo.Load("calibration");
+        var schema = _repo.LoadPackaged("calibration");
         var values = FieldValues.FromDefaults(schema, DateTime.Today);
         var exp = JobExpander.Expand(schema, values, DateTime.Today);
         var width = _printer.TapeWidthMm ?? schema.Label.TapeWidthMm;
