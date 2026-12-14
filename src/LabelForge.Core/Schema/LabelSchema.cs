@@ -54,8 +54,14 @@ public sealed class LabelGeometry
     /// <summary>Give every label in a batch the length of the longest one (neater, uses more tape).</summary>
     public bool UniformLength { get; set; } = false;
 
-    /// <summary>Use a condensed typeface: same height, roughly 20% shorter labels.</summary>
+    /// <summary>Older templates: true = condensed typeface. Superseded by <see cref="Font"/>.</summary>
     public bool Condensed { get; set; } = true;
+
+    /// <summary>Typeface: "condensed" (narrow, ~20% shorter labels), "sans", "mono" or "serif". Default from <see cref="Condensed"/>.</summary>
+    public string? Font { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string EffectiveFont => Font ?? (Condensed ? LabelFontNames.Condensed : LabelFontNames.Sans);
 
     /// <summary>
     /// Largest em size for text. Tape width is already paid for, but length isn't: smaller text means
@@ -78,6 +84,16 @@ public sealed class LabelGeometry
 
     /// <summary>Longest single strip sent to the printer; longer runs are split.</summary>
     public double MaxStripMm { get; set; } = 400;
+}
+
+/// <summary>Typeface choices for label text. The app maps each to the closest installed font on the device.</summary>
+public static class LabelFontNames
+{
+    public const string Condensed = "condensed", Sans = "sans", Mono = "mono", Serif = "serif";
+    public static readonly (string Id, string Name)[] All =
+    {
+        (Condensed, "Condensed (narrowest)"), (Sans, "Sans-serif"), (Mono, "Monospace"), (Serif, "Serif"),
+    };
 }
 
 public static class FieldTypes

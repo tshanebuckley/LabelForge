@@ -43,7 +43,6 @@ public sealed class TemplatesPage : TabView
                 Padding = new Thickness(20, 16, 20 + Theme.ScrollGutter, 16), Spacing = 12, MaximumWidthRequest = 900,
                 Children =
                 {
-                    Theme.Title("Templates"),
                     Theme.Secondary("A template is a label layout: its size, text lines, numbering and which conditions it uses."),
                     toolbar,
                     _list,

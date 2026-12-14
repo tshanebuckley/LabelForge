@@ -440,7 +440,7 @@ return failed == 0 ? 0 : 1;
 /// <summary>Roboto-like average advance widths: regular ~0.53 em, condensed ~0.44 em, bold +6%.</summary>
 sealed class ApproxMeasurer : ITextMeasurer
 {
-    public double MeasureWidthMm(string text, double fontSizeMm, bool bold, bool condensed)
+    public double MeasureWidthMm(string text, double fontSizeMm, bool bold, string font)
     {
         double em = 0;
         foreach (var c in text)
@@ -449,6 +449,8 @@ sealed class ApproxMeasurer : ITextMeasurer
                 ' ' => 0.25, 'i' or 'l' or 'I' or '.' or ',' or '|' or '!' => 0.25, 'm' or 'w' or 'M' or 'W' => 0.85,
                 >= '0' and <= '9' => 0.56, >= 'A' and <= 'Z' => 0.62, _ => 0.52,
             };
-        return em * fontSizeMm * (condensed ? 0.84 : 1.0) * (bold ? 1.06 : 1.0);
+        if (font == "mono") em = text.Length * 0.6;
+        var width = font switch { "condensed" => 0.84, "serif" => 0.95, _ => 1.0 };
+        return em * fontSizeMm * width * (bold ? 1.06 : 1.0);
     }
 }

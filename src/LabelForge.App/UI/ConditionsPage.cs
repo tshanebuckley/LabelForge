@@ -27,10 +27,9 @@ public sealed class ConditionsPage : TabView
             _repo.RestoreBuiltIns(overwrite: true);
         };
 
-        var header = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }, ColumnSpacing = 8 };
-        header.Add(Theme.Title("Conditions"), 0, 0);
-        header.Add(restore, 1, 0);
-        header.Add(add, 2, 0);
+        // No page title: the highlighted tab already says where you are.
+        var header = Theme.Wrap(add, restore);
+        add.Margin = new Thickness(0, 0, 8, 0);
 
         Content = new ScrollView
         {

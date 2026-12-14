@@ -27,6 +27,9 @@ internal static class WindowsKeyboard
         string? cmd = e.Key switch
         {
             VirtualKey.F5 => Shortcuts.Preview,
+            VirtualKey.Left when !ctrl => Shortcuts.Previous,
+            VirtualKey.Right when !ctrl => Shortcuts.Next,
+            VirtualKey.Escape => Shortcuts.Close,
             VirtualKey.P when ctrl => Shortcuts.Print,
             VirtualKey.S when ctrl => Shortcuts.Save,
             VirtualKey.R when ctrl => Shortcuts.Preview,

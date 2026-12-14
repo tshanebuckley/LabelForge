@@ -137,7 +137,7 @@ public sealed class LabelLayoutEngine
         var widths = new double[lines.Count];
         for (var i = 0; i < lines.Count; i++)
         {
-            var w = _measure.MeasureWidthMm(texts[i], sizes[i], lines[i].Bold, g.Condensed);
+            var w = _measure.MeasureWidthMm(texts[i], sizes[i], lines[i].Bold, g.EffectiveFont);
             if (w > maxTextW && w > 0)
             {
                 var shrunk = sizes[i] * maxTextW / w;
@@ -147,7 +147,7 @@ public sealed class LabelLayoutEngine
                     shrunk = Math.Min(sizes[i], g.MinFontMm);
                 }
                 sizes[i] = shrunk;
-                w = _measure.MeasureWidthMm(texts[i], sizes[i], lines[i].Bold, g.Condensed);
+                w = _measure.MeasureWidthMm(texts[i], sizes[i], lines[i].Bold, g.EffectiveFont);
             }
             if (sizes[i] < g.MinFontMm && texts[i].Length > 0)
                 layout.Warnings.Add($"Label {rec.Index}: line {i + 1} is only {sizes[i]:0.0} mm tall; it may be hard to read.");
@@ -172,7 +172,7 @@ public sealed class LabelLayoutEngine
             if (texts[i].Length > 0)
             {
                 layout.TextAligns.Add((layout.Ops.Count, lines[i].Align));
-                layout.Ops.Add(new TextOp(texts[i], textX, Math.Round(baseline, 3), Math.Round(sizes[i], 3), lines[i].Bold, g.Condensed, Math.Round(widths[i], 3)));
+                layout.Ops.Add(new TextOp(texts[i], textX, Math.Round(baseline, 3), Math.Round(sizes[i], 3), lines[i].Bold, g.EffectiveFont, Math.Round(widths[i], 3)));
             }
             y += share;
         }

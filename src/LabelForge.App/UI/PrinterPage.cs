@@ -58,7 +58,6 @@ public sealed class PrinterPage : TabView
                 Padding = new Thickness(20, 16, 20 + Theme.ScrollGutter, 16), Spacing = 10, MaximumWidthRequest = 900,
                 Children =
                 {
-                    Theme.Title("Printer"),
                     Theme.Card(_status),
                     Row(_search, reconnect, disconnect, refresh),
                     _found,

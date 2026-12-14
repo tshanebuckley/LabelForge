@@ -21,6 +21,9 @@ public class MainActivity : MauiAppCompatActivity
             string? cmd = e.KeyCode switch
             {
                 Keycode.F5 => Shortcuts.Preview,
+                Keycode.DpadLeft when !e.IsCtrlPressed => Shortcuts.Previous,
+                Keycode.DpadRight when !e.IsCtrlPressed => Shortcuts.Next,
+                Keycode.Escape => Shortcuts.Close,
                 Keycode.P when e.IsCtrlPressed => Shortcuts.Print,
                 Keycode.S when e.IsCtrlPressed => Shortcuts.Save,
                 Keycode.R when e.IsCtrlPressed => Shortcuts.Preview,

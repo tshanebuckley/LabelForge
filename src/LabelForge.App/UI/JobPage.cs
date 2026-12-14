@@ -52,7 +52,6 @@ public sealed class JobPage : TabView
 
     private readonly Grid _body = new() { ColumnSpacing = 24 };
     private readonly Grid _topBar = new() { ColumnSpacing = 12, RowSpacing = 6 };
-    private readonly Label _pageTitle = Theme.Title("Print labels");
     private readonly Label _templateCaption = new Label { Text = "Template", VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurfaceVariant);
     private readonly Button _saveWide = Theme.Outlined("Save as template", Theme.Icons.Save);
     private readonly Button _saveIcon = Theme.Icon(Theme.Icons.Save, "Save as template (Ctrl+S)");
@@ -144,7 +143,7 @@ public sealed class JobPage : TabView
             {
                 previewHeader, _stats, _errorBox, _warningBox,
                 new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = _strips, Padding = new Thickness(0, 0, 0, Theme.ScrollGutter) },
-                Theme.Secondary("Blue outlines show each label. Black ticks are scissor marks; the printer cuts at the ends of each strip."),
+                Theme.Secondary("Tap a label to see them one at a time. Blue outlines show each label; black ticks are scissor marks; the printer cuts at the ends of each strip."),
             },
         }));
 
@@ -201,7 +200,7 @@ public sealed class JobPage : TabView
         if (compact != _compactTop) ArrangeTopBar(compact);
     }
 
-    /// <summary>Wide: title · template picker · "Save as template". Narrow (phone upright): title + save icon, picker below at full width.</summary>
+    /// <summary>Wide: "Template" · picker · "Save as template". Narrow (phone upright): picker at full width + save icon.</summary>
     private void ArrangeTopBar(bool compact)
     {
         _compactTop = compact;
@@ -212,29 +211,23 @@ public sealed class JobPage : TabView
         {
             _topBar.ColumnDefinitions.Add(new(GridLength.Star));
             _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
-            _topBar.RowDefinitions.Add(new(GridLength.Auto));
-            _topBar.RowDefinitions.Add(new(GridLength.Auto));
             _templatePicker.MinimumWidthRequest = 0;
             _templatePicker.HorizontalOptions = LayoutOptions.Fill;
-            _pageTitle.VerticalOptions = LayoutOptions.Center;
-            _topBar.Add(_pageTitle, 0, 0);
+            Grid.SetColumnSpan(_templatePicker, 1);
+            _topBar.Add(_templatePicker, 0, 0);
             _topBar.Add(_saveIcon, 1, 0);
-            _topBar.Add(_templatePicker, 0, 1);
-            Grid.SetColumnSpan(_templatePicker, 2);
         }
         else
         {
-            _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
             _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
             _topBar.ColumnDefinitions.Add(new(GridLength.Star));
             _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
             _templatePicker.MinimumWidthRequest = 260;
             _templatePicker.HorizontalOptions = LayoutOptions.Start;
             Grid.SetColumnSpan(_templatePicker, 1);
-            _topBar.Add(_pageTitle, 0, 0);
-            _topBar.Add(_templateCaption, 1, 0);
-            _topBar.Add(_templatePicker, 2, 0);
-            _topBar.Add(_saveWide, 3, 0);
+            _topBar.Add(_templateCaption, 0, 0);
+            _topBar.Add(_templatePicker, 1, 0);
+            _topBar.Add(_saveWide, 2, 0);
         }
     }
 
@@ -363,72 +356,150 @@ public sealed class JobPage : TabView
         BuildLengthControl();
     }
 
-    private string LengthPrefKey => $"maxlen:{_schema?.Id}";
+    // ------------------------------------------------ size, text & margins
 
-    /// <summary>Applies a length remembered for this template (set with the control below) to the loaded template.</summary>
+    private string OverridesKey => $"label:{_schema?.Id}";
+    private bool _layoutOpen;
+
+    /// <summary>Per-template adjustments made on this screen (remembered on this device, kept by "Save as template").</summary>
+    private sealed class LabelOverrides
+    {
+        public double? Length { get; set; }       // max length (auto) or the length (fixed)
+        public string? Font { get; set; }
+        public double? MaxFont { get; set; }
+        public double? MinFont { get; set; }
+        public double? Margin { get; set; }
+        public double? LineSpacing { get; set; }
+    }
+
+    private LabelOverrides LoadOverrides()
+    {
+        var json = Preferences.Get(OverridesKey, (string?)null);
+        var o = json is null ? new LabelOverrides() : System.Text.Json.JsonSerializer.Deserialize<LabelOverrides>(json) ?? new LabelOverrides();
+        var oldLength = Preferences.Get($"maxlen:{_schema?.Id}", -1.0); // earlier versions kept only the length
+        if (o.Length is null && oldLength > 0) o.Length = oldLength;
+        return o;
+    }
+
+    private void SaveOverrides(LabelOverrides o) =>
+        Preferences.Set(OverridesKey, System.Text.Json.JsonSerializer.Serialize(o));
+
+    /// <summary>Applies this device's remembered adjustments to the freshly loaded template.</summary>
     private void ApplyRememberedLength()
     {
         if (_schema is null) return;
-        var saved = Preferences.Get(LengthPrefKey, -1.0);
-        if (saved <= 0) return;
-        if (_schema.Label.LengthMode == "fixed") _schema.Label.FixedLengthMm = saved;
-        else _schema.Label.MaxLengthMm = Math.Max(saved, _schema.Label.MinLengthMm);
+        var g = _schema.Label;
+        var o = LoadOverrides();
+        if (o.Length is double len && len > 0)
+        {
+            if (g.LengthMode == "fixed") g.FixedLengthMm = len; else g.MaxLengthMm = Math.Max(len, g.MinLengthMm);
+        }
+        if (o.Font is { } f && LabelFontNames.All.Any(x => x.Id == f)) g.Font = f;
+        if (o.MaxFont is double mx && mx > 0) g.MaxFontMm = mx;
+        if (o.MinFont is double mn && mn > 0) g.MinFontMm = Math.Min(mn, g.MaxFontMm);
+        if (o.Margin is double m && m >= 0 && m * 2 < g.TapeWidthMm) g.MarginMm = m;
+        if (o.LineSpacing is double ls && ls >= 0.8) g.LineSpacing = ls;
     }
 
     /// <summary>
-    /// "Maximum label length" stepper (or "Label length" for fixed-length templates). Labels stay as short as their
-    /// text allows; text that doesn't fit is shrunk, down to the template's minimum text size. Remembered per template.
+    /// Length (always shown) plus a "Text &amp; margins" panel: font, largest and smallest text size, margin and
+    /// line spacing. Changes apply to the preview at once and are remembered for this template.
     /// </summary>
     private void BuildLengthControl()
     {
         _lengthHost.Children.Clear();
         if (_schema is null) return;
         var g = _schema.Label;
+        var o = LoadOverrides();
         var isFixed = g.LengthMode == "fixed";
-        double Current() => isFixed ? g.FixedLengthMm : g.MaxLengthMm;
-        var min = isFixed ? 5 : Math.Max(5, g.MinLengthMm);
-        const double max = 150;
+        void Changed(Action<LabelOverrides> remember) { remember(o); SaveOverrides(o); QueueReplan(); }
 
-        var entry = new Entry
-        {
-            Text = Current().ToString("0.#", System.Globalization.CultureInfo.InvariantCulture),
-            Keyboard = Keyboard.Numeric, HorizontalTextAlignment = TextAlignment.Center, MinimumWidthRequest = 80,
-        };
-        SemanticProperties.SetDescription(entry, isFixed ? "Label length in millimetres" : "Maximum label length in millimetres");
-        void Set(double v)
-        {
-            v = Math.Clamp(Math.Round(v, 1), min, max);
-            if (isFixed) g.FixedLengthMm = v; else g.MaxLengthMm = v;
-            Preferences.Set(LengthPrefKey, v);
-            QueueReplan();
-        }
-        entry.TextChanged += (_, a) =>
-        {
-            if (double.TryParse(a.NewTextValue, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v >= min && v <= max)
-                Set(v);
-        };
-        var minus = Theme.Icon("\ue15b", "1 mm shorter");
-        var plus = Theme.Icon(Theme.Icons.Add, "1 mm longer");
-        minus.Clicked += (_, _) => entry.Text = Math.Clamp(Current() - 1, min, max).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
-        plus.Clicked += (_, _) => entry.Text = Math.Clamp(Current() + 1, min, max).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        // Length
+        var minLen = isFixed ? 5 : Math.Max(5, g.MinLengthMm);
+        _lengthHost.Add(Stepper(isFixed ? "Label length" : "Maximum label length",
+            isFixed ? "Every label is exactly this long."
+                    : $"Labels are only as long as their text needs ({minLen:0.#} mm at least), up to this length. Longer text is set smaller.",
+            () => isFixed ? g.FixedLengthMm : g.MaxLengthMm,
+            v => { if (isFixed) g.FixedLengthMm = v; else g.MaxLengthMm = v; Changed(x => x.Length = v); },
+            step: 1, min: minLen, max: 150, unit: "mm", format: "0.#"));
 
-        var row = Theme.Wrap(minus, entry, plus, new Label { Text = "mm", VerticalOptions = LayoutOptions.Center, Margin = new Thickness(4, 0, 12, 0) }.Fg(Theme.OnSurfaceVariant));
-        var reset = Theme.TextButton("Template default");
+        // Text & margins (collapsible)
+        var panel = new VerticalStackLayout { Spacing = 12, IsVisible = _layoutOpen, Margin = new Thickness(0, 4, 0, 0) };
+        var toggle = Theme.TextButton(_layoutOpen ? "Hide text & margins" : "Text & margins", Theme.Icons.Tune);
+        toggle.HorizontalOptions = LayoutOptions.Start;
+        toggle.Clicked += (_, _) =>
+        {
+            _layoutOpen = !_layoutOpen;
+            panel.IsVisible = _layoutOpen;
+            toggle.Text = _layoutOpen ? "Hide text & margins" : "Text & margins";
+        };
+
+        var fonts = LabelFontNames.All;
+        var fontPicker = new Picker { Title = "Font", ItemsSource = fonts.Select(f => f.Name).ToList() };
+        fontPicker.SelectedIndex = Math.Max(0, Array.FindIndex(fonts, f => f.Id == g.EffectiveFont));
+        fontPicker.SelectedIndexChanged += (_, _) =>
+        {
+            var id = fonts[Math.Max(0, fontPicker.SelectedIndex)].Id;
+            g.Font = id;
+            Changed(x => x.Font = id);
+        };
+        panel.Add(Theme.Field("Font", fontPicker, "Condensed fits the most text in the least tape.", out _));
+
+        static string Pt(double mm) => $"≈ {mm * 72 / 25.4:0.#} pt";
+        panel.Add(Stepper("Largest text size", "Text is never bigger than this. Smaller text means shorter labels.",
+            () => g.MaxFontMm, v => { g.MaxFontMm = v; if (g.MinFontMm > v) g.MinFontMm = v; Changed(x => { x.MaxFont = v; x.MinFont = g.MinFontMm; }); },
+            step: 0.1, min: 0.8, max: 8, unit: "mm", format: "0.0", hint: Pt));
+        panel.Add(Stepper("Smallest text size", "Text that doesn't fit is shrunk down to this size, then a warning is shown. Below about 1.3 mm it gets hard to read.",
+            () => g.MinFontMm, v => { g.MinFontMm = Math.Min(v, g.MaxFontMm); Changed(x => x.MinFont = g.MinFontMm); },
+            step: 0.1, min: 0.6, max: 8, unit: "mm", format: "0.0", hint: Pt));
+        panel.Add(Stepper("Margin", "Blank border on every side of each label.",
+            () => g.MarginMm, v => { g.MarginMm = v; Changed(x => x.Margin = v); },
+            step: 0.1, min: 0, max: Math.Max(0.1, Math.Floor((g.TapeWidthMm / 2 - 1) * 10) / 10), unit: "mm", format: "0.0"));
+        panel.Add(Stepper("Line spacing", "Distance between lines, relative to the text size.",
+            () => g.LineSpacing, v => { g.LineSpacing = v; Changed(x => x.LineSpacing = v); },
+            step: 0.05, min: 0.8, max: 1.6, unit: "×", format: "0.00"));
+
+        var reset = Theme.Outlined("Use template defaults", Theme.Icons.Restore);
+        reset.HorizontalOptions = LayoutOptions.Start;
         reset.Clicked += (_, _) =>
         {
-            Preferences.Remove(LengthPrefKey);
-            if (_schema is null) return;
-            var original = _repo.Load(_schema.Id).Label;
-            entry.Text = (isFixed ? original.FixedLengthMm : original.MaxLengthMm).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
-            Preferences.Remove(LengthPrefKey);
+            Preferences.Remove(OverridesKey);
+            Preferences.Remove($"maxlen:{_schema?.Id}");
+            if (_schema is not null) LoadTemplate(_schema.Id, keepValues: true);
         };
-        row.Children.Add(reset);
+        panel.Add(reset);
 
-        _lengthHost.Add(Theme.FieldLabel(isFixed ? "Label length" : "Maximum label length"));
-        _lengthHost.Add(row);
-        _lengthHost.Add(Theme.Secondary(isFixed
-            ? "Every label is exactly this long."
-            : $"Labels are only as long as their text needs ({min:0.#} mm at least), up to this length. Longer text is set smaller."));
+        _lengthHost.Add(toggle);
+        _lengthHost.Add(panel);
+    }
+
+    /// <summary>Label, −/value/+ row (typing works too), optional hint after the unit, and helper text.</summary>
+    private static View Stepper(string label, string helper, Func<double> get, Action<double> set,
+                                double step, double min, double max, string unit, string format, Func<double, string>? hint = null)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var entry = new Entry
+        {
+            Text = get().ToString(format, inv), Keyboard = Keyboard.Numeric,
+            HorizontalTextAlignment = TextAlignment.Center, MinimumWidthRequest = 80,
+        };
+        SemanticProperties.SetDescription(entry, $"{label} in {unit}");
+        var hintLabel = new Label { VerticalOptions = LayoutOptions.Center, Margin = new Thickness(8, 0, 0, 0) }.Fg(Theme.OnSurfaceVariant);
+        void ShowHint() => hintLabel.Text = hint?.Invoke(get()) ?? "";
+        ShowHint();
+        entry.TextChanged += (_, a) =>
+        {
+            if (!double.TryParse(a.NewTextValue, System.Globalization.NumberStyles.Float, inv, out var v) || v < min || v > max) return;
+            set(Math.Round(v, 2));
+            ShowHint();
+        };
+        string Next(int dir) => Math.Clamp(Math.Round(get() + dir * step, 2), min, max).ToString(format, inv);
+        var minus = Theme.Icon("\ue15b", $"Decrease {label.ToLowerInvariant()}");
+        var plus = Theme.Icon(Theme.Icons.Add, $"Increase {label.ToLowerInvariant()}");
+        minus.Clicked += (_, _) => entry.Text = Next(-1);
+        plus.Clicked += (_, _) => entry.Text = Next(+1);
+        var row = Theme.Wrap(minus, entry, plus, new Label { Text = unit, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(4, 0, 0, 0) }.Fg(Theme.OnSurfaceVariant), hintLabel);
+        return new VerticalStackLayout { Spacing = 2, Children = { Theme.FieldLabel(label), row, Theme.Secondary(helper) } };
     }
 
     private static Grid SwitchRow(string text, bool on, Action<bool> changed)
@@ -559,16 +630,31 @@ public sealed class JobPage : TabView
             using var bmp = _renderer.Render(strip, PreviewDpi, showLabelOutlines: true);
             var png = StripRenderer.ToPng(bmp);
             _strips.Add(Theme.Secondary($"Strip {i + 1} · {strip.Labels.Count} label{S(strip.Labels.Count)} · {strip.LengthMm:0.#} mm", 12));
+            const double scale = 6.3; // ≈ 2× real size on a typical screen
+            var image = new Image
+            {
+                Source = ImageSource.FromStream(() => new MemoryStream(png)),
+                WidthRequest = strip.LengthMm * scale,
+                HeightRequest = strip.WidthMm * scale,
+                Aspect = Aspect.Fill,
+            };
+            // Tap a label to look through all labels one at a time.
+            var tap = new TapGestureRecognizer();
+            var thisStrip = strip;
+            tap.Tapped += async (_, e) =>
+            {
+                var xMm = (e.GetPosition(image)?.X ?? 0) / scale;
+                var hit = thisStrip.Labels.FirstOrDefault(l => xMm >= l.OffsetMm && xMm < l.OffsetMm + l.Label.LengthMm).Label
+                          ?? thisStrip.Labels[0].Label;
+                await OpenViewerAsync(hit);
+            };
+            image.GestureRecognizers.Add(tap);
+            SemanticProperties.SetDescription(image, $"Strip {i + 1}. Tap to view labels one by one.");
+            ToolTipProperties.SetText(image, "Click to view labels one at a time");
             _strips.Add(new Border
             {
                 StrokeThickness = 1, HorizontalOptions = LayoutOptions.Start, BackgroundColor = Colors.White,
-                Content = new Image
-                {
-                    Source = ImageSource.FromStream(() => new MemoryStream(png)),
-                    WidthRequest = strip.LengthMm * 6.3,   // ≈ 2× real size on a typical screen
-                    HeightRequest = strip.WidthMm * 6.3,
-                    Aspect = Aspect.Fill,
-                },
+                Content = image,
             }.WithStroke(Theme.OutlineVariant));
         }
         if (_plan.Strips.Count > MaxPreviewStrips)
@@ -576,6 +662,14 @@ public sealed class JobPage : TabView
 
         UpdatePrintButton();
         UpdateStatus();
+    }
+
+    private async Task OpenViewerAsync(LabelLayout? start = null)
+    {
+        if (_plan is null || _plan.Labels.Count == 0) return;
+        var ordered = _plan.Strips.SelectMany(s => s.Labels.Select(l => l.Label)).ToList();
+        var index = start is null ? 0 : Math.Max(0, ordered.IndexOf(start));
+        await Navigation.PushModalAsync(new LabelViewerPage(_plan, _renderer, index), animated: false);
     }
 
     private static View Stat(string value, string caption) =>

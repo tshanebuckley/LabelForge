@@ -47,7 +47,7 @@ public sealed class StripRenderer
                 // Draw at real device-pixel size: glyph spacing at a tiny nominal size, scaled up, comes out uneven.
                 canvas.Save();
                 canvas.Scale(1 / pxPerMm);
-                using (var font = LabelFonts.CreateFont(t.Bold, t.Condensed, (float)(t.FontSizeMm * pxPerMm)))
+                using (var font = LabelFonts.CreateFont(t.Bold, t.Font, (float)(t.FontSizeMm * pxPerMm)))
                 {
                     font.Edging = SKFontEdging.Alias;
                     canvas.DrawText(t.Text, (float)(t.X * pxPerMm), (float)(t.BaselineY * pxPerMm), SKTextAlign.Left, font, paint);

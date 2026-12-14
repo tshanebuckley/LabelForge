@@ -163,11 +163,18 @@ Template features this uses: `"forEach": "panel.sections"` repeats a line per it
 `{stains}`, plus `{i}`); `{panel.name}` reads a field; lines with `"toggle": true` get a switch;
 `"qr": { "content": "all", "sizeMm": 12 }`.
 
-## Label length
+## Label length, text and margins
 
 The "On the label" card has **Maximum label length** (− / + in 1 mm steps, or type it). Labels stay as short as
 their text needs, up to that length; longer text is set smaller. The value is remembered per template and is kept
-by "Save as template". "Template default" goes back to the template's own value.
+by "Save as template". Under **Text & margins**: font (condensed, sans-serif, monospace, serif), largest and
+smallest text size (text that doesn't fit shrinks down to the smallest, then warns), margin and line spacing.
+"Use template defaults" undoes all of these. In templates the font is `"label": { "font": "condensed" }`.
+
+## Looking through the labels
+
+Tap (or click) a label in the preview to open it full screen. Swipe left and right, use the ‹ › buttons or the
+arrow keys to step through every label in the job; Esc closes.
 
 ## UI conventions
 

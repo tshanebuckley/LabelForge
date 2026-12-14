@@ -4,14 +4,15 @@ namespace LabelForge.Core.Layout;
 public interface ITextMeasurer
 {
     /// <summary>Advance width in mm of <paramref name="text"/> at em size <paramref name="fontSizeMm"/>.</summary>
-    double MeasureWidthMm(string text, double fontSizeMm, bool bold, bool condensed);
+    /// <param name="font">One of <see cref="Schema.LabelFontNames"/>.</param>
+    double MeasureWidthMm(string text, double fontSizeMm, bool bold, string font);
 }
 
 /// <summary>Something to draw. Coordinates in mm; x runs along the tape, y across it (0 = top edge).</summary>
 public abstract record DrawOp;
 
 /// <summary>Text drawn with its baseline at <see cref="BaselineY"/>, em size <see cref="FontSizeMm"/>.</summary>
-public sealed record TextOp(string Text, double X, double BaselineY, double FontSizeMm, bool Bold, bool Condensed, double WidthMm) : DrawOp;
+public sealed record TextOp(string Text, double X, double BaselineY, double FontSizeMm, bool Bold, string Font, double WidthMm) : DrawOp;
 
 /// <summary>A square QR code with its top-left corner at (X, Y).</summary>
 public sealed record QrOp(string Text, double X, double Y, double SizeMm) : DrawOp;

@@ -1,4 +1,5 @@
 using LabelForge.App.Services;
+using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Layout;
 using LabelForge.Core.Schema;
@@ -11,13 +12,26 @@ var measurer = new SkiaTextMeasurer();
 var renderer = new StripRenderer();
 var tpl = Path.Combine(AppContext.BaseDirectory, "templates");
 const int Dpi = 300;
+var lib = new ConditionStore(Path.Combine(AppContext.BaseDirectory, "conditions")).LoadLibrary();
 
-foreach (var (id, width, qr) in new[] { ("slide-standard", 19.05, false), ("tube-1-5ml", 12.7, true), ("calibration", 19.05, false) })
+foreach (var (id, width, qr) in new[] { ("slide-standard", 19.05, false), ("tube-1-5ml", 12.7, true), ("calibration", 19.05, false), ("slide-organoid", 19.05, false) })
 {
     var s = SchemaJson.Parse(File.ReadAllText(Path.Combine(tpl, id + ".json")));
-    var v = FieldValues.FromDefaults(s, today);
+    var v = FieldValues.FromDefaults(s, lib, today);
     if (qr) v["qr"] = true;
-    var plan = PrintPlanner.Build(s, JobExpander.Expand(s, v, today).Labels, v, width, measurer);
+    if (id == "slide-organoid")
+    {
+        v["cell_line"] = "H9"; v["organoid_type"] = "Cortical"; v["organoid_age"] = "D45"; v["qr"] = true;
+        var sec = v.SetRecords("panel")[0].Items("sections");
+        var st = sec[0].Items("stains")[0];
+        st.Values["target"] = "SOX2"; st.Values["dilution"] = "1:500"; st.Values["host"] = "Rabbit"; st.Values["color"] = "Red";
+        var m = ConditionRecord.New(lib.Find("section")!, lib, sec);
+        m.Items("stains")[0].Values["target"] = "MAP2"; m.Items("stains")[0].Values["color"] = "Green";
+        sec.Add(m);
+    }
+    var exp = JobExpander.Expand(s, v, today, lib);
+    if (!exp.Ok) throw new Exception(id + ": " + string.Join("; ", exp.Errors));
+    var plan = PrintPlanner.Build(s, exp.Labels, v, width, measurer);
     foreach (var job in PrintJobBuilder.Build(plan, renderer, Dpi, 90))
     {
         // Same numbers the Brady adapter passes to PrintAsync (inches) and the simulator logs.
