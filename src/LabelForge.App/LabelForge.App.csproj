@@ -45,6 +45,10 @@
          and a stripped class only shows up as a crash on the phone. The APK is bigger, but it behaves like the
          debug build that was tested. -->
     <PublishTrimmed>false</PublishTrimmed>
+    <!-- AOT needs trimming on; without it the app starts with the JIT, like the tested debug build
+         (a little slower to open, no other difference). -->
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
     <AndroidLinkMode>None</AndroidLinkMode>
     <AndroidLinkTool></AndroidLinkTool>
   </PropertyGroup>
