@@ -32,6 +32,7 @@ internal static class WindowsKeyboard
             VirtualKey.Escape => Shortcuts.Close,
             VirtualKey.P when ctrl => Shortcuts.Print,
             VirtualKey.S when ctrl => Shortcuts.Save,
+            VirtualKey.O when ctrl => Shortcuts.Open,
             VirtualKey.R when ctrl => Shortcuts.Preview,
             VirtualKey.Number1 when ctrl => Shortcuts.TabPrint,
             VirtualKey.Number2 when ctrl => Shortcuts.TabConditions,

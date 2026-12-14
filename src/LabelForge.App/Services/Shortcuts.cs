@@ -8,6 +8,7 @@ public static class Shortcuts
     public const string Previous = "previous", Next = "next", Close = "close";
     public const string TabPrint = "tab-print", TabConditions = "tab-conditions", TabTemplates = "tab-templates", TabPrinter = "tab-printer";
     public const string Scan = "scan";
+    public const string Open = "open";
 
     /// <summary>Handlers return true if they handled the command.</summary>
     public static event Func<string, bool>? Handler;

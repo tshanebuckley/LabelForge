@@ -53,6 +53,15 @@
     <AndroidLinkTool></AndroidLinkTool>
   </PropertyGroup>
 
+  <!-- Sign-in client IDs, built in by the release workflow from the repository's Actions variables (not secrets:
+       an installed app can't keep these private, and they only identify the app). Empty = enter them in the app. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="GitHubClientId" Value="$(LabelForgeGitHubClientId)" />
+    <AssemblyMetadata Include="GoogleClientId" Value="$(LabelForgeGoogleClientId)" />
+    <AssemblyMetadata Include="GoogleClientSecret" Value="$(LabelForgeGoogleClientSecret)" />
+    <AssemblyMetadata Include="LibraryRepo" Value="$(LabelForgeLibraryRepo)" />
+  </ItemGroup>
+
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon.svg" Color="#1F4E79" />
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#1F4E79" BaseSize="128,128" />

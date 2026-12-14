@@ -26,6 +26,7 @@ public class MainActivity : MauiAppCompatActivity
                 Keycode.Escape => Shortcuts.Close,
                 Keycode.P when e.IsCtrlPressed => Shortcuts.Print,
                 Keycode.S when e.IsCtrlPressed => Shortcuts.Save,
+                Keycode.O when e.IsCtrlPressed => Shortcuts.Open,
                 Keycode.R when e.IsCtrlPressed => Shortcuts.Preview,
                 Keycode.Num1 when e.IsCtrlPressed => Shortcuts.TabPrint,
                 Keycode.Num2 when e.IsCtrlPressed => Shortcuts.TabConditions,

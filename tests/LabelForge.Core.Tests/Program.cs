@@ -17,6 +17,7 @@ void Test(string name, Action body)
     catch (Exception ex) { failed++; Console.WriteLine($"  FAIL  {name}\n        {ex.Message}"); }
 }
 void Eq<T>(T expected, T actual, string what = "") { if (!EqualityComparer<T>.Default.Equals(expected, actual)) throw new Exception($"{what} expected <{expected}> got <{actual}>"); }
+bool Throws(Action a) { try { a(); return false; } catch { return true; } }
 void True(bool c, string what) { if (!c) throw new Exception(what); }
 
 Console.WriteLine("LabelForge.Core tests");
@@ -529,6 +530,57 @@ Test("QR text reads back into fields", () =>
     True(q.Entries.Any(e => e.Key == "organoid_age" && e.Value == "day 45"), "age");
     True(QrData.Parse("https://example.com") is null && QrData.Parse("") is null, "other codes are not ours");
     Eq("Date sectioned", QrData.Humanize("date_sectioned"));
+});
+
+
+Test("saved run: round trip keeps values, records, switches and overrides", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    v["date_collected"] = new DateTime(2026, 10, 30);
+    v["slides"] = 6;
+    v["qr"] = true;
+    v.Disabled.Remove("treatment");
+    v.HiddenLines.Remove("sectioned");
+    var tr = v.SetRecords("treatment"); tr.Clear();
+    var t = ConditionRecord.New(lib.Find("treatment")!, lib);
+    var ag = t.Items("agents"); ag.Clear();
+    var a1 = ConditionRecord.New(lib.Find("agent")!, lib); a1.Values["name"] = "5BVdU"; a1.Values["conc"] = "10";
+    ag.Add(a1); tr.Add(t);
+    var before = JobExpander.Expand(s, v, today, lib);
+    True(before.Ok, string.Join("; ", before.Errors));
+
+    var run = SavedRun.Capture("Ctx stain", s, v, lib, "{\"Length\":22}", before.Labels.Count);
+    var back = SavedRun.FromJson(run.ToJson());
+    Eq("Ctx stain", back.Name);
+    Eq("slide-organoid", back.TemplateId);
+    True(back.ConditionCopies.Any(c => c["id"]?.ToString() == "agent"), "nested conditions are copied");
+    True(back.TemplateCopy?["id"]?.ToString() == "slide-organoid", "template copy");
+    Eq(22, back.Overrides!["Length"]!.GetValue<int>());
+    True(back.Summary.Contains("6 labels") && back.Summary.Contains("H9"), back.Summary);
+
+    var restored = back.Restore(Load("slide-organoid"), lib, new DateTime(2027, 1, 1), out var notes);
+    True(notes.Count == 0, string.Join("; ", notes));
+    Eq(new DateTime(2026, 10, 30), restored["date_collected"], "date kept, not today");
+    True(!restored.Disabled.Contains("treatment") && restored.Disabled.Contains("virus_infection"), "switches");
+    True(!restored.HiddenLines.Contains("sectioned"), "lines");
+    var after = JobExpander.Expand(Load("slide-organoid"), restored, today, lib);
+    Eq(string.Join("\n", before.Labels.Select(l => l.AllData)), string.Join("\n", after.Labels.Select(l => l.AllData)), "same labels");
+
+    True(Throws(() => SavedRun.FromJson("{\"id\":\"x\"}")), "other JSON rejected");
+    True(back.FileName.EndsWith(".labelforge-run.json") && back.FileName.StartsWith("Ctx stain"), back.FileName);
+});
+
+Test("saved run: template changed since saving", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    var run = SavedRun.FromJson(SavedRun.Capture("old", s, v, lib).ToJson());
+    var changed = Load("slide-organoid");
+    changed.Fields.RemoveAll(f => f.Key == "date_sectioned");
+    var restored = run.Restore(changed, lib, today, out var notes);
+    True(notes.Any(n => n.Contains("date_sectioned")), string.Join("; ", notes));
+    True(JobExpander.Expand(changed, restored, today, lib).Ok, "still prints");
 });
 
 // Export display lists for visual inspection (rendered by tools/render_preview.py).

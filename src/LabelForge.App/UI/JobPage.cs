@@ -56,6 +56,11 @@ public sealed class JobPage : TabView
     private readonly Label _templateCaption = new Label { Text = "Template", VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurfaceVariant);
     private readonly Button _saveWide = Theme.Outlined("Save as template", Theme.Icons.Save);
     private readonly Button _saveIcon = Theme.Icon(Theme.Icons.Save, "Save as template (Ctrl+S)");
+    private readonly Button _runsWide = Theme.Outlined("Saved runs", Theme.Icons.History);
+    private readonly Button _runsIcon = Theme.Icon(Theme.Icons.History, "Saved runs: save, open or delete (Ctrl+O)");
+    private readonly RunRepository _runs;
+    private string? _currentRunId;   // the saved run this screen was opened from, if any
+    private string? _currentRunName;
     private bool? _compactTop;
     // label length
     private readonly VerticalStackLayout _lengthHost = new() { Spacing = 4 };
@@ -76,9 +81,9 @@ public sealed class JobPage : TabView
     private bool _suppressPicker;
 
     public JobPage(TemplateRepository repo, ConditionRepository conditions, AppState state, AppSettings settings,
-                   IPrinterService printer, ITextMeasurer measurer, StripRenderer renderer)
+                   IPrinterService printer, ITextMeasurer measurer, StripRenderer renderer, RunRepository runs)
     {
-        _repo = repo; _conditions = conditions; _state = state; _settings = settings;
+        _repo = repo; _conditions = conditions; _state = state; _settings = settings; _runs = runs;
         _printer = printer; _measurer = measurer; _renderer = renderer;
         Title = "Print";
         this.Bg(Theme.Background);
@@ -92,10 +97,16 @@ public sealed class JobPage : TabView
         {
             if (_suppressPicker) return;
             if (_templatePicker.SelectedIndex >= 0 && _templatePicker.SelectedIndex < _entries.Count)
+            {
+                _currentRunId = _currentRunName = null; // a different template starts a new run
                 LoadTemplate(_entries[_templatePicker.SelectedIndex].Id);
+            }
         };
         _saveWide.Clicked += async (_, _) => await SaveAsTemplateAsync();
         _saveIcon.Clicked += async (_, _) => await SaveAsTemplateAsync();
+        _runsWide.Clicked += async (_, _) => await OpenRunsAsync();
+        _runsIcon.Clicked += async (_, _) => await OpenRunsAsync();
+        ToolTipProperties.SetText(_runsWide, "Save this run, or open an earlier one (Ctrl+O)");
         ToolTipProperties.SetText(_saveWide, "Keep this layout with the values you entered (Ctrl+S)");
         _topBar.Padding = new Thickness(16, 10);
         _topBar.Bg(Theme.Surface);
@@ -222,23 +233,28 @@ public sealed class JobPage : TabView
         {
             _topBar.ColumnDefinitions.Add(new(GridLength.Star));
             _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
+            _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
             _templatePicker.MinimumWidthRequest = 0;
             _templatePicker.HorizontalOptions = LayoutOptions.Fill;
             Grid.SetColumnSpan(_templatePicker, 1);
             _topBar.Add(_templatePicker, 0, 0);
-            _topBar.Add(_saveIcon, 1, 0);
+            _topBar.Add(_runsIcon, 1, 0);
+            _topBar.Add(_saveIcon, 2, 0);
         }
         else
         {
             _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
             _topBar.ColumnDefinitions.Add(new(GridLength.Star));
             _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
+            _topBar.ColumnDefinitions.Add(new(GridLength.Auto));
+            _topBar.ColumnSpacing = 8;
             _templatePicker.MinimumWidthRequest = 260;
             _templatePicker.HorizontalOptions = LayoutOptions.Start;
             Grid.SetColumnSpan(_templatePicker, 1);
             _topBar.Add(_templateCaption, 0, 0);
             _topBar.Add(_templatePicker, 1, 0);
-            _topBar.Add(_saveWide, 2, 0);
+            _topBar.Add(_runsWide, 2, 0);
+            _topBar.Add(_saveWide, 3, 0);
         }
     }
 
@@ -282,6 +298,7 @@ public sealed class JobPage : TabView
         {
             case Shortcuts.Print: _ = PrintAsync(); return true;
             case Shortcuts.Save: _ = SaveAsTemplateAsync(); return true;
+            case Shortcuts.Open: _ = OpenRunsAsync(); return true;
             case Shortcuts.Preview: Replan(); return true;
             default: return false;
         }
@@ -936,5 +953,76 @@ public sealed class JobPage : TabView
         if (!result.IsValid) { await DisplayAlert("Couldn't save", result.ToString(), "OK"); return; }
         _state.NotifyTemplatesChanged();
         _state.SelectTemplate(copy.Id);
+    }
+
+    // ------------------------------------------------ saved runs
+
+    private async Task OpenRunsAsync()
+    {
+        if (Navigation.ModalStack.Count > 0) return;
+        var defaultName = _currentRunName ?? $"{_schema?.Name ?? "Run"} {DateTime.Now:yyyy-MM-dd}";
+        await Navigation.PushModalAsync(new RunsPage(_runs, CaptureRun, OpenRunAsync, _currentRunId, defaultName), animated: false);
+    }
+
+    private SavedRun? CaptureRun(string name)
+    {
+        if (_schema is null || _values is null) return null;
+        LabelSchema template;
+        try { template = _repo.Load(_schema.Id); } catch { template = _schema; } // the template as saved, without this screen's adjustments
+        var run = SavedRun.Capture(name, template, _values, _conditions.Library,
+                                   Preferences.Get(OverridesKey, (string?)null), _plan?.Labels.Count ?? 0);
+        _currentRunName = run.Name;
+        _currentRunId ??= run.Id;
+        if (_currentRunId != run.Id) run.Id = _currentRunId; // RunsPage decides between "update" and "save as new"
+        return run;
+    }
+
+    private async Task OpenRunAsync(SavedRun run)
+    {
+        var notes = new List<string>();
+        // Conditions the run needs but this phone doesn't have: add them from the run's copies.
+        var library = _conditions.Library;
+        foreach (var copy in run.ConditionCopies)
+        {
+            var id = copy["id"]?.ToString();
+            if (id is null || library.Find(id) is not null) continue;
+            try
+            {
+                var r = _conditions.Save(ConditionStore.Parse(copy.ToJsonString()));
+                notes.Add(r.IsValid ? $"Added the condition \"{copy["name"]}\" from the run." : $"Condition \"{id}\" from the run has problems: {string.Join("; ", r.Errors)}");
+            }
+            catch (Exception ex) { notes.Add($"Couldn't add condition \"{id}\": {ex.Message}"); }
+        }
+
+        // The template: this phone's copy if it has one, otherwise the copy in the run.
+        LabelSchema schema;
+        try { schema = _repo.Load(run.TemplateId); }
+        catch
+        {
+            if (run.TemplateCopy is null) { await DisplayAlert("Template missing", $"This run uses the template \"{run.TemplateName}\", which isn't on this phone.", "OK"); return; }
+            var install = await DisplayAlert("Template missing",
+                $"This run uses \"{run.TemplateName}\", which isn't on this phone. Add it from the copy saved with the run?", "Add template", "Cancel");
+            if (!install) return;
+            schema = SchemaJson.Parse(run.TemplateCopy.ToJsonString());
+            var saved = _repo.Save(schema);
+            if (!saved.IsValid) { await DisplayAlert("Couldn't add the template", string.Join("\n", saved.Errors), "OK"); return; }
+            notes.Add($"Added the template \"{schema.Name}\" from the run.");
+            ReloadTemplateList();
+        }
+
+        var values = run.Restore(schema, _conditions.Library, DateTime.Today, out var restoreNotes);
+        notes.AddRange(restoreNotes);
+        if (run.Overrides is not null) Preferences.Set($"label:{schema.Id}", run.Overrides.ToJsonString());
+
+        _values = values;
+        _currentRunId = run.Id;
+        _currentRunName = run.Name;
+        var idx = _entries.FindIndex(e => e.Id == schema.Id);
+        _suppressPicker = true;
+        try { if (idx >= 0) _templatePicker.SelectedIndex = idx; }
+        finally { _suppressPicker = false; }
+        LoadTemplate(schema.Id, keepValues: true);
+
+        if (notes.Count > 0) await DisplayAlert($"Opened \"{run.Name}\"", string.Join("\n", notes), "OK");
     }
 }

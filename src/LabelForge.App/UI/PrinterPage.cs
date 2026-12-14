@@ -18,7 +18,8 @@ public sealed class PrinterPage : TabView
     private readonly Button _search = new() { Text = "Search for printers" };
     private readonly VerticalStackLayout _found = new() { Spacing = 6 };
 
-    public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer)
+    public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer,
+                       CloudConfig cloud, GoogleDriveService drive, GitHubLibraryService github)
     {
         _printer = printer; _settings = settings; _repo = repo; _measurer = measurer;
         Title = "Printer";
@@ -76,6 +77,9 @@ public sealed class PrinterPage : TabView
                     Note("Used only for the estimate on the Print tab. To measure lead-in: print the calibration label and subtract 30 mm from the length of tape that came out."),
                     Labeled("Lead-in/trailer per job (mm)", NumberEntry(_settings.LeaderMm, v => _settings.LeaderMm = v)),
                     Labeled("Label length the stock app would use (mm), for comparison", NumberEntry(_settings.DefaultAppLabelMm, v => _settings.DefaultAppLabelMm = v)),
+
+                    Header("Accounts & sharing"),
+                    new AccountsView(cloud, drive, github),
                 },
             },
         };

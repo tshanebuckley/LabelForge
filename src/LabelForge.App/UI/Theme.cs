@@ -41,6 +41,8 @@ public static class Theme
         public const string Add = "", Delete = "", Print = "", Refresh = "", Save = "";
         public const string Close = "", Edit = "", Copy = "", Share = "", Upload = "";
         public const string Scan = "\uf206", Flash = "\ue3e7";
+        public const string FolderOpen = "\ue2c8", Cloud = "\ue2bd", CloudUpload = "\ue2c3", CloudDownload = "\ue2c0", CloudOff = "\ue2c1";
+        public const string History = "\ue889", Login = "\uea77", Logout = "\ue9ba", Download = "\uf090", Public = "\ue80b", OpenInNew = "\ue89e";
         public const string Restore = "", Bluetooth = "", LinkOff = "", Warning = "";
         public const string Error = "", Check = "", Tune = "", Search = "";
         public const string Up = "", Down = "", Info = "", Paste = "", Label = "";

@@ -10,9 +10,12 @@ public sealed class ConditionsPage : TabView
     private readonly TemplateRepository _templates;
     private readonly VerticalStackLayout _list = new() { Spacing = 12 };
 
-    public ConditionsPage(ConditionRepository repo, TemplateRepository templates)
+    private readonly GitHubLibraryService _github;
+    private readonly AppState _state;
+
+    public ConditionsPage(ConditionRepository repo, TemplateRepository templates, GitHubLibraryService github, AppState state)
     {
-        _repo = repo; _templates = templates;
+        _repo = repo; _templates = templates; _github = github; _state = state;
         Title = "Conditions";
         this.Bg(Theme.Background);
 
@@ -28,7 +31,11 @@ public sealed class ConditionsPage : TabView
         };
 
         // No page title: the highlighted tab already says where you are.
-        var header = Theme.Wrap(add, restore);
+        var library = Theme.Outlined("Shared library", Theme.Icons.Public);
+        library.Clicked += async (_, _) =>
+            await Navigation.PushModalAsync(new LibraryPage(_github, _templates, _repo, _state, "conditions"), animated: false);
+        library.Margin = new Thickness(0, 0, 8, 0);
+        var header = Theme.Wrap(add, library, restore);
         add.Margin = new Thickness(0, 0, 8, 0);
 
         Content = new ScrollView
@@ -112,6 +119,8 @@ public sealed class ConditionsPage : TabView
                 copy.Id = _repo.Store.UniqueId(copy.Name);
                 _repo.Save(copy);
             };
+            var publish = Theme.Icon(Theme.Icons.CloudUpload, $"Publish {c.DisplayName} to the shared library");
+            publish.Clicked += async (_, _) => await LibraryPage.PublishConditionAsync(_github, _repo, c.Id);
             var del = Theme.Icon(Theme.Icons.Delete, $"Delete {c.DisplayName}", danger: true);
             del.Clicked += async (_, _) =>
             {
@@ -120,9 +129,12 @@ public sealed class ConditionsPage : TabView
                 if (await DisplayAlert("Delete condition?", msg, "Delete", "Cancel")) _repo.Delete(c.Id);
             };
 
-            var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) } };
-            head.Add(Theme.SectionTitle(c.DisplayName), 0, 0);
-            head.Add(edit, 1, 0); head.Add(dup, 2, 0); head.Add(del, 3, 0);
+            // Title on its own line, buttons under it: long names never get squeezed.
+            var head = new VerticalStackLayout
+            {
+                Spacing = 0,
+                Children = { Theme.SectionTitle(c.DisplayName), new HorizontalStackLayout { Spacing = 0, Children = { edit, dup, publish, del } } },
+            };
 
             _list.Add(Theme.Card(new VerticalStackLayout
             {

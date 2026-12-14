@@ -230,6 +230,42 @@ No Google account or Play Store needed: the app is a signed APK attached to a Gi
 
 The APK contains Brady's SDK; check Brady's SDK licence before making the repository or its releases public.
 
+## Saved runs (and Google Drive)
+
+The clock icon at the top of the Print screen (Ctrl+O) opens **Saved runs**:
+
+- **Save** keeps everything on the Print screen: the template, every value and record (sections, stains, infections, treatments), the on/off switches and the label settings. *Update this run* overwrites the run you opened; *Save as new* keeps both.
+- **Open** puts a run back on the Print screen, to print the same labels again or as the starting point for the next staining. A run carries a copy of its template and conditions, so it also opens on a phone that doesn't have them.
+- **Delete** removes it from this phone, or moves it to Google Drive's trash (restorable for 30 days), or both.
+
+Signed in to Google Drive (Printer tab → Accounts & sharing), runs are also kept in a **LabelForge runs** folder in your Drive and listed on every device you sign in on. LabelForge asks only for the `drive.file` permission: it can see the files it created, nothing else in your Drive.
+
+## Shared library (GitHub)
+
+A public GitHub repository holding `templates/*.json` and `conditions/*.json` that anyone can import:
+
+- **Browse and import:** Templates or Conditions tab → *Shared library*. No account needed for a public library. Importing a template also imports the conditions it needs.
+- **Publish:** the cloud-upload icon on a template or condition. Needs a GitHub sign-in that can write to the library repository. Publishing a template also publishes the conditions it uses; unchanged files are skipped.
+- Lab mates without write access can still import; to contribute they can send you the file (share icon) or you can add them as collaborators on the library repository.
+
+## Accounts: one-time setup
+
+Sign-in uses each service's *device code* screen (you get a short code, approve in any browser), so it works on phones without Google services. Each service needs a client ID, which you make once and build into the app:
+
+**GitHub (shared library)**
+
+1. Create the library repository, e.g. `your-name/labelforge-library`, **public**, with a README so it has a `main` branch.
+2. github.com → Settings → Developer settings → OAuth Apps → *New OAuth App*. Name: LabelForge; homepage and callback URL: your library's URL (not used). Register, then tick **Enable Device Flow** and save. Copy the **Client ID** (no secret needed).
+
+**Google Drive (saved runs)**
+
+1. console.cloud.google.com → new project "LabelForge" → APIs & Services → Library → enable **Google Drive API**.
+2. OAuth consent screen (Google Auth Platform): External; app name LabelForge; your email. Data access / scopes: add `.../auth/drive.file`. Then **Publish app** (Audience → In production). `drive.file` doesn't need Google's review; while the app is left in *Testing*, only listed test users can sign in and sign-ins expire after 7 days.
+3. Clients → *Create client* → type **TVs and Limited Input devices**. Copy the client ID and client secret. (For this client type the "secret" isn't confidential; Google expects it to ship inside the app.)
+
+**Build them in:** in the LabelForge repository on github.com → Settings → Secrets and variables → Actions → **Variables** tab, add
+`LABELFORGE_GITHUB_CLIENT_ID`, `LABELFORGE_GOOGLE_CLIENT_ID`, `LABELFORGE_GOOGLE_CLIENT_SECRET` and `LABELFORGE_LIBRARY_REPO` (e.g. `your-name/labelforge-library`). The next release has them built in. Without them, enter the same values on the phone: Printer tab → Accounts & sharing → *Advanced*.
+
 ## UI conventions
 
 The interface follows Material Design 3 and WCAG 2.2 AA: 48×48 touch targets, a visible label on every input,

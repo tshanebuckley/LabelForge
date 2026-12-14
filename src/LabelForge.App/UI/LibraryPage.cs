@@ -1,0 +1,202 @@
+using LabelForge.App.Services;
+using LabelForge.Core.Conditions;
+using LabelForge.Core.Jobs;
+using LabelForge.Core.Schema;
+
+namespace LabelForge.App.UI;
+
+/// <summary>Browse the shared GitHub library and import templates or conditions.</summary>
+public sealed class LibraryPage : ContentPage
+{
+    private readonly GitHubLibraryService _github;
+    private readonly TemplateRepository _templates;
+    private readonly ConditionRepository _conditions;
+    private readonly AppState _state;
+    private readonly string _kind; // "templates" or "conditions"
+    private readonly VerticalStackLayout _list = new() { Spacing = 8 };
+    private readonly Label _status = Theme.Secondary("Loading…");
+
+    public LibraryPage(GitHubLibraryService github, TemplateRepository templates, ConditionRepository conditions, AppState state, string kind)
+    {
+        _github = github; _templates = templates; _conditions = conditions; _state = state; _kind = kind;
+        this.Bg(Theme.Background);
+        var close = Theme.Icon(Theme.Icons.Close, "Close (Esc)");
+        close.Clicked += async (_, _) => await Navigation.PopModalAsync(animated: false);
+        var refresh = Theme.Icon(Theme.Icons.Refresh, "Refresh");
+        refresh.Clicked += async (_, _) => await LoadAsync();
+        var top = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, Padding = new Thickness(4, 4, 4, 0) };
+        top.Add(close, 0, 0);
+        top.Add(new Label { Text = kind == "templates" ? "Shared templates" : "Shared conditions", FontSize = 18, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurface), 1, 0);
+        top.Add(refresh, 2, 0);
+        var body = new VerticalStackLayout
+        {
+            Padding = new Thickness(16, 8, 16 + Theme.ScrollGutter, 24), Spacing = 12, MaximumWidthRequest = 900,
+            Children = { Theme.Secondary($"From github.com/{_github.WebUrl.Replace("https://github.com/", "")}. Importing adds a copy to this phone; nothing is changed on GitHub."), _status, _list },
+        };
+        var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+        root.Add(top, 0, 0);
+        root.Add(new ScrollView { Content = body }, 0, 1);
+        Content = root;
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        Shortcuts.Handler += OnShortcut;
+        await LoadAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        Shortcuts.Handler -= OnShortcut;
+        base.OnDisappearing();
+    }
+
+    private bool OnShortcut(string cmd)
+    {
+        if (cmd != Shortcuts.Close) return false;
+        _ = Navigation.PopModalAsync(animated: false);
+        return true;
+    }
+
+    private async Task LoadAsync()
+    {
+        _list.Children.Clear();
+        _status.Text = "Loading…";
+        _status.Fg(Theme.OnSurfaceVariant);
+        try
+        {
+            var items = await _github.ListAsync(_kind);
+            _status.Text = items.Count == 0 ? "The library has nothing here yet. Publish from the list on the previous screen." : $"{items.Count} in the library.";
+            foreach (var item in items) _list.Add(Row(item));
+        }
+        catch (Exception ex)
+        {
+            _status.Text = ex.Message;
+            _status.Fg(Theme.Error);
+        }
+    }
+
+    private View Row(GitHubLibraryService.Item item)
+    {
+        var local = _kind == "templates"
+            ? _templates.List().Any(e => e.Id == item.Name)
+            : _conditions.Library.Find(item.Name) is not null;
+        var import = Theme.Tonal(local ? "Import again" : "Import", Theme.Icons.Download);
+        var detail = Theme.Secondary(local ? "Already on this phone (same id)." : "");
+        import.Clicked += async (_, _) =>
+        {
+            import.IsEnabled = false;
+            try { detail.Text = await ImportAsync(item); }
+            catch (Exception ex) { detail.Text = ex.Message; detail.Fg(Theme.Error); }
+            import.IsEnabled = true;
+        };
+        var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
+        g.Add(new VerticalStackLayout { Spacing = 2, Children = { Theme.SectionTitle(item.Name), detail } }, 0, 0);
+        g.Add(import, 1, 0);
+        import.VerticalOptions = LayoutOptions.Center;
+        return Theme.Card(g, 12);
+    }
+
+    private async Task<string> ImportAsync(GitHubLibraryService.Item item)
+    {
+        var json = await _github.DownloadAsync(item);
+        if (_kind == "conditions")
+        {
+            var c = ConditionStore.Parse(json);
+            if (_conditions.Library.Find(c.Id) is not null)
+            {
+                var choice = await DisplayActionSheet($"\"{c.DisplayName}\" is already on this phone", "Cancel", null, "Replace mine", "Keep both");
+                if (choice == "Keep both") { c.Id = _conditions.Store.UniqueId(c.Id); c.Name += " (shared)"; }
+                else if (choice != "Replace mine") return "Not imported.";
+            }
+            var r = _conditions.Save(c);
+            return r.IsValid ? $"Imported \"{c.DisplayName}\"." : "Imported with problems: " + string.Join("; ", r.Errors);
+        }
+
+        var schema = SchemaJson.Parse(json);
+        var notes = new List<string>();
+        // Conditions it needs that this phone doesn't have: fetch them from the library too.
+        var shared = await _github.ListAsync("conditions");
+        foreach (var r in schema.Conditions)
+            await ImportMissingConditionAsync(r.Ref, shared, notes, depth: 0);
+
+        if (_templates.List().Any(e => e.Id == schema.Id))
+        {
+            var choice = await DisplayActionSheet($"\"{schema.Name}\" is already on this phone", "Cancel", null, "Replace mine", "Keep both");
+            if (choice == "Keep both") { schema.Id = _templates.Store.UniqueId(schema.Id); schema.Name += " (shared)"; }
+            else if (choice != "Replace mine") return "Not imported.";
+        }
+        var saved = _templates.Save(schema);
+        _state.NotifyTemplatesChanged();
+        if (!saved.IsValid) notes.Add("Problems: " + string.Join("; ", saved.Errors));
+        return $"Imported \"{schema.Name}\"." + (notes.Count > 0 ? " " + string.Join(" ", notes) : "");
+    }
+
+    private async Task ImportMissingConditionAsync(string id, List<GitHubLibraryService.Item> shared, List<string> notes, int depth)
+    {
+        if (depth > 4 || _conditions.Library.Find(id) is not null) return;
+        var item = shared.FirstOrDefault(i => i.Name == id);
+        if (item is null) { notes.Add($"Condition \"{id}\" isn't in the library; add it before printing."); return; }
+        var c = ConditionStore.Parse(await _github.DownloadAsync(item));
+        _conditions.Save(c);
+        notes.Add($"Also imported the condition \"{c.DisplayName}\".");
+        foreach (var f in c.Fields.Where(f => f.Condition is not null))
+            await ImportMissingConditionAsync(f.Condition!, shared, notes, depth + 1);
+    }
+
+    // ------------------------------------------------------------------ publishing (used by the list pages)
+
+    /// <summary>Publishes a template and every condition it uses (unchanged files are skipped).</summary>
+    public static async Task PublishTemplateAsync(GitHubLibraryService github, TemplateRepository templates,
+                                                  ConditionRepository conditions, string id)
+    {
+        if (!await ConfirmPublishAsync(github)) return;
+        var page = Host;
+        try
+        {
+            var schema = templates.Load(id);
+            var json = SchemaJson.Serialize(schema);
+            var changed = new List<string>();
+            foreach (var c in SavedRun.UsedConditions(schema, conditions.Library))
+                if (await github.PublishAsync("conditions", c.Id, ConditionStore.Serialize(c), $"Update condition {c.DisplayName}") is not null)
+                    changed.Add(c.DisplayName);
+            var url = await github.PublishAsync("templates", schema.Id, json, $"Update template {schema.Name}");
+            var msg = url is null && changed.Count == 0 ? $"\"{schema.Name}\" is already up to date in the library."
+                : $"Published \"{schema.Name}\"" + (changed.Count > 0 ? $" and the conditions {string.Join(", ", changed)}." : ".");
+            await page.DisplayAlert("Shared library", msg, "OK");
+        }
+        catch (Exception ex) { await page.DisplayAlert("Couldn't publish", ex.Message, "OK"); }
+    }
+
+    public static async Task PublishConditionAsync(GitHubLibraryService github, ConditionRepository conditions, string id)
+    {
+        if (!await ConfirmPublishAsync(github)) return;
+        var page = Host;
+        try
+        {
+            var c = conditions.Load(id);
+            var changed = new List<string>();
+            foreach (var used in c.Fields.Where(f => f.Condition is not null).Select(f => conditions.Library.Find(f.Condition!)).OfType<ConditionDef>())
+                if (await github.PublishAsync("conditions", used.Id, ConditionStore.Serialize(used), $"Update condition {used.DisplayName}") is not null)
+                    changed.Add(used.DisplayName);
+            var url = await github.PublishAsync("conditions", c.Id, ConditionStore.Serialize(c), $"Update condition {c.DisplayName}");
+            await page.DisplayAlert("Shared library", url is null && changed.Count == 0 ? $"\"{c.DisplayName}\" is already up to date." : $"Published \"{c.DisplayName}\".", "OK");
+        }
+        catch (Exception ex) { await page.DisplayAlert("Couldn't publish", ex.Message, "OK"); }
+    }
+
+    private static Page Host => Application.Current!.Windows[0].Page!;
+
+    private static async Task<bool> ConfirmPublishAsync(GitHubLibraryService github)
+    {
+        var page = Host;
+        if (github.SignedInAs is null)
+        {
+            await page.DisplayAlert("Sign in to GitHub", "Publishing needs a GitHub account that can write to the library. Sign in on the Printer tab → Accounts & sharing.", "OK");
+            return false;
+        }
+        return await page.DisplayAlert("Publish to the shared library?",
+            $"This writes it to {github.WebUrl}. If that repository is public, anyone can see it.", "Publish", "Cancel");
+    }
+}

@@ -13,9 +13,11 @@ public sealed class TemplatesPage : TabView
 
     private readonly ConditionRepository _conditions;
 
-    public TemplatesPage(TemplateRepository repo, AppState state, ConditionRepository conditions)
+    private readonly GitHubLibraryService _github;
+
+    public TemplatesPage(TemplateRepository repo, AppState state, ConditionRepository conditions, GitHubLibraryService github)
     {
-        _repo = repo; _state = state; _conditions = conditions;
+        _repo = repo; _state = state; _conditions = conditions; _github = github;
         Title = "Templates";
         this.Bg(Theme.Background);
 
@@ -33,7 +35,10 @@ public sealed class TemplatesPage : TabView
             Changed();
         };
 
-        var toolbar = Theme.Wrap(newButton, pasteButton, fileButton, restoreButton);
+        var libraryButton = Theme.Outlined("Shared library", Theme.Icons.Public);
+        libraryButton.Clicked += async (_, _) =>
+            await Navigation.PushModalAsync(new LibraryPage(_github, _repo, _conditions, _state, "templates"), animated: false);
+        var toolbar = Theme.Wrap(newButton, libraryButton, pasteButton, fileButton, restoreButton);
         foreach (var c in toolbar.Children.OfType<View>()) c.Margin = new Thickness(0, 0, 8, 8);
 
         Content = new ScrollView
@@ -104,6 +109,9 @@ public sealed class TemplatesPage : TabView
             };
             var share = Theme.Icon(Theme.Icons.Share, $"Share {e.Name} as a file");
             share.Clicked += async (_, _) => await Share.RequestAsync(new ShareFileRequest { Title = e.Name, File = new ShareFile(e.Path, "application/json") });
+            var publish = Theme.Icon(Theme.Icons.CloudUpload, $"Publish {e.Name} to the shared library");
+            publish.IsEnabled = e.LoadError is null;
+            publish.Clicked += async (_, _) => await LibraryPage.PublishTemplateAsync(_github, _repo, _conditions, e.Id);
             var del = Theme.Icon(Theme.Icons.Delete, $"Delete {e.Name}", danger: true);
             del.Clicked += async (_, _) =>
             {
@@ -128,7 +136,7 @@ public sealed class TemplatesPage : TabView
             _list.Add(Theme.Card(new VerticalStackLayout
             {
                 Spacing = 4,
-                Children = { head, new HorizontalStackLayout { Spacing = 0, Children = { edit, dup, copy, share, del } } },
+                Children = { head, new HorizontalStackLayout { Spacing = 0, Children = { edit, dup, copy, share, publish, del } } },
             }));
         }
     }
