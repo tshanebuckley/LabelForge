@@ -52,6 +52,7 @@ public sealed class JobPage : ContentPage
     private readonly ScrollView _leftScroll = new();
     private readonly ScrollView _rightScroll = new();
     private readonly ScrollView _singleScroll = new();
+    private readonly VerticalStackLayout _singleStack = new() { Spacing = 16 };
     private readonly IDispatcherTimer _debounce;
 
     private List<SchemaStore.Entry> _entries = new();
@@ -183,7 +184,9 @@ public sealed class JobPage : ContentPage
     private void ArrangeBody(bool wide)
     {
         _wide = wide;
+        // Detach both panels from wherever they are before re-parenting them (WinUI throws on a second parent).
         _leftScroll.Content = null; _rightScroll.Content = null; _singleScroll.Content = null;
+        _singleStack.Children.Clear();
         _body.Children.Clear();
         _body.ColumnDefinitions.Clear();
         if (wide)
@@ -197,7 +200,9 @@ public sealed class JobPage : ContentPage
         }
         else
         {
-            _singleScroll.Content = new VerticalStackLayout { Spacing = 16, Children = { _left, _right } };
+            _singleStack.Children.Add(_left);
+            _singleStack.Children.Add(_right);
+            _singleScroll.Content = _singleStack;
             _body.Add(_singleScroll, 0, 0);
         }
     }

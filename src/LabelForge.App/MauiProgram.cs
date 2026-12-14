@@ -12,6 +12,13 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
+        CrashLog.Install();
+        try { return Build(); }
+        catch (Exception ex) { CrashLog.Write("CreateMauiApp", ex); throw; }
+    }
+
+    private static MauiApp Build()
+    {
         var builder = MauiApp.CreateBuilder();
         builder.UseMauiApp<App>()
                .ConfigureFonts(fonts => fonts.AddFont("MaterialIconsOutlined-Regular.ttf", LabelForge.App.UI.Theme.IconFont));
