@@ -1,0 +1,26 @@
+{
+  // Print once after installing: checks orientation and scale with ~30 mm of tape.
+  "schemaVersion": 1,
+  "id": "calibration",
+  "name": "Calibration (30 mm)",
+  "description": "Should read upright with TOP at the top edge and measure 30 mm long. If it doesn't, change Rotation on the Printer page.",
+  "label": {
+    "tapeWidthMm": 19.05,
+    "lengthMode": "fixed",
+    "fixedLengthMm": 30,
+    "minLengthMm": 30,
+    "maxLengthMm": 30,
+    "marginMm": 0.8,
+    "condensed": false,
+    "maxFontMm": 5,
+    "cutGuides": "none",
+    "cutBetween": "none"
+  },
+  "fields": [],
+  "repeat": { "axes": [] },
+  "lines": [
+    { "text": "TOP EDGE", "size": 1, "bold": true, "align": "center" },
+    { "text": "<- 30 mm ->", "size": 1, "align": "center" },
+    { "text": "{today}", "size": 0.8, "align": "center" }
+  ]
+}

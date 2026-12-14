@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dependency-free test runner (no xUnit) so it runs offline: dotnet run -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Run on whatever newer .NET is installed (e.g. only .NET 9). -->
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/LabelForge.Core/LabelForge.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../templates/*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="templates" />
+  </ItemGroup>
+</Project>

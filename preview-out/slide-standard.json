@@ -1,0 +1,400 @@
+{
+  "name": "slide-standard",
+  "tapeWidthMm": 19.05,
+  "labels": 9,
+  "printedMm": 124.92,
+  "strips": [
+    {
+      "LengthMm": 124.92,
+      "ops": [
+        {
+          "kind": "text",
+          "Text": "PRJ #001",
+          "X": 0.8,
+          "BaselineY": 7.705,
+          "FontSizeMm": 3.2,
+          "Bold": true,
+          "WidthMm": 12.28
+        },
+        {
+          "kind": "text",
+          "Text": "Ctrl R1",
+          "X": 0.8,
+          "BaselineY": 10.811,
+          "FontSizeMm": 2.783,
+          "Bold": false,
+          "WidthMm": 7.807
+        },
+        {
+          "kind": "text",
+          "Text": "261213",
+          "X": 0.8,
+          "BaselineY": 13.465,
+          "FontSizeMm": 2.365,
+          "Bold": false,
+          "WidthMm": 6.676
+        },
+        {
+          "kind": "text",
+          "Text": "PRJ #002",
+          "X": 14.680000000000001,
+          "BaselineY": 7.705,
+          "FontSizeMm": 3.2,
+          "Bold": true,
+          "WidthMm": 12.28
+        },
+        {
+          "kind": "text",
+          "Text": "Ctrl R2",
+          "X": 14.680000000000001,
+          "BaselineY": 10.811,
+          "FontSizeMm": 2.783,
+          "Bold": false,
+          "WidthMm": 7.807
+        },
+        {
+          "kind": "text",
+          "Text": "261213",
+          "X": 14.680000000000001,
+          "BaselineY": 13.465,
+          "FontSizeMm": 2.365,
+          "Bold": false,
+          "WidthMm": 6.676
+        },
+        {
+          "kind": "line",
+          "X1": 13.88,
+          "Y1": 0,
+          "X2": 13.88,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 13.88,
+          "Y1": 17.85,
+          "X2": 13.88,
+          "Y2": 19.05,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "text",
+          "Text": "PRJ #003",
+          "X": 28.560000000000002,
+          "BaselineY": 7.705,
+          "FontSizeMm": 3.2,
+          "Bold": true,
+          "WidthMm": 12.28
+        },
+        {
+          "kind": "text",
+          "Text": "Ctrl R3",
+          "X": 28.560000000000002,
+          "BaselineY": 10.811,
+          "FontSizeMm": 2.783,
+          "Bold": false,
+          "WidthMm": 7.807
+        },
+        {
+          "kind": "text",
+          "Text": "261213",
+          "X": 28.560000000000002,
+          "BaselineY": 13.465,
+          "FontSizeMm": 2.365,
+          "Bold": false,
+          "WidthMm": 6.676
+        },
+        {
+          "kind": "line",
+          "X1": 27.76,
+          "Y1": 0,
+          "X2": 27.76,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 27.76,
+          "Y1": 17.85,
+          "X2": 27.76,
+          "Y2": 19.05,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "text",
+          "Text": "PRJ #004",
+          "X": 42.44,
+          "BaselineY": 7.705,
+          "FontSizeMm": 3.2,
+          "Bold": true,
+          "WidthMm": 12.28
+        },
+        {
+          "kind": "text",
+          "Text": "Drug A R1",
+          "X": 42.44,
+          "BaselineY": 10.811,
+          "FontSizeMm": 2.783,
+          "Bold": false,
+          "WidthMm": 10.472
+        },
+        {
+          "kind": "text",
+          "Text": "261213",
+          "X": 42.44,
+          "BaselineY": 13.465,
+          "FontSizeMm": 2.365,
+          "Bold": false,
+          "WidthMm": 6.676
+        },
+        {
+          "kind": "line",
+          "X1": 41.64,
+          "Y1": 0,
+          "X2": 41.64,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 41.64,
+          "Y1": 17.85,
+          "X2": 41.64,
+          "Y2": 19.05,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "text",
+          "Text": "PRJ #005",
+          "X": 56.32,
+          "BaselineY": 7.705,
+          "FontSizeMm": 3.2,
+          "Bold": true,
+          "WidthMm": 12.28
+        },
+        {
+          "kind": "text",
+          "Text": "Drug A R2",
+          "X": 56.32,
+          "BaselineY": 10.811,
+          "FontSizeMm": 2.783,
+          "Bold": false,
+          "WidthMm": 10.472
+        },
+        {
+          "kind": "text",
+          "Text": "261213",
+          "X": 56.32,
+          "BaselineY": 13.465,
+          "FontSizeMm": 2.365,
+          "Bold": false,
+          "WidthMm": 6.676
+        },
+        {
+          "kind": "line",
+          "X1": 55.52,
+          "Y1": 0,
+          "X2": 55.52,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 55.52,
+          "Y1": 17.85,
+          "X2": 55.52,
+          "Y2": 19.05,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "text",
+          "Text": "PRJ #006",
+          "X": 70.2,
+          "BaselineY": 7.705,
+          "FontSizeMm": 3.2,
+          "Bold": true,
+          "WidthMm": 12.28
+        },
+        {
+          "kind": "text",
+          "Text": "Drug A R3",
+          "X": 70.2,
+          "BaselineY": 10.811,
+          "FontSizeMm": 2.783,
+          "Bold": false,
+          "WidthMm": 10.472
+        },
+        {
+          "kind": "text",
+          "Text": "261213",
+          "X": 70.2,
+          "BaselineY": 13.465,
+          "FontSizeMm": 2.365,
+          "Bold": false,
+          "WidthMm": 6.676
+        },
+        {
+          "kind": "line",
+          "X1": 69.4,
+          "Y1": 0,
+          "X2": 69.4,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 69.4,
+          "Y1": 17.85,
+          "X2": 69.4,
+          "Y2": 19.05,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "text",
+          "Text": "PRJ #007",
+          "X": 84.08,
+          "BaselineY": 7.705,
+          "FontSizeMm": 3.2,
+          "Bold": true,
+          "WidthMm": 12.28
+        },
+        {
+          "kind": "text",
+          "Text": "Drug B R1",
+          "X": 84.08,
+          "BaselineY": 10.811,
+          "FontSizeMm": 2.783,
+          "Bold": false,
+          "WidthMm": 10.472
+        },
+        {
+          "kind": "text",
+          "Text": "261213",
+          "X": 84.08,
+          "BaselineY": 13.465,
+          "FontSizeMm": 2.365,
+          "Bold": false,
+          "WidthMm": 6.676
+        },
+        {
+          "kind": "line",
+          "X1": 83.28,
+          "Y1": 0,
+          "X2": 83.28,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 83.28,
+          "Y1": 17.85,
+          "X2": 83.28,
+          "Y2": 19.05,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "text",
+          "Text": "PRJ #008",
+          "X": 97.96,
+          "BaselineY": 7.705,
+          "FontSizeMm": 3.2,
+          "Bold": true,
+          "WidthMm": 12.28
+        },
+        {
+          "kind": "text",
+          "Text": "Drug B R2",
+          "X": 97.96,
+          "BaselineY": 10.811,
+          "FontSizeMm": 2.783,
+          "Bold": false,
+          "WidthMm": 10.472
+        },
+        {
+          "kind": "text",
+          "Text": "261213",
+          "X": 97.96,
+          "BaselineY": 13.465,
+          "FontSizeMm": 2.365,
+          "Bold": false,
+          "WidthMm": 6.676
+        },
+        {
+          "kind": "line",
+          "X1": 97.16,
+          "Y1": 0,
+          "X2": 97.16,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 97.16,
+          "Y1": 17.85,
+          "X2": 97.16,
+          "Y2": 19.05,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "text",
+          "Text": "PRJ #009",
+          "X": 111.84,
+          "BaselineY": 7.705,
+          "FontSizeMm": 3.2,
+          "Bold": true,
+          "WidthMm": 12.28
+        },
+        {
+          "kind": "text",
+          "Text": "Drug B R3",
+          "X": 111.84,
+          "BaselineY": 10.811,
+          "FontSizeMm": 2.783,
+          "Bold": false,
+          "WidthMm": 10.472
+        },
+        {
+          "kind": "text",
+          "Text": "261213",
+          "X": 111.84,
+          "BaselineY": 13.465,
+          "FontSizeMm": 2.365,
+          "Bold": false,
+          "WidthMm": 6.676
+        },
+        {
+          "kind": "line",
+          "X1": 111.04,
+          "Y1": 0,
+          "X2": 111.04,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 111.04,
+          "Y1": 17.85,
+          "X2": 111.04,
+          "Y2": 19.05,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        }
+      ]
+    }
+  ]
+}

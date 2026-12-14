@@ -1,0 +1,57 @@
+namespace LabelForge.App.Services;
+
+/// <summary>Device settings kept in Android preferences.</summary>
+public sealed class AppSettings
+{
+    /// <summary>
+    /// Clockwise turn applied to each strip image before sending: 90 or 270. Brady sizes the bitmap's pixel width
+    /// across the tape, so the readable strip must be turned; which way round depends on the feed. Set it with the
+    /// calibration label (if the text comes out upside down, switch).
+    /// </summary>
+    public int RotationDegrees
+    {
+        get => Preferences.Get(nameof(RotationDegrees), 90);
+        set => Preferences.Set(nameof(RotationDegrees), value);
+    }
+
+    /// <summary>Tape the printer feeds or cuts off per job (lead-in/trailer). Only used for the estimate; measure yours.</summary>
+    public double LeaderMm
+    {
+        get => Preferences.Get(nameof(LeaderMm), 12.0);
+        set => Preferences.Set(nameof(LeaderMm), value);
+    }
+
+    /// <summary>Label length the stock app would use per label, for the savings comparison.</summary>
+    public double DefaultAppLabelMm
+    {
+        get => Preferences.Get(nameof(DefaultAppLabelMm), 25.4);
+        set => Preferences.Set(nameof(DefaultAppLabelMm), value);
+    }
+
+    /// <summary>0 = use the printer's reported resolution (M511: 300 dpi).</summary>
+    public int DpiOverride
+    {
+        get => Preferences.Get(nameof(DpiOverride), 0);
+        set => Preferences.Set(nameof(DpiOverride), value);
+    }
+
+    /// <summary>Send explicit sizes (mm) to PrintAsync. Turn off to let the SDK size the label from the printer's settings.</summary>
+    public bool SendExplicitSize
+    {
+        get => Preferences.Get(nameof(SendExplicitSize), true);
+        set => Preferences.Set(nameof(SendExplicitSize), value);
+    }
+
+    /// <summary>Tape width of the desktop simulated printer (mm). 12.7 = 1/2 in, 19.05 = 3/4 in, 25.4 = 1 in.</summary>
+    public double SimTapeWidthMm
+    {
+        get => Preferences.Get(nameof(SimTapeWidthMm), 19.05);
+        set => Preferences.Set(nameof(SimTapeWidthMm), value);
+    }
+
+    public string? LastTemplateId
+    {
+        get => Preferences.Get(nameof(LastTemplateId), (string?)null);
+        set => Preferences.Set(nameof(LastTemplateId), value);
+    }
+}

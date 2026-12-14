@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the app's real SkiaSharp renderer and measurer on desktop (no MAUI needed):
+       dotnet run [output folder] gives 300 dpi strip PNGs exactly as sent to the printer. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Run on whatever newer .NET is installed (e.g. only .NET 9). -->
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/LabelForge.Core/LabelForge.Core.csproj" />
+    <Compile Include="../../src/LabelForge.App/Services/StripRenderer.cs" Link="App/StripRenderer.cs" />
+    <Compile Include="../../src/LabelForge.App/Services/SkiaTextMeasurer.cs" Link="App/SkiaTextMeasurer.cs" />
+    <Compile Include="../../src/LabelForge.App/Services/PrintJobBuilder.cs" Link="App/PrintJobBuilder.cs" />
+    <None Include="../../templates/*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="templates" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="3.116.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.116.1" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+  </ItemGroup>
+</Project>

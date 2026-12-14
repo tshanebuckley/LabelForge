@@ -1,0 +1,37 @@
+using System.ComponentModel;
+using LabelForge.Core.Layout;
+
+namespace LabelForge.App.Services;
+
+public sealed record PrinterInfo(string Name, string Connection, object Native);
+
+public sealed record PrintResult(bool Success, string Message);
+
+public interface IPrinterService : INotifyPropertyChanged
+{
+    bool IsDiscovering { get; }
+    bool IsConnected { get; }
+    string StatusText { get; }
+    string? PrinterName { get; }
+    string? SupplyName { get; }
+
+    /// <summary>Installed tape width in mm, if a printer is connected.</summary>
+    double? TapeWidthMm { get; }
+
+    /// <summary>True for die-cut (pre-sized) labels; this app is built around continuous tape.</summary>
+    bool? IsDieCut { get; }
+    int? BatteryPercent { get; }
+    int Dpi { get; }
+
+    IReadOnlyList<PrinterInfo> Discovered { get; }
+
+    Task StartDiscoveryAsync();
+    void StopDiscovery();
+    Task<bool> ConnectAsync(PrinterInfo printer);
+    Task<bool> ReconnectLastAsync();
+    Task DisconnectAsync();
+    Task<PrintResult> PrintAsync(PrintPlan plan, IProgress<string>? progress = null);
+    Task<bool> FeedAsync();
+    Task<bool> CutAsync();
+    void RefreshStatus();
+}

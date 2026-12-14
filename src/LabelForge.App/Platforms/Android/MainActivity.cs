@@ -1,0 +1,36 @@
+using Android.App;
+using Android.Content.PM;
+using Android.Views;
+using LabelForge.App.Services;
+
+namespace LabelForge.App;
+
+[Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop,
+    ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode |
+                           ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density |
+                           ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation)]
+public class MainActivity : MauiAppCompatActivity
+{
+    // Docked keyboard shortcuts:
+    //   Ctrl+P print    Ctrl+S save values as template    F5 / Ctrl+R refresh preview
+    //   Ctrl+1/2/3 switch tabs (Print, Templates, Printer)
+    public override bool DispatchKeyEvent(KeyEvent? e)
+    {
+        if (e is { Action: KeyEventActions.Down, RepeatCount: 0 })
+        {
+            string? cmd = e.KeyCode switch
+            {
+                Keycode.F5 => Shortcuts.Preview,
+                Keycode.P when e.IsCtrlPressed => Shortcuts.Print,
+                Keycode.S when e.IsCtrlPressed => Shortcuts.Save,
+                Keycode.R when e.IsCtrlPressed => Shortcuts.Preview,
+                Keycode.Num1 when e.IsCtrlPressed => Shortcuts.TabPrint,
+                Keycode.Num2 when e.IsCtrlPressed => Shortcuts.TabTemplates,
+                Keycode.Num3 when e.IsCtrlPressed => Shortcuts.TabPrinter,
+                _ => null,
+            };
+            if (cmd is not null && Shortcuts.Raise(cmd)) return true;
+        }
+        return base.DispatchKeyEvent(e);
+    }
+}

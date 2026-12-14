@@ -1,0 +1,20 @@
+namespace LabelForge.App.Services;
+
+/// <summary>Hardware-keyboard commands, raised by MainActivity and handled by whichever page is visible.</summary>
+public static class Shortcuts
+{
+    public const string Print = "print", Save = "save", Preview = "preview";
+    public const string TabPrint = "tab-print", TabTemplates = "tab-templates", TabPrinter = "tab-printer";
+
+    /// <summary>Handlers return true if they handled the command.</summary>
+    public static event Func<string, bool>? Handler;
+
+    public static bool Raise(string command)
+    {
+        if (Handler is null) return false;
+        var handled = false;
+        foreach (Func<string, bool> h in Handler.GetInvocationList())
+            handled |= h(command);
+        return handled;
+    }
+}

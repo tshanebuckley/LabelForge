@@ -1,0 +1,160 @@
+# LabelForge: Brady M511 label app for slides and tubes
+
+An Android app (.NET MAUI, C#) that drives a **Brady M511 on continuous tape** through Brady's
+official C# SDK (`BradyCorp.Maui.SDK`). It is built to run on a **PinePhone Pro with GloDroid (Android)**,
+docked to a monitor and keyboard. Templates are JSON schemas; the input form is generated from them.
+
+## What it does differently from the stock app (tape saving)
+
+| Waste source | What LabelForge does |
+|---|---|
+| Lead-in/trailer per label | A whole batch is drawn as **one continuous strip** and sent as one job, so the lead-in is paid once. Thin tick marks show where to cut with scissors. |
+| Labels longer than needed | **Auto length**: each label is only as long as its text plus a 0.6–0.8 mm margin, within the template's min/max. A **condensed font** and a **max text size** keep labels short (tape width is already paid for; length isn't). |
+| Misprints and typos | **Live preview** of every strip while you type; form validation (ranges, required fields, max length); a **2000-label ceiling**; and a confirm dialog that shows the first and last label and the tape estimate. |
+
+Brady's `PrintAsync` takes one label length per call, so strips of different lengths would each cost a job and a
+lead-in. Strips that differ by less than one lead-in are padded to the same length so they share one job.
+
+You still choose where the printer's cutter cuts (`cutBetween`): `none` (one strip), `each`, or a
+repeat axis (for example one strip per condition, so each set of tubes stays together).
+
+In the tests, 9 slide labels came to **125–151 mm of printed tape**, depending on the font (the phone uses
+Roboto Condensed). Printing them as one 25.4 mm label per job takes about 229 mm plus nine lead-ins. The on-screen
+estimate uses the lead-in you measure (Printer tab).
+
+## Repository layout
+
+```
+templates/                 built-in schemas (slide, 1.5 ml tube, calibration); bundled into the APK
+src/LabelForge.Core/       schema, validation, batch expansion, layout, strip planning (no dependencies)
+src/LabelForge.App/        MAUI Android app: generated form, preview, printer adapter, keyboard shortcuts
+  Services/BradyPrinterService.cs   ← the only file that calls the Brady SDK
+tests/LabelForge.Core.Tests/       17 tests, run with `dotnet run` (no NuGet needed)
+tests/LabelForge.Render.Tests/     renders strips with the app's real SkiaSharp code to PNG (desktop)
+tools/render_preview.py    renders the test runner's strip output to PNG
+```
+
+## Before you build: check the phone first (10 minutes)
+
+GloDroid is a community Android port. Before building anything, confirm the two things this app depends on:
+
+1. **Bluetooth LE reaches the M511.** Install Brady's own demo APK (sdk.bradyid.com → "Download a Demo App
+   for the Brady Android SDK") on the PinePhone and check that it finds and prints to the M511. If that fails,
+   the problem is the OS's Bluetooth stack, not this app.
+2. **Dock video and keyboard.** Plug in the USB-C dock (Pine64's docking bar is the most reliable choice on the
+   PinePhone Pro) and confirm HDMI output and a USB keyboard work under GloDroid.
+
+## Build and install
+
+Needs the .NET 9 SDK, the MAUI Android workload, a JDK 17 and the Android SDK (Visual Studio or VS Code with the
+.NET MAUI extension installs these).
+
+```bash
+dotnet workload install maui-android
+dotnet run --project tests/LabelForge.Core.Tests     # 17 core tests, no device needed
+dotnet build src/LabelForge.App -f net9.0-android -c Release
+adb install -r src/LabelForge.App/bin/Release/net9.0-android/android-arm64/org.labelforge.brady-Signed.apk
+```
+
+The first build downloads `BradyCorp.Maui.SDK` 3.4.2, SkiaSharp and QRCoder from NuGet.
+
+### What has been verified
+
+- **Core logic:** 17 tests pass (`tests/LabelForge.Core.Tests`).
+- **Rendering:** `tests/LabelForge.Render.Tests` runs the app's real SkiaSharp renderer and checks that each strip is
+  the exact pixel size for 300 dpi and pure black and white. QR codes were decoded back to their data.
+- **App code:** every file compiles with zero errors and zero warnings in all three variants: Android (Android 35
+  refs, MAUI 9.0.120, `BradyCorp.Maui.SDK` 3.4.2), Windows (Windows App SDK 1.7) and generic. Brady calls were
+  checked against the package's own assemblies and XML docs. The job builder shared by the printer and the
+  simulator was run here, and it produces the expected images and `PrintAsync` sizes.
+- **Not yet done:** the full `dotnet build` (XAML, resources, APK packaging), which needs the MAUI workload;
+  running the Windows build; and running on the PinePhone with the M511.
+
+Facts from Brady's package docs that the app relies on: `PrintAsync` sizes are in **inches**; `bitmapWidth` is the
+size **across** the tape (at most the supply width); `SupplyWidth` is in **millimetres** (Brady's website says
+inches, so the app accepts either); success is `PrintingStatus.PrintingSucceeded`.
+
+## Test on a Windows PC first (no phone, no printer)
+
+On Windows the project also builds a desktop version that uses a **simulated M511**, since Brady's SDK only runs
+on Android and iOS. Everything except Bluetooth works: generated forms, live preview, templates, keyboard
+shortcuts and the two-pane layout on a big screen.
+
+```powershell
+dotnet run --project src/LabelForge.App -f net9.0-windows10.0.19041.0
+```
+
+(or pick the "Windows Machine" target in Visual Studio and press F5). On the Printer tab: Search, Connect, and
+choose the simulated tape width. Each "print" creates a folder under `Documents\LabelForge\sim-prints\`
+containing the exact turned PNGs the M511 would receive and a `job.txt` listing the `PrintAsync` calls with their
+arguments. The real Android adapter uses the same job-building code (`Services/PrintJobBuilder.cs`).
+
+## First run
+
+1. **Printer tab → Search → Connect.** The status line shows the loaded tape (e.g. "19.05 mm tape").
+2. **Print calibration label.** It should read upright, with TOP EDGE at the top of the tape, and be 30 mm long.
+   - Upside down: switch **Rotation** between 90° and 270° and print again. Brady sizes the image's width across
+     the tape, so strips are always turned a quarter turn; which way depends on how the M511 feeds.
+   - Wrong length: turn off **Send explicit size**.
+   - Measure the total tape that came out, subtract 30 mm, and enter the result as **Lead-in per job** so the
+     estimates are accurate.
+3. **Print tab:** pick a template, fill in the form, check the preview, press **Ctrl+P**.
+
+### Keyboard shortcuts (docked)
+
+`Ctrl+P` print · `F5`/`Ctrl+R` refresh preview · `Ctrl+S` save the current values as a new template
+(in the editor: save) · `Ctrl+1/2/3` Print / Templates / Printer tabs · `Tab` moves through form fields in order.
+
+On screens 900 px wide or more, the form and the preview sit side by side.
+
+## Templates (schemas)
+
+Saved as one JSON file per template in the app's data folder. On the Templates tab you can edit (with a
+built-in reference and validation), duplicate, copy JSON to the clipboard, share the file, import from a file
+or the clipboard, and restore the built-ins. **Save as template** on the Print tab keeps the layout and stores
+what you typed as the new defaults, e.g. "Tubes – mutant screen".
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "id": "tube-1-5ml",
+  "name": "1.5 ml tube (side)",
+  "label": { "tapeWidthMm": 12.7, "lengthMode": "auto", "minLengthMm": 8, "maxLengthMm": 28,
+             "maxFontMm": 3.0, "condensed": true, "cutGuides": "ticks", "cutBetween": "cond" },
+  "fields": [
+    { "key": "conditions", "type": "list", "label": "Conditions (one per line)", "default": ["WT", "KO"], "required": true },
+    { "key": "timepoints", "type": "list", "default": ["0h", "2h", "6h", "24h"] },
+    { "key": "reps",  "type": "integer", "default": 1, "min": 1, "max": 20 },
+    { "key": "start", "type": "integer", "default": 1, "format": "000" },
+    { "key": "qr",    "type": "bool", "label": "Add QR code" }
+  ],
+  "repeat": {
+    "axes": [ { "name": "cond", "field": "conditions" },      // outermost
+              { "name": "tp",   "field": "timepoints" },
+              { "name": "rep",  "from": 1, "to": "reps" } ],  // changes fastest
+    "counter": { "name": "n", "start": "start" }
+  },
+  "lines": [ { "text": "S{n}", "size": 1.3, "bold": true },
+             { "text": "{cond} {tp}" },
+             { "text": "{date:yyMMdd} r{rep}", "size": 0.8 } ],
+  "qr": { "text": "S{n}|{cond}|{tp}|{rep}", "showIf": "qr" }
+}
+```
+
+- **Field types:** `text`, `integer`, `choice` (with `options`), `list` (one entry per line), `date` (`"today"`), `bool`.
+- **Repeat:** the labels are every combination of the axes. An axis takes its values from a list field, a
+  `values` array, or a `from`/`to` range (numbers or integer-field names). `counter` gives a running number;
+  `copiesEach` repeats each label.
+- **Placeholders:** `{field}`, `{axis}`, `{n}`, plus `{index}` `{total}` `{copy}` `{today}`; formats like
+  `{n:000}` and `{date:yyMMdd}`; filters `{cond|upper}`.
+- **Lines** share the tape width by `size`. `align` sets left, center or right; `showIf` names a bool field.
+
+Built-ins: **Microscope slide** (3/4 in tape, max 24 mm, so it fits across the frosted end), **1.5 ml tube**
+(1/2 in tape, max 28 mm around a ~34 mm circumference, optional QR, one strip per condition), **Calibration**.
+
+## Notes
+
+- The PinePhone Pro has been discontinued by Pine64; keep a GloDroid image backed up.
+- Die-cut labels have their own fixed length. If die-cut stock is loaded, the app warns you.
+- Printing is pure black on white with no anti-aliasing, and QR modules are snapped to whole printer dots
+  (300 dpi on the M511) so codes scan reliably.

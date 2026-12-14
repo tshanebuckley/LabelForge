@@ -1,0 +1,40 @@
+{
+  "name": "calibration",
+  "tapeWidthMm": 19.05,
+  "labels": 1,
+  "printedMm": 30,
+  "strips": [
+    {
+      "LengthMm": 30,
+      "ops": [
+        {
+          "kind": "text",
+          "Text": "TOP EDGE",
+          "X": 2.836,
+          "BaselineY": 6.075,
+          "FontSizeMm": 5,
+          "Bold": true,
+          "WidthMm": 24.327
+        },
+        {
+          "kind": "text",
+          "Text": "\u003C- 30 mm -\u003E",
+          "X": 0.875,
+          "BaselineY": 11.575,
+          "FontSizeMm": 5,
+          "Bold": false,
+          "WidthMm": 28.25
+        },
+        {
+          "kind": "text",
+          "Text": "2026-12-13",
+          "X": 3.96,
+          "BaselineY": 16.225,
+          "FontSizeMm": 4,
+          "Bold": false,
+          "WidthMm": 22.08
+        }
+      ]
+    }
+  ]
+}

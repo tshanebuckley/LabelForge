@@ -1,0 +1,166 @@
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+
+namespace LabelForge.Core.Schema;
+
+/// <summary>
+/// A reusable print template. Stored as JSON; the app builds its input form from
+/// <see cref="Fields"/>, expands one label per combination of <see cref="Repeat"/> axes,
+/// and lays out each label from <see cref="Lines"/> (plus an optional QR code).
+/// </summary>
+public sealed class LabelSchema
+{
+    public int SchemaVersion { get; set; } = 1;
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+
+    public LabelGeometry Label { get; set; } = new();
+    public List<FieldDef> Fields { get; set; } = new();
+    public RepeatDef Repeat { get; set; } = new();
+    public List<LineDef> Lines { get; set; } = new();
+    public QrDef? Qr { get; set; }
+}
+
+/// <summary>Physical layout and tape-saving rules. All lengths in millimetres.</summary>
+public sealed class LabelGeometry
+{
+    /// <summary>Tape width used when no printer is connected (0.75 in = 19.05 mm).</summary>
+    public double TapeWidthMm { get; set; } = 19.05;
+
+    /// <summary>When true, the width reported by the connected printer overrides <see cref="TapeWidthMm"/>.</summary>
+    public bool UsePrinterTapeWidth { get; set; } = true;
+
+    /// <summary>"auto" = shortest length that fits the text (clamped to min/max); "fixed" = always <see cref="FixedLengthMm"/>.</summary>
+    public string LengthMode { get; set; } = "auto";
+    public double FixedLengthMm { get; set; } = 25;
+    public double MinLengthMm { get; set; } = 6;
+    public double MaxLengthMm { get; set; } = 60;
+
+    /// <summary>Blank border kept on every side of a label's content.</summary>
+    public double MarginMm { get; set; } = 0.8;
+
+    /// <summary>Line height as a multiple of font size.</summary>
+    public double LineSpacing { get; set; } = 1.1;
+
+    /// <summary>Give every label in a batch the length of the longest one (neater, uses more tape).</summary>
+    public bool UniformLength { get; set; } = false;
+
+    /// <summary>Use a condensed typeface: same height, roughly 20% shorter labels.</summary>
+    public bool Condensed { get; set; } = true;
+
+    /// <summary>
+    /// Largest em size for text. Tape width is already paid for, but length isn't: smaller text means
+    /// shorter labels. Lines keep their relative sizes and the block is centred across the tape.
+    /// </summary>
+    public double MaxFontMm { get; set; } = 3.0;
+
+    /// <summary>Text is never shrunk below this size; a warning is raised instead.</summary>
+    public double MinFontMm { get; set; } = 1.3;
+
+    /// <summary>How label boundaries inside a strip are marked: "ticks", "dashed" or "none".</summary>
+    public string CutGuides { get; set; } = "ticks";
+
+    /// <summary>
+    /// Where the printer's cutter cuts: "none" (one strip per job, cut with scissors at the guides),
+    /// "each" (auto-cut every label) or the name of a repeat axis (cut whenever that value changes,
+    /// for example one strip per condition).
+    /// </summary>
+    public string CutBetween { get; set; } = "none";
+
+    /// <summary>Longest single strip sent to the printer; longer runs are split.</summary>
+    public double MaxStripMm { get; set; } = 400;
+}
+
+public static class FieldTypes
+{
+    public const string Text = "text";
+    public const string Integer = "integer";
+    public const string Choice = "choice";
+    public const string List = "list";
+    public const string Date = "date";
+    public const string Bool = "bool";
+
+    public static readonly string[] All = { Text, Integer, Choice, List, Date, Bool };
+}
+
+/// <summary>One input in the generated form.</summary>
+public sealed class FieldDef
+{
+    public string Key { get; set; } = "";
+    public string Type { get; set; } = FieldTypes.Text;
+    public string? Label { get; set; }
+    public string? Help { get; set; }
+
+    /// <summary>Default value. For dates, "today" is allowed. For lists, a JSON array of strings.</summary>
+    public JsonNode? Default { get; set; }
+
+    public bool Required { get; set; }
+    public int? Min { get; set; }
+    public int? Max { get; set; }
+    public int? MaxLength { get; set; }
+    public List<string>? Options { get; set; }
+
+    /// <summary>Default display format for dates (e.g. "yyyy-MM-dd") or integers (e.g. "000").</summary>
+    public string? Format { get; set; }
+
+    [JsonIgnore] public string DisplayLabel => string.IsNullOrWhiteSpace(Label) ? Key : Label!;
+}
+
+/// <summary>
+/// Cartesian product of axes, outermost first. Example: axes [cond, rep] with
+/// cond = [Ctrl, DrugA] and rep = 1..3 gives Ctrl-1, Ctrl-2, Ctrl-3, DrugA-1, ...
+/// </summary>
+public sealed class RepeatDef
+{
+    public List<AxisDef> Axes { get; set; } = new();
+    public CounterDef? Counter { get; set; }
+
+    /// <summary>Identical copies of each label (number or field reference).</summary>
+    public JsonNode? CopiesEach { get; set; }
+}
+
+/// <summary>
+/// One repeat dimension. Exactly one source: <see cref="Field"/> (a list field),
+/// <see cref="Values"/> (inline list) or <see cref="From"/>/<see cref="To"/> (integer range;
+/// each may be a number or a field reference such as "replicates").
+/// </summary>
+public sealed class AxisDef
+{
+    public string Name { get; set; } = "";
+    public string? Field { get; set; }
+    public List<string>? Values { get; set; }
+    public JsonNode? From { get; set; }
+    public JsonNode? To { get; set; }
+    public int Step { get; set; } = 1;
+}
+
+/// <summary>A running number that increases by <see cref="Step"/> on every label.</summary>
+public sealed class CounterDef
+{
+    public string Name { get; set; } = "n";
+    public JsonNode? Start { get; set; }
+    public int Step { get; set; } = 1;
+}
+
+/// <summary>A text line. <see cref="Text"/> uses placeholders like "{cond} R{rep:00}".</summary>
+public sealed class LineDef
+{
+    public string Text { get; set; } = "";
+
+    /// <summary>Relative height; the available tape width is shared out by these weights.</summary>
+    public double Size { get; set; } = 1;
+    public bool Bold { get; set; }
+
+    /// <summary>"left", "center" or "right".</summary>
+    public string Align { get; set; } = "left";
+
+    /// <summary>Name of a bool field; the line is omitted when that field is false.</summary>
+    public string? ShowIf { get; set; }
+}
+
+public sealed class QrDef
+{
+    public string Text { get; set; } = "";
+    public string? ShowIf { get; set; }
+}

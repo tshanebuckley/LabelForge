@@ -1,0 +1,41 @@
+#if ANDROID
+using BradySdk;
+#endif
+using LabelForge.App.Services;
+using LabelForge.App.UI;
+using LabelForge.Core.Layout;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LabelForge.App;
+
+public static class MauiProgram
+{
+    public static MauiApp CreateMauiApp()
+    {
+        var builder = MauiApp.CreateBuilder();
+        builder.UseMauiApp<App>();
+#if ANDROID
+        builder.UseBradySdk(); // registers IBradySdk for dependency injection
+        builder.Services.AddSingleton<IPrinterService, BradyPrinterService>();
+#else
+        // Desktop test build: no Brady SDK; "printing" saves the exact images the printer would get.
+        builder.Services.AddSingleton<IPrinterService, SimulatedPrinterService>();
+#endif
+#if WINDOWS
+        WindowsKeyboard.Register(builder);
+#endif
+
+        builder.Services.AddSingleton<AppSettings>();
+        builder.Services.AddSingleton<AppState>();
+        builder.Services.AddSingleton<TemplateRepository>();
+        builder.Services.AddSingleton<ITextMeasurer, SkiaTextMeasurer>();
+        builder.Services.AddSingleton<StripRenderer>();
+
+        builder.Services.AddSingleton<JobPage>();
+        builder.Services.AddSingleton<TemplatesPage>();
+        builder.Services.AddSingleton<PrinterPage>();
+        builder.Services.AddSingleton<AppShell>();
+
+        return builder.Build();
+    }
+}

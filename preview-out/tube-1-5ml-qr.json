@@ -1,0 +1,398 @@
+{
+  "name": "tube-1-5ml-qr",
+  "tapeWidthMm": 12.7,
+  "labels": 8,
+  "printedMm": 166.16,
+  "strips": [
+    {
+      "LengthMm": 83.08,
+      "ops": [
+        {
+          "kind": "qr",
+          "Text": "S001|WT|0h|1|20261213",
+          "X": 0.6,
+          "Y": 0.6,
+          "SizeMm": 11.5
+        },
+        {
+          "kind": "text",
+          "Text": "S001",
+          "X": 12.9,
+          "BaselineY": 5.069,
+          "FontSizeMm": 3,
+          "Bold": true,
+          "WidthMm": 6.144
+        },
+        {
+          "kind": "text",
+          "Text": "WT 0h",
+          "X": 12.9,
+          "BaselineY": 7.648,
+          "FontSizeMm": 2.308,
+          "Bold": false,
+          "WidthMm": 5.428
+        },
+        {
+          "kind": "text",
+          "Text": "261213 r1",
+          "X": 12.9,
+          "BaselineY": 9.69,
+          "FontSizeMm": 1.846,
+          "Bold": false,
+          "WidthMm": 7.273
+        },
+        {
+          "kind": "qr",
+          "Text": "S002|WT|2h|1|20261213",
+          "X": 21.37,
+          "Y": 0.6,
+          "SizeMm": 11.5
+        },
+        {
+          "kind": "text",
+          "Text": "S002",
+          "X": 33.67,
+          "BaselineY": 5.069,
+          "FontSizeMm": 3,
+          "Bold": true,
+          "WidthMm": 6.144
+        },
+        {
+          "kind": "text",
+          "Text": "WT 2h",
+          "X": 33.67,
+          "BaselineY": 7.648,
+          "FontSizeMm": 2.308,
+          "Bold": false,
+          "WidthMm": 5.428
+        },
+        {
+          "kind": "text",
+          "Text": "261213 r1",
+          "X": 33.67,
+          "BaselineY": 9.69,
+          "FontSizeMm": 1.846,
+          "Bold": false,
+          "WidthMm": 7.273
+        },
+        {
+          "kind": "line",
+          "X1": 20.77,
+          "Y1": 0,
+          "X2": 20.77,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 20.77,
+          "Y1": 11.5,
+          "X2": 20.77,
+          "Y2": 12.7,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "qr",
+          "Text": "S003|WT|6h|1|20261213",
+          "X": 42.14,
+          "Y": 0.6,
+          "SizeMm": 11.5
+        },
+        {
+          "kind": "text",
+          "Text": "S003",
+          "X": 54.44,
+          "BaselineY": 5.069,
+          "FontSizeMm": 3,
+          "Bold": true,
+          "WidthMm": 6.144
+        },
+        {
+          "kind": "text",
+          "Text": "WT 6h",
+          "X": 54.44,
+          "BaselineY": 7.648,
+          "FontSizeMm": 2.308,
+          "Bold": false,
+          "WidthMm": 5.428
+        },
+        {
+          "kind": "text",
+          "Text": "261213 r1",
+          "X": 54.44,
+          "BaselineY": 9.69,
+          "FontSizeMm": 1.846,
+          "Bold": false,
+          "WidthMm": 7.273
+        },
+        {
+          "kind": "line",
+          "X1": 41.54,
+          "Y1": 0,
+          "X2": 41.54,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 41.54,
+          "Y1": 11.5,
+          "X2": 41.54,
+          "Y2": 12.7,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "qr",
+          "Text": "S004|WT|24h|1|20261213",
+          "X": 62.910000000000004,
+          "Y": 0.6,
+          "SizeMm": 11.5
+        },
+        {
+          "kind": "text",
+          "Text": "S004",
+          "X": 75.21000000000001,
+          "BaselineY": 5.069,
+          "FontSizeMm": 3,
+          "Bold": true,
+          "WidthMm": 6.144
+        },
+        {
+          "kind": "text",
+          "Text": "WT 24h",
+          "X": 75.21000000000001,
+          "BaselineY": 7.648,
+          "FontSizeMm": 2.308,
+          "Bold": false,
+          "WidthMm": 6.513
+        },
+        {
+          "kind": "text",
+          "Text": "261213 r1",
+          "X": 75.21000000000001,
+          "BaselineY": 9.69,
+          "FontSizeMm": 1.846,
+          "Bold": false,
+          "WidthMm": 7.273
+        },
+        {
+          "kind": "line",
+          "X1": 62.31,
+          "Y1": 0,
+          "X2": 62.31,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 62.31,
+          "Y1": 11.5,
+          "X2": 62.31,
+          "Y2": 12.7,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        }
+      ]
+    },
+    {
+      "LengthMm": 83.08,
+      "ops": [
+        {
+          "kind": "qr",
+          "Text": "S005|KO|0h|1|20261213",
+          "X": 0.6,
+          "Y": 0.6,
+          "SizeMm": 11.5
+        },
+        {
+          "kind": "text",
+          "Text": "S005",
+          "X": 12.9,
+          "BaselineY": 5.069,
+          "FontSizeMm": 3,
+          "Bold": true,
+          "WidthMm": 6.144
+        },
+        {
+          "kind": "text",
+          "Text": "KO 0h",
+          "X": 12.9,
+          "BaselineY": 7.648,
+          "FontSizeMm": 2.308,
+          "Bold": false,
+          "WidthMm": 4.982
+        },
+        {
+          "kind": "text",
+          "Text": "261213 r1",
+          "X": 12.9,
+          "BaselineY": 9.69,
+          "FontSizeMm": 1.846,
+          "Bold": false,
+          "WidthMm": 7.273
+        },
+        {
+          "kind": "qr",
+          "Text": "S006|KO|2h|1|20261213",
+          "X": 21.37,
+          "Y": 0.6,
+          "SizeMm": 11.5
+        },
+        {
+          "kind": "text",
+          "Text": "S006",
+          "X": 33.67,
+          "BaselineY": 5.069,
+          "FontSizeMm": 3,
+          "Bold": true,
+          "WidthMm": 6.144
+        },
+        {
+          "kind": "text",
+          "Text": "KO 2h",
+          "X": 33.67,
+          "BaselineY": 7.648,
+          "FontSizeMm": 2.308,
+          "Bold": false,
+          "WidthMm": 4.982
+        },
+        {
+          "kind": "text",
+          "Text": "261213 r1",
+          "X": 33.67,
+          "BaselineY": 9.69,
+          "FontSizeMm": 1.846,
+          "Bold": false,
+          "WidthMm": 7.273
+        },
+        {
+          "kind": "line",
+          "X1": 20.77,
+          "Y1": 0,
+          "X2": 20.77,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 20.77,
+          "Y1": 11.5,
+          "X2": 20.77,
+          "Y2": 12.7,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "qr",
+          "Text": "S007|KO|6h|1|20261213",
+          "X": 42.14,
+          "Y": 0.6,
+          "SizeMm": 11.5
+        },
+        {
+          "kind": "text",
+          "Text": "S007",
+          "X": 54.44,
+          "BaselineY": 5.069,
+          "FontSizeMm": 3,
+          "Bold": true,
+          "WidthMm": 6.144
+        },
+        {
+          "kind": "text",
+          "Text": "KO 6h",
+          "X": 54.44,
+          "BaselineY": 7.648,
+          "FontSizeMm": 2.308,
+          "Bold": false,
+          "WidthMm": 4.982
+        },
+        {
+          "kind": "text",
+          "Text": "261213 r1",
+          "X": 54.44,
+          "BaselineY": 9.69,
+          "FontSizeMm": 1.846,
+          "Bold": false,
+          "WidthMm": 7.273
+        },
+        {
+          "kind": "line",
+          "X1": 41.54,
+          "Y1": 0,
+          "X2": 41.54,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 41.54,
+          "Y1": 11.5,
+          "X2": 41.54,
+          "Y2": 12.7,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "qr",
+          "Text": "S008|KO|24h|1|20261213",
+          "X": 62.910000000000004,
+          "Y": 0.6,
+          "SizeMm": 11.5
+        },
+        {
+          "kind": "text",
+          "Text": "S008",
+          "X": 75.21000000000001,
+          "BaselineY": 5.069,
+          "FontSizeMm": 3,
+          "Bold": true,
+          "WidthMm": 6.144
+        },
+        {
+          "kind": "text",
+          "Text": "KO 24h",
+          "X": 75.21000000000001,
+          "BaselineY": 7.648,
+          "FontSizeMm": 2.308,
+          "Bold": false,
+          "WidthMm": 6.067
+        },
+        {
+          "kind": "text",
+          "Text": "261213 r1",
+          "X": 75.21000000000001,
+          "BaselineY": 9.69,
+          "FontSizeMm": 1.846,
+          "Bold": false,
+          "WidthMm": 7.273
+        },
+        {
+          "kind": "line",
+          "X1": 62.31,
+          "Y1": 0,
+          "X2": 62.31,
+          "Y2": 1.2,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        },
+        {
+          "kind": "line",
+          "X1": 62.31,
+          "Y1": 11.5,
+          "X2": 62.31,
+          "Y2": 12.7,
+          "WidthMm": 0.25,
+          "DashMm": 0
+        }
+      ]
+    }
+  ]
+}

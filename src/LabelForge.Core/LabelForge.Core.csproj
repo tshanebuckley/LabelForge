@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Pure .NET library: no NuGet dependencies, so it builds and tests anywhere
+       (desktop, CI, or the PinePhone itself) and is shared by the Android app. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>LabelForge.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>

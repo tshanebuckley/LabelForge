@@ -1,0 +1,43 @@
+{
+  // Standard 75 x 25 mm microscope slide: label across the frosted end.
+  "schemaVersion": 1,
+  "id": "slide-standard",
+  "name": "Microscope slide (frosted end)",
+  "description": "Project / condition + replicate / date + running number. 3/4 in tape, max 24 mm long so it fits across a 25 mm slide.",
+  "label": {
+    "tapeWidthMm": 19.05,
+    "usePrinterTapeWidth": true,
+    "lengthMode": "auto",
+    "minLengthMm": 10,
+    "maxLengthMm": 24,
+    "marginMm": 0.8,
+    "lineSpacing": 1.08,
+    "uniformLength": false,
+    "condensed": true,
+    "minFontMm": 1.5,
+    "maxFontMm": 3.2,
+    "cutGuides": "ticks",
+    "cutBetween": "none",
+    "maxStripMm": 400
+  },
+  "fields": [
+    { "key": "project", "type": "text", "label": "Project", "default": "PRJ", "required": true, "maxLength": 14 },
+    { "key": "conditions", "type": "list", "label": "Conditions (one per line)", "default": ["Ctrl", "Drug A", "Drug B"], "required": true, "maxLength": 14 },
+    { "key": "replicates", "type": "integer", "label": "Replicates per condition", "default": 3, "min": 1, "max": 50 },
+    { "key": "start", "type": "integer", "label": "First slide number", "default": 1, "min": 0, "max": 99999, "format": "000" },
+    { "key": "stain", "type": "choice", "label": "Stain", "options": ["", "H&E", "DAPI", "IHC", "PAS", "Unstained"], "default": "" },
+    { "key": "date", "type": "date", "label": "Date", "default": "today", "format": "yyyy-MM-dd" }
+  ],
+  "repeat": {
+    "axes": [
+      { "name": "cond", "field": "conditions" },
+      { "name": "rep", "from": 1, "to": "replicates" }
+    ],
+    "counter": { "name": "n", "start": "start", "step": 1 }
+  },
+  "lines": [
+    { "text": "{project} #{n}", "size": 1.15, "bold": true },
+    { "text": "{cond} R{rep}", "size": 1.0 },
+    { "text": "{date:yyMMdd} {stain}", "size": 0.85 }
+  ]
+}
