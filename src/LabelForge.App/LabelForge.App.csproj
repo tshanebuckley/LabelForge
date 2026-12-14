@@ -39,9 +39,12 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <!-- The Brady bindings use reflection internally; full trimming is not worth the risk here. -->
-    <TrimMode>partial</TrimMode>
-    <AndroidLinkTool Condition="$(TargetFramework.Contains('-android'))">r8</AndroidLinkTool>
+    <!-- No trimming and no R8 shrinking: the Brady and camera bindings reach Java and .NET code by reflection,
+         and a stripped class only shows up as a crash on the phone. The APK is bigger, but it behaves like the
+         debug build that was tested. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <AndroidLinkMode>None</AndroidLinkMode>
+    <AndroidLinkTool></AndroidLinkTool>
   </PropertyGroup>
 
   <ItemGroup>

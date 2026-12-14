@@ -4,3 +4,11 @@ obj/
 .vs/
 tests/LabelForge.Core.Tests/preview-out/
 tools/.emulator-booted
+render-out/
+preview-out/
+tests/LabelForge.Render.Tests/render-out/
+release/
+# Signing keys never go in the repository (setup-signing.cmd keeps them in Documents\LabelForge-signing).
+*.keystore
+*.jks
+LabelForge-signing/

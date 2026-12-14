@@ -213,6 +213,23 @@ In the preview, text that will be cut off is red with a red bar at the label's e
 
 Phone camera apps treat plain text in a QR code as a web search. Use the scan button at the right of the tab bar (Ctrl+5 with a keyboard) instead: it reads the code with the camera and lists every field by name (Cell line, Date sectioned, Treatment…), with one section or record per line. *Copy text* puts the raw text on the clipboard. The first time, Android asks for camera permission.
 
+## Releases: install LabelForge from GitHub on any Android device
+
+No Google account or Play Store needed: the app is a signed APK attached to a GitHub release.
+
+**One-time setup (PC)**
+
+1. Put this folder in a GitHub repository (GitHub Desktop is the easiest way without a terminal). A public repository lets any phone download releases without signing in.
+2. Double-click `build-android.cmd` once if you haven't (it installs Java), then `setup-signing.cmd`. It makes the signing key in `Documents\LabelForge-signing` (outside the repository) and opens a list of four secrets.
+3. On github.com: repository → Settings → Secrets and variables → Actions → New repository secret. Add the four secrets exactly as listed, then delete `github-secrets.txt`.
+4. **Back up `Documents\LabelForge-signing`.** Android only installs an update signed with the same key; if the key is lost, every phone has to uninstall LabelForge (losing its templates and settings) before installing a new build.
+
+**Making a release:** github.com → Releases → Draft a new release → new tag such as `v1.0.0` → Publish. About 15 minutes later `LabelForge-1.0.0.apk` appears on the release (watch it on the Actions tab). *Actions → Android release → Run workflow* makes a test APK without a release. `build-release.cmd` builds the same signed APK on the PC instead, into `release\`.
+
+**Installing on the phone:** open `github.com/<you>/<repo>/releases/latest` in the phone's browser, tap the `.apk`, and allow that browser to install unknown apps when Android asks. To get updates automatically, install **Obtainium** (from its GitHub releases or F-Droid) and add your repository's URL; it checks GitHub releases and installs new APKs.
+
+The APK contains Brady's SDK; check Brady's SDK licence before making the repository or its releases public.
+
 ## UI conventions
 
 The interface follows Material Design 3 and WCAG 2.2 AA: 48×48 touch targets, a visible label on every input,
