@@ -50,7 +50,7 @@
       "type": "date",
       "label": "Date",
       "default": "today",
-      "format": "yyMMdd"
+      "format": "yy-MM-dd"
     },
     {
       "key": "qr",
@@ -89,7 +89,7 @@
     }
   ],
   "qr": {
-    "text": "{prefix}{n}|{genotype}|{timepoint}|{treatment}|{rep}|{date:yyyyMMdd}",
+    "text": "{prefix}{n}|{genotype}|{timepoint}|{treatment}|{rep}|{date:yyyy-MM-dd}",
     "showIf": "qr"
   },
   "conditions": [

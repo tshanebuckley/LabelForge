@@ -240,4 +240,34 @@ public static class Theme
         SemanticProperties.SetDescription(control, label);
         return stack;
     }
+
+    /// <summary>Label, −/value/+ row (typing works too), optional hint after the unit, and helper text.</summary>
+    public static View Stepper(string label, string helper, Func<double> get, Action<double> set,
+                                double step, double min, double max, string unit, string format, Func<double, string>? hint = null)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var entry = new Entry
+        {
+            Text = get().ToString(format, inv), Keyboard = Keyboard.Numeric,
+            HorizontalTextAlignment = TextAlignment.Center, MinimumWidthRequest = 80,
+        };
+        SemanticProperties.SetDescription(entry, $"{label} in {unit}");
+        var hintLabel = new Label { VerticalOptions = LayoutOptions.Center, Margin = new Thickness(8, 0, 0, 0) }.Fg(OnSurfaceVariant);
+        void ShowHint() => hintLabel.Text = hint?.Invoke(get()) ?? "";
+        ShowHint();
+        entry.TextChanged += (_, a) =>
+        {
+            if (!double.TryParse(a.NewTextValue, System.Globalization.NumberStyles.Float, inv, out var v) || v < min || v > max) return;
+            set(Math.Round(v, 2));
+            ShowHint();
+        };
+        string Next(int dir) => Math.Clamp(Math.Round(get() + dir * step, 2), min, max).ToString(format, inv);
+        var minus = Icon("\ue15b", $"Decrease {label.ToLowerInvariant()}");
+        var plus = Icon(Icons.Add, $"Increase {label.ToLowerInvariant()}");
+        minus.Clicked += (_, _) => entry.Text = Next(-1);
+        plus.Clicked += (_, _) => entry.Text = Next(+1);
+        var row = Wrap(minus, entry, plus, new Label { Text = unit, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(4, 0, 0, 0) }.Fg(OnSurfaceVariant), hintLabel);
+        return new VerticalStackLayout { Spacing = 2, Children = { FieldLabel(label), row, Secondary(helper) } };
+    }
+
 }

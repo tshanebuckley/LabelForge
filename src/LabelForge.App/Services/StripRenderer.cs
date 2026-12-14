@@ -69,7 +69,11 @@ public sealed class StripRenderer
         }
     }
 
-    /// <summary>Draws a QR code with whole-pixel modules (crisp edges scan far better on thermal prints).</summary>
+    /// <summary>
+    /// Draws a QR code with whole-pixel modules (crisp edges scan far better on thermal prints). The symbol starts
+    /// exactly at the box's left edge, so the label margin is the same with or without a QR code; any leftover from
+    /// rounding to whole pixels is split above and below. The blank label margin serves as the quiet zone.
+    /// </summary>
     private static void DrawQr(SKCanvas canvas, QrOp q, SKPaint paint, float pxPerMm)
     {
         using var gen = new QRCodeGenerator();
@@ -78,8 +82,8 @@ public sealed class StripRenderer
         const int qz = 4;
         var n = matrix.Count - 2 * qz;
         var sizePx = (int)Math.Floor(q.SizeMm * pxPerMm);
-        var cellPx = Math.Max(1, sizePx / (n + 2)); // keep a 1-module quiet zone inside the box
-        var originPx = (sizePx - cellPx * n) / 2f;
+        var cellPx = Math.Max(1, sizePx / n);
+        var offsetY = (sizePx - cellPx * n) / 2;
 
         canvas.Save();
         canvas.Translate((float)q.X, (float)q.Y);
@@ -87,7 +91,7 @@ public sealed class StripRenderer
         for (var r = 0; r < n; r++)
         for (var c = 0; c < n; c++)
             if (matrix[r + qz][c + qz])
-                canvas.DrawRect(originPx + c * cellPx, originPx + r * cellPx, cellPx, cellPx, paint);
+                canvas.DrawRect(c * cellPx, offsetY + r * cellPx, cellPx, cellPx, paint);
         canvas.Restore();
     }
 

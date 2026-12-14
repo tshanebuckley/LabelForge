@@ -401,6 +401,30 @@ public sealed class JobPage : TabView
         if (o.LineSpacing is double ls && ls >= 0.8) g.LineSpacing = ls;
     }
 
+    /// <summary>Writes this screen's size/text/margin adjustments into the template file (they no longer depend on this device).</summary>
+    private async Task SaveLayoutToTemplateAsync()
+    {
+        if (_schema is null) return;
+        if (!await DisplayAlert("Save to template?",
+                $"Store the current length, font, text sizes, margin and line spacing in '{_schema.Name}'? Everyone using this template file gets them.",
+                "Save", "Cancel")) return;
+        var stored = _repo.Load(_schema.Id);
+        var g = _schema.Label;
+        stored.Label.LengthMode = g.LengthMode;
+        stored.Label.FixedLengthMm = g.FixedLengthMm;
+        stored.Label.MaxLengthMm = g.MaxLengthMm;
+        stored.Label.Font = g.EffectiveFont;
+        stored.Label.MaxFontMm = g.MaxFontMm;
+        stored.Label.MinFontMm = g.MinFontMm;
+        stored.Label.MarginMm = g.MarginMm;
+        stored.Label.LineSpacing = g.LineSpacing;
+        var r = _repo.Save(stored);
+        if (!r.IsValid) { await DisplayAlert("Couldn't save", r.ToString(), "OK"); return; }
+        Preferences.Remove(OverridesKey);
+        Preferences.Remove($"maxlen:{_schema.Id}");
+        _status.Text = $"✓ Saved to template '{_schema.Name}'.";
+    }
+
     /// <summary>
     /// Length (always shown) plus a "Text &amp; margins" panel: font, largest and smallest text size, margin and
     /// line spacing. Changes apply to the preview at once and are remembered for this template.
@@ -416,7 +440,7 @@ public sealed class JobPage : TabView
 
         // Length
         var minLen = isFixed ? 5 : Math.Max(5, g.MinLengthMm);
-        _lengthHost.Add(Stepper(isFixed ? "Label length" : "Maximum label length",
+        _lengthHost.Add(Theme.Stepper(isFixed ? "Label length" : "Maximum label length",
             isFixed ? "Every label is exactly this long."
                     : $"Labels are only as long as their text needs ({minLen:0.#} mm at least), up to this length. Longer text is set smaller.",
             () => isFixed ? g.FixedLengthMm : g.MaxLengthMm,
@@ -446,16 +470,16 @@ public sealed class JobPage : TabView
         panel.Add(Theme.Field("Font", fontPicker, "Condensed fits the most text in the least tape.", out _));
 
         static string Pt(double mm) => $"≈ {mm * 72 / 25.4:0.#} pt";
-        panel.Add(Stepper("Largest text size", "Text is never bigger than this. Smaller text means shorter labels.",
+        panel.Add(Theme.Stepper("Largest text size", "Text is never bigger than this. Smaller text means shorter labels.",
             () => g.MaxFontMm, v => { g.MaxFontMm = v; if (g.MinFontMm > v) g.MinFontMm = v; Changed(x => { x.MaxFont = v; x.MinFont = g.MinFontMm; }); },
             step: 0.1, min: 0.8, max: 8, unit: "mm", format: "0.0", hint: Pt));
-        panel.Add(Stepper("Smallest text size", "Text that doesn't fit is shrunk down to this size, then a warning is shown. Below about 1.3 mm it gets hard to read.",
+        panel.Add(Theme.Stepper("Smallest text size", "Text that doesn't fit is shrunk down to this size, then a warning is shown. Below about 1.3 mm it gets hard to read.",
             () => g.MinFontMm, v => { g.MinFontMm = Math.Min(v, g.MaxFontMm); Changed(x => x.MinFont = g.MinFontMm); },
             step: 0.1, min: 0.6, max: 8, unit: "mm", format: "0.0", hint: Pt));
-        panel.Add(Stepper("Margin", "Blank border on every side of each label.",
+        panel.Add(Theme.Stepper("Margin", "Blank border on every side of each label.",
             () => g.MarginMm, v => { g.MarginMm = v; Changed(x => x.Margin = v); },
             step: 0.1, min: 0, max: Math.Max(0.1, Math.Floor((g.TapeWidthMm / 2 - 1) * 10) / 10), unit: "mm", format: "0.0"));
-        panel.Add(Stepper("Line spacing", "Distance between lines, relative to the text size.",
+        panel.Add(Theme.Stepper("Line spacing", "Distance between lines, relative to the text size.",
             () => g.LineSpacing, v => { g.LineSpacing = v; Changed(x => x.LineSpacing = v); },
             step: 0.05, min: 0.8, max: 1.6, unit: "×", format: "0.00"));
 
@@ -467,39 +491,16 @@ public sealed class JobPage : TabView
             Preferences.Remove($"maxlen:{_schema?.Id}");
             if (_schema is not null) LoadTemplate(_schema.Id, keepValues: true);
         };
-        panel.Add(reset);
+        var saveToTemplate = Theme.Tonal("Save to template", Theme.Icons.Save);
+        saveToTemplate.HorizontalOptions = LayoutOptions.Start;
+        ToolTipProperties.SetText(saveToTemplate, "Store length, font, text sizes, margin and spacing in the template itself");
+        saveToTemplate.Clicked += async (_, _) => await SaveLayoutToTemplateAsync();
+        var buttons = Theme.Wrap(saveToTemplate, reset);
+        saveToTemplate.Margin = new Thickness(0, 0, 8, 8);
+        panel.Add(buttons);
 
         _lengthHost.Add(toggle);
         _lengthHost.Add(panel);
-    }
-
-    /// <summary>Label, −/value/+ row (typing works too), optional hint after the unit, and helper text.</summary>
-    private static View Stepper(string label, string helper, Func<double> get, Action<double> set,
-                                double step, double min, double max, string unit, string format, Func<double, string>? hint = null)
-    {
-        var inv = System.Globalization.CultureInfo.InvariantCulture;
-        var entry = new Entry
-        {
-            Text = get().ToString(format, inv), Keyboard = Keyboard.Numeric,
-            HorizontalTextAlignment = TextAlignment.Center, MinimumWidthRequest = 80,
-        };
-        SemanticProperties.SetDescription(entry, $"{label} in {unit}");
-        var hintLabel = new Label { VerticalOptions = LayoutOptions.Center, Margin = new Thickness(8, 0, 0, 0) }.Fg(Theme.OnSurfaceVariant);
-        void ShowHint() => hintLabel.Text = hint?.Invoke(get()) ?? "";
-        ShowHint();
-        entry.TextChanged += (_, a) =>
-        {
-            if (!double.TryParse(a.NewTextValue, System.Globalization.NumberStyles.Float, inv, out var v) || v < min || v > max) return;
-            set(Math.Round(v, 2));
-            ShowHint();
-        };
-        string Next(int dir) => Math.Clamp(Math.Round(get() + dir * step, 2), min, max).ToString(format, inv);
-        var minus = Theme.Icon("\ue15b", $"Decrease {label.ToLowerInvariant()}");
-        var plus = Theme.Icon(Theme.Icons.Add, $"Increase {label.ToLowerInvariant()}");
-        minus.Clicked += (_, _) => entry.Text = Next(-1);
-        plus.Clicked += (_, _) => entry.Text = Next(+1);
-        var row = Theme.Wrap(minus, entry, plus, new Label { Text = unit, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(4, 0, 0, 0) }.Fg(Theme.OnSurfaceVariant), hintLabel);
-        return new VerticalStackLayout { Spacing = 2, Children = { Theme.FieldLabel(label), row, Theme.Secondary(helper) } };
     }
 
     private static Grid SwitchRow(string text, bool on, Action<bool> changed)

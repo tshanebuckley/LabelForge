@@ -28,7 +28,7 @@
   "fields": [
     { "key": "slides", "type": "integer", "label": "Slides per panel", "default": 1, "min": 1, "max": 50 },
     { "key": "start", "type": "integer", "label": "First slide number", "default": 1, "min": 0, "max": 99999, "format": "000" },
-    { "key": "date", "type": "date", "label": "Date", "default": "today", "format": "yyMMdd" },
+    { "key": "date", "type": "date", "label": "Date", "default": "today", "format": "yy-MM-dd" },
     { "key": "qr", "type": "bool", "label": "Add QR code with all details", "default": false }
   ],
   "repeat": {

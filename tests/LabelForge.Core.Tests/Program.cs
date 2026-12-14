@@ -41,7 +41,7 @@ Test("slide: conditions x replicates with running number", () =>
     var last = TemplateString.Render(s.Lines[1].Text, r.Labels[^1].Vars);
     Eq("PRJ #001", first, "line1");
     Eq("Drug A R3", last.Trim(), "line2 last");
-    Eq("261213 H&E", TemplateString.Render(s.Lines[2].Text, r.Labels[0].Vars), "date line");
+    Eq("26-12-13 H&E", TemplateString.Render(s.Lines[2].Text, r.Labels[0].Vars), "date line");
     Eq("Veh R1 ", TemplateString.Render(s.Lines[1].Text, r.Labels[0].Vars), "short form, tissue removed");
 });
 
@@ -79,7 +79,7 @@ Test("qr only when bool field is on", () =>
     v["qr"] = true;
     var on = PrintPlanner.Build(s, r.Labels, v, 12.7, measurer);
     var qr = on.Labels[0].Ops.OfType<QrOp>().Single();
-    Eq("S001|WT|0h||1|20261213", qr.Text);
+    Eq("S001|WT|0h||1|2026-12-13", qr.Text);
     True(on.Labels[0].LengthMm > off.Labels[0].LengthMm, "qr makes label longer");
 });
 
@@ -256,7 +256,7 @@ Test("removed optional condition contributes nothing and leaves no double spaces
     v.Disabled.Add("stain");
     var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
     var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
-    True(texts.Contains("261213") && texts.All(t => !t.Contains("  ")), string.Join(" | ", texts));
+    True(texts.Contains("26-12-13") && texts.All(t => !t.Contains("  ")), string.Join(" | ", texts));
 });
 
 Test("condition errors are reported against the condition", () =>
@@ -320,7 +320,7 @@ Test("organoid slide: one line per section, stains joined with |", () =>
     Eq(1, r.Labels.Count);
     var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
     var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
-    Eq("#001 261213 | H9 Ctx D45 | L: SOX2-Red|PAX6-Green | M: MAP2-Far red", string.Join(" | ", texts));
+    Eq("#001 26-12-13 | H9 Ctx D45 | L: SOX2-Red|PAX6-Green | M: MAP2-Far red", string.Join(" | ", texts));
 });
 
 Test("switched-off lines disappear; the QR code still has every detail", () =>
@@ -334,11 +334,15 @@ Test("switched-off lines disappear; the QR code still has every detail", () =>
     var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
     True(!texts.Contains("H9 Ctx D45"), "sample line hidden");
     var qr = p.Labels[0].Ops.OfType<QrOp>().Single();
-    foreach (var expected in new[] { "cell_line = H9", "organoid_type = Cortical", "SOX2 1:500 Rabbit Red", "PAX6 1:200 Mouse Green", "n = 001" })
+    foreach (var expected in new[] { "cell_line = H9", "organoid_type = Cortical", "SOX2 1:500 Rabbit Red", "PAX6 1:200 Mouse Green", "n = 001", "date = 2026-12-13" })
         True(qr.Text.Contains(expected), $"QR missing '{expected}':\n{qr.Text}");
     True(!LabelLayoutEngine.LooksLikeLink(qr.Text), "QR text must not start like a link: " + qr.Text.Split('\n')[0]);
     True(LabelLayoutEngine.LooksLikeLink("template: x") && !LabelLayoutEngine.LooksLikeLink("https://x") && !LabelLayoutEngine.LooksLikeLink("S001|WT"), "link detection");
     Eq(12.0, qr.SizeMm, "QR size from template");
+    var g = s.Label;
+    Eq(g.MarginMm, qr.X, "QR starts at the label margin");
+    var firstText = p.Labels[0].Ops.OfType<TextOp>().Min(t => t.X);
+    Eq(Math.Round(qr.X + qr.SizeMm + g.MarginMm, 3), Math.Round(firstText, 3), "gap QR→text equals the margin");
 });
 
 Test("two panels x 2 slides: panels multiply, numbering runs on", () =>
@@ -356,7 +360,7 @@ Test("two panels x 2 slides: panels multiply, numbering runs on", () =>
     Eq(4, r.Labels.Count);
     var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
     var last = p.Labels[3].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
-    Eq("#004 261213 | H9 Ctx D45 | L: SOX2-Red", string.Join(" | ", last));
+    Eq("#004 26-12-13 | H9 Ctx D45 | L: SOX2-Red", string.Join(" | ", last));
 });
 
 Test("record rules: required fields, unique positions, max sections", () =>

@@ -169,7 +169,15 @@ The "On the label" card has **Maximum label length** (− / + in 1 mm steps, or 
 their text needs, up to that length; longer text is set smaller. The value is remembered per template and is kept
 by "Save as template". Under **Text & margins**: font (condensed, sans-serif, monospace, serif), largest and
 smallest text size (text that doesn't fit shrinks down to the smallest, then warns), margin and line spacing.
-"Use template defaults" undoes all of these. In templates the font is `"label": { "font": "condensed" }`.
+"Use template defaults" undoes all of these, and **Save to template** writes them into the template file.
+
+The template editor (Templates → Edit) has a **Layout** view with the same settings as a form: tape width, length
+(shortest/longest, or fixed), font, largest/smallest text, margin, line spacing, date format and QR size/contents.
+The **JSON** view holds everything else (lines, numbering, conditions, fields). In JSON the font is
+`"label": { "font": "condensed" }`.
+
+Dates print with separators (`yy-MM-dd`, e.g. 26-12-14, by default); the QR code always uses `yyyy-MM-dd`.
+The QR code sits exactly on the label margin, and the gap between it and the text equals the margin.
 
 ## Looking through the labels
 

@@ -89,7 +89,7 @@ public sealed class LabelLayoutEngine
         var bytes = System.Text.Encoding.UTF8.GetByteCount(text);
         var version = Array.FindIndex(QrCapacityM, c => c >= bytes) + 1;
         if (version == 0) return null;
-        var modules = 17 + 4 * version + 2; // + a 1-module quiet zone each side, as drawn
+        var modules = 17 + 4 * version; // drawn edge to edge; the label margin is the quiet zone
         return sizeMm / modules;
     }
 
@@ -109,7 +109,8 @@ public sealed class LabelLayoutEngine
             if (qrText.Length > 0)
             {
                 qrSize = Math.Min(innerH, qr.SizeMm ?? innerH);
-                textX = m + qrSize + (lines.Count > 0 ? Math.Max(m, 0.8) : 0);
+                // Same spacing everywhere: label edge → QR = margin, QR → text = margin (at least 0.4 mm of quiet zone).
+                textX = m + qrSize + (lines.Count > 0 ? Math.Max(m, 0.4) : 0);
                 if (LooksLikeLink(qrText))
                     layout.Warnings.Add($"Label {rec.Index}: the QR text starts like a web address (\"{qrText.Split(':')[0]}:\"); phones will try to open it in a browser. Start it with something other than a word followed by a colon.");
                 var module = QrModuleMm(qrText, qrSize);

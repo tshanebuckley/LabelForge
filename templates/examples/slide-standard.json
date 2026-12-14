@@ -79,7 +79,7 @@
       "size": 1.0
     },
     {
-      "text": "{date:yyMMdd} {stain|short}",
+      "text": "{date:yy-MM-dd} {stain|short}",
       "size": 0.85
     }
   ],

@@ -27,6 +27,12 @@ public sealed class TemplateRepository
             RestoreBuiltIns(overwrite: false);
             Preferences.Set("seeded-v4", true);
         }
+        // v5: the organoid template prints dates with separators (yy-MM-dd).
+        if (!Preferences.Get("seeded-v5", false))
+        {
+            RestoreBuiltIns(overwrite: true);
+            Preferences.Set("seeded-v5", true);
+        }
     }
 
     /// <summary>Copies the bundled templates into the store. With overwrite=false, existing files are kept.</summary>

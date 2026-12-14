@@ -220,7 +220,10 @@ public static class JobExpander
         foreach (var f in schema.Fields)
         {
             if (f.Type == FieldTypes.Bool) continue;
-            var v = vars.TryGetValue(f.Key, out var vv) ? TemplateString.FormatValue(vv.Value, vv.DefaultFormat) : "";
+            // Dates in the QR code are always ISO (yyyy-MM-dd), whatever the label shows.
+            var v = !vars.TryGetValue(f.Key, out var vv) ? ""
+                  : vv.Value is DateTime d ? d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+                  : TemplateString.FormatValue(vv.Value, vv.DefaultFormat);
             if (v.Length > 0) lines.Add($"{f.Key} = {v}");
         }
         foreach (var (key, get) in conditionData)
