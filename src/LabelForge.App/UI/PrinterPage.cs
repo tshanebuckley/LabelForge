@@ -14,7 +14,7 @@ public sealed class PrinterPage : ContentPage
     private readonly TemplateRepository _repo;
     private readonly ITextMeasurer _measurer;
 
-    private readonly Label _status = new() { FontSize = 15 };
+    private readonly Label _status = Theme.Body("");
     private readonly Button _search = new() { Text = "Search for printers" };
     private readonly VerticalStackLayout _found = new() { Spacing = 6 };
 
@@ -22,23 +22,24 @@ public sealed class PrinterPage : ContentPage
     {
         _printer = printer; _settings = settings; _repo = repo; _measurer = measurer;
         Title = "Printer";
+        this.Bg(Theme.Background);
 
         _search.Clicked += async (_, _) =>
         {
             if (_printer.IsDiscovering) _printer.StopDiscovery();
             else await _printer.StartDiscoveryAsync();
         };
-        var reconnect = new Button { Text = "Reconnect last" };
+        var reconnect = Theme.Outlined("Reconnect last");
         reconnect.Clicked += async (_, _) => await _printer.ReconnectLastAsync();
-        var disconnect = new Button { Text = "Disconnect" };
+        var disconnect = Theme.Outlined("Disconnect");
         disconnect.Clicked += async (_, _) => await _printer.DisconnectAsync();
-        var refresh = new Button { Text = "Refresh status" };
+        var refresh = Theme.Outlined("Refresh status");
         refresh.Clicked += (_, _) => _printer.RefreshStatus();
-        var feed = new Button { Text = "Feed" };
+        var feed = Theme.Outlined("Feed");
         feed.Clicked += async (_, _) => await _printer.FeedAsync();
-        var cut = new Button { Text = "Cut" };
+        var cut = Theme.Outlined("Cut");
         cut.Clicked += async (_, _) => await _printer.CutAsync();
-        var calibrate = new Button { Text = "Print calibration label (30 mm)" };
+        var calibrate = Theme.Outlined("Print calibration label (30 mm)");
         calibrate.Clicked += async (_, _) => await PrintCalibrationAsync();
 
         // Settings
@@ -54,10 +55,11 @@ public sealed class PrinterPage : ContentPage
         {
             Content = new VerticalStackLayout
             {
-                Padding = 12, Spacing = 10,
+                Padding = new Thickness(20, 16), Spacing = 10, MaximumWidthRequest = 900,
                 Children =
                 {
-                    _status,
+                    Theme.Title("Printer"),
+                    Theme.Card(_status),
                     Row(_search, reconnect, disconnect, refresh),
                     _found,
                     Row(feed, cut),
@@ -92,7 +94,7 @@ public sealed class PrinterPage : ContentPage
         _found.Children.Clear();
         foreach (var p in _printer.Discovered)
         {
-            var connect = new Button { Text = "Connect" };
+            var connect = Theme.Tonal("Connect", Theme.Icons.Bluetooth);
             connect.Clicked += async (_, _) => await _printer.ConnectAsync(p);
             _found.Add(new HorizontalStackLayout
             {
@@ -101,7 +103,7 @@ public sealed class PrinterPage : ContentPage
             });
         }
         if (_printer.IsDiscovering && _printer.Discovered.Count == 0)
-            _found.Add(new Label { Text = "No printers found yet…", TextColor = Colors.Gray });
+            _found.Add(Theme.Secondary("No printers found yet…"));
     }
 
     private async Task PrintCalibrationAsync()
@@ -128,7 +130,7 @@ public sealed class PrinterPage : ContentPage
             _settings.SimTapeWidthMm = widths[Math.Max(0, picker.SelectedIndex)];
             _printer.RefreshStatus();
         };
-        var open = new Button { Text = "Open prints folder" };
+        var open = Theme.Outlined("Open prints folder");
         open.Clicked += async (_, _) =>
         {
             Directory.CreateDirectory(SimulatedPrinterService.OutputRoot);
@@ -152,8 +154,8 @@ public sealed class PrinterPage : ContentPage
         };
     }
 
-    private static Label Header(string text) => new() { Text = text, FontSize = 18, FontAttributes = FontAttributes.Bold, Margin = new Thickness(0, 12, 0, 0) };
-    private static Label Note(string text) => new() { Text = text, FontSize = 12, TextColor = Colors.Gray };
+    private static Label Header(string text) { var l = Theme.SectionTitle(text); l.Margin = new Thickness(0, 16, 0, 0); return l; }
+    private static Label Note(string text) => Theme.Secondary(text);
 
     private static View Row(params View[] views)
     {

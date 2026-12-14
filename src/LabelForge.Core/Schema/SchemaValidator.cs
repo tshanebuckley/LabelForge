@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Text;
 
@@ -22,7 +23,8 @@ public static partial class SchemaValidator
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]
     private static partial Regex KeyRegex();
 
-    public static SchemaValidationResult Validate(LabelSchema s)
+    /// <param name="library">If given, condition refs are checked against it.</param>
+    public static SchemaValidationResult Validate(LabelSchema s, ConditionLibrary? library = null)
     {
         var r = new SchemaValidationResult();
 
@@ -47,6 +49,23 @@ public static partial class SchemaValidator
         // Axes
         var names = new HashSet<string>(fields.Keys, StringComparer.Ordinal);
         foreach (var b in BuiltInVariables) if (!names.Add(b)) r.Errors.Add($"'{b}' is a built-in name and can't be used as a field key.");
+
+        // Conditions from the library
+        var setConditionKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var cref in s.Conditions)
+        {
+            if (string.IsNullOrWhiteSpace(cref.Ref)) { r.Errors.Add("A condition entry is missing its 'ref'."); continue; }
+            var key = cref.EffectiveKey;
+            if (!KeyRegex().IsMatch(key)) { r.Errors.Add($"Condition key '{key}' is not a valid placeholder name."); continue; }
+            if (!names.Add(key)) r.Errors.Add($"Condition '{key}' clashes with a field or another condition of the same name.");
+            if (library is not null)
+            {
+                var def = library.Find(cref.Ref);
+                if (def is null) r.Errors.Add($"Condition '{cref.Ref}' isn't in the condition library.");
+                else if (def.IsSet) setConditionKeys.Add(key);
+            }
+            else setConditionKeys.Add(key); // unknown kind: accept as a possible cut axis
+        }
 
         foreach (var a in s.Repeat.Axes)
         {
@@ -78,8 +97,9 @@ public static partial class SchemaValidator
         }
         CheckIntRef(s.Repeat.CopiesEach, "copiesEach", fields, r);
 
-        if (s.Label.CutBetween is not ("none" or "each") && s.Repeat.Axes.All(a => a.Name != s.Label.CutBetween))
-            r.Errors.Add($"label.cutBetween '{s.Label.CutBetween}' must be 'none', 'each', or a repeat axis name.");
+        if (s.Label.CutBetween is not ("none" or "each") && s.Repeat.Axes.All(a => a.Name != s.Label.CutBetween)
+            && !setConditionKeys.Contains(s.Label.CutBetween))
+            r.Errors.Add($"label.cutBetween '{s.Label.CutBetween}' must be 'none', 'each', a set condition, or a repeat axis name.");
 
         // Lines & placeholders
         if (s.Lines.Count == 0 && s.Qr is null) r.Errors.Add("Template has no lines to print.");

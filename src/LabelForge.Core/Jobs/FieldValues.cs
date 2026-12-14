@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LabelForge.Core.Conditions;
 using LabelForge.Core.Schema;
 
 namespace LabelForge.Core.Jobs;
@@ -21,11 +22,49 @@ public sealed class FieldValues
 
     public IReadOnlyDictionary<string, object?> All => _values;
 
-    public static FieldValues FromDefaults(LabelSchema schema, DateTime today)
+    /// <summary>Keys of optional conditions the user has removed from this batch.</summary>
+    public HashSet<string> Disabled { get; } = new(StringComparer.Ordinal);
+
+    public bool IsEnabled(string key) => !Disabled.Contains(key);
+
+    /// <summary>Values of a set condition (a live list the UI edits).</summary>
+    public List<string> SetValues(string key)
+    {
+        if (this[key] is List<string> l) return l;
+        var created = new List<string>();
+        this[key] = created;
+        return created;
+    }
+
+    public static FieldValues FromDefaults(LabelSchema schema, DateTime today) => FromDefaults(schema, ConditionLibrary.Empty, today);
+
+    public static FieldValues FromDefaults(LabelSchema schema, ConditionLibrary library, DateTime today)
     {
         var fv = new FieldValues();
         foreach (var f in schema.Fields) fv[f.Key] = DefaultFor(f, today);
+        foreach (var r in schema.Conditions)
+        {
+            var def = library.Find(r.Ref);
+            var defaults = r.Default is not null ? new ConditionDef { Default = r.Default }.DefaultValues() : def?.DefaultValues() ?? new();
+            fv[r.EffectiveKey] = def is { IsSet: false } ? defaults.FirstOrDefault() ?? "" : defaults;
+            if (r.Optional && !r.Enabled) fv.Disabled.Add(r.EffectiveKey);
+        }
         return fv;
+    }
+
+    /// <summary>Writes the current condition values and on/off state back into a template's refs (for "save as template").</summary>
+    public void ApplyToConditionRefs(LabelSchema schema)
+    {
+        foreach (var r in schema.Conditions)
+        {
+            r.Default = this[r.EffectiveKey] switch
+            {
+                List<string> l => new JsonArray(l.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()),
+                string s => JsonValue.Create(s),
+                _ => r.Default,
+            };
+            if (r.Optional) r.Enabled = IsEnabled(r.EffectiveKey);
+        }
     }
 
     public static object? DefaultFor(FieldDef f, DateTime today)

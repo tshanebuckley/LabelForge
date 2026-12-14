@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LabelForge.Core.Conditions;
 using LabelForge.Core.Schema;
 using LabelForge.Core.Text;
 
@@ -18,7 +19,16 @@ public sealed class ExpansionResult
     public List<LabelRecord> Labels { get; } = new();
     public List<string> Errors { get; } = new();
     public List<string> Warnings { get; } = new();
+
+    /// <summary>The first error for each field or condition key, so the form can show it next to the control.</summary>
+    public Dictionary<string, string> FieldErrors { get; } = new(StringComparer.Ordinal);
     public bool Ok => Errors.Count == 0;
+
+    public void AddError(string key, string message)
+    {
+        Errors.Add(message);
+        FieldErrors.TryAdd(key, message);
+    }
 }
 
 /// <summary>Turns a template plus form values into the full list of labels.</summary>
@@ -27,10 +37,14 @@ public static class JobExpander
     /// <summary>Hard ceiling so a typo like 1..10000 can't burn a roll of tape.</summary>
     public const int MaxLabels = 2000;
 
-    public static ExpansionResult Expand(LabelSchema schema, FieldValues values, DateTime today)
+    public static ExpansionResult Expand(LabelSchema schema, FieldValues values, DateTime today) =>
+        Expand(schema, values, today, ConditionLibrary.Empty);
+
+    public static ExpansionResult Expand(LabelSchema schema, FieldValues values, DateTime today, ConditionLibrary library)
     {
         var res = new ExpansionResult();
         ValidateValues(schema, values, res);
+        var conditions = ResolveConditions(schema, values, library, res);
         if (!res.Ok) return res;
 
         // Base variables: field values with their default formats.
@@ -40,8 +54,22 @@ public static class JobExpander
         };
         foreach (var f in schema.Fields) baseVars[f.Key] = new VarValue(values[f.Key], f.Format);
 
-        // Resolve each axis to its list of values.
+        // Conditions: singles are fixed values; sets become the outermost axes, in template order.
         var axes = new List<(string Name, List<VarValue> Values)>();
+        foreach (var (key, def, enabled) in conditions)
+        {
+            if (!enabled) { baseVars[key] = new VarValue(""); continue; }
+            if (def.IsSet)
+                axes.Add((key, values.SetValues(key).Select(v => v.Trim()).Where(v => v.Length > 0)
+                                     .Select(v => new VarValue(v, null, def.ShortFor(v))).ToList()));
+            else
+            {
+                var v = (values[key] as string ?? "").Trim();
+                baseVars[key] = new VarValue(v, null, def.ShortFor(v));
+            }
+        }
+
+        // Then the template's own axes (e.g. replicates).
         foreach (var a in schema.Repeat.Axes)
         {
             var list = ResolveAxis(a, schema, values, res);
@@ -109,32 +137,73 @@ public static class JobExpander
             switch (f.Type)
             {
                 case FieldTypes.Integer:
-                    if (v is not int i) { if (f.Required || IsReferenced(schema, f.Key)) res.Errors.Add($"{name}: enter a whole number."); break; }
-                    if (f.Min is int min && i < min) res.Errors.Add($"{name}: must be at least {min}.");
-                    if (f.Max is int max && i > max) res.Errors.Add($"{name}: must be at most {max}.");
+                    if (v is not int i) { if (f.Required || IsReferenced(schema, f.Key)) res.AddError(f.Key, $"{name}: enter a whole number."); break; }
+                    if (f.Min is int min && i < min) res.AddError(f.Key, $"{name}: must be at least {min}.");
+                    if (f.Max is int max && i > max) res.AddError(f.Key, $"{name}: must be at most {max}.");
                     break;
                 case FieldTypes.List:
                     var list = v as List<string> ?? new();
-                    if (f.Required && list.Count == 0) res.Errors.Add($"{name}: add at least one entry (one per line).");
+                    if (f.Required && list.Count == 0) res.AddError(f.Key, $"{name}: add at least one value.");
                     if (f.MaxLength is int ml && list.FirstOrDefault(x => x.Length > ml) is { } tooLong)
-                        res.Errors.Add($"{name}: '{tooLong}' is longer than {ml} characters.");
+                        res.AddError(f.Key, $"{name}: '{tooLong}' is longer than {ml} characters.");
                     if (list.Count != list.Distinct().Count()) res.Warnings.Add($"{name}: contains duplicate entries.");
                     break;
                 case FieldTypes.Choice:
                     var cs = v as string ?? "";
-                    if (f.Required && cs.Length == 0) res.Errors.Add($"{name}: pick an option.");
-                    else if (cs.Length > 0 && f.Options is { } opts && !opts.Contains(cs)) res.Errors.Add($"{name}: '{cs}' is not one of the options.");
+                    if (f.Required && cs.Length == 0) res.AddError(f.Key, $"{name}: pick an option.");
+                    else if (cs.Length > 0 && f.Options is { } opts && !opts.Contains(cs)) res.AddError(f.Key, $"{name}: '{cs}' is not one of the options.");
                     break;
                 case FieldTypes.Text:
                     var ts = v as string ?? "";
-                    if (f.Required && ts.Trim().Length == 0) res.Errors.Add($"{name}: required.");
-                    if (f.MaxLength is int tl && ts.Length > tl) res.Errors.Add($"{name}: at most {tl} characters (now {ts.Length}).");
+                    if (f.Required && ts.Trim().Length == 0) res.AddError(f.Key, $"{name}: required.");
+                    if (f.MaxLength is int tl && ts.Length > tl) res.AddError(f.Key, $"{name}: at most {tl} characters (now {ts.Length}).");
                     break;
                 case FieldTypes.Date:
-                    if (v is not DateTime) res.Errors.Add($"{name}: pick a date.");
+                    if (v is not DateTime) res.AddError(f.Key, $"{name}: pick a date.");
                     break;
             }
         }
+    }
+
+    private static List<(string Key, ConditionDef Def, bool Enabled)> ResolveConditions(
+        LabelSchema schema, FieldValues values, ConditionLibrary library, ExpansionResult res)
+    {
+        var list = new List<(string, ConditionDef, bool)>();
+        foreach (var r in schema.Conditions)
+        {
+            var key = r.EffectiveKey;
+            var def = library.Find(r.Ref);
+            if (def is null)
+            {
+                res.AddError(key, $"This template uses the condition '{r.Ref}', which isn't in your condition library.");
+                continue;
+            }
+            var enabled = !r.Optional || values.IsEnabled(key);
+            list.Add((key, def, enabled));
+            if (!enabled) continue;
+
+            var name = def.DisplayName;
+            var entries = def.IsSet ? values.SetValues(key).Select(v => v.Trim()).ToList()
+                                    : new List<string> { (values[key] as string ?? "").Trim() };
+            if (def.IsSet)
+            {
+                entries = entries.Where(e => e.Length > 0).ToList(); // ignore blank rows (the UI's list is left alone)
+                if (entries.Count == 0) res.AddError(key, def.Required ? $"{name}: add at least one value." : $"{name}: add a value or remove this condition.");
+                var dups = entries.GroupBy(e => e).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+                if (dups.Count > 0) res.Warnings.Add($"{name}: '{dups[0]}' is listed more than once.");
+            }
+            else if (def.Required && entries[0].Length == 0)
+                res.AddError(key, $"{name}: choose or type a value.");
+
+            foreach (var e in entries.Where(e => e.Length > 0))
+            {
+                if (def.MaxLength is int ml && e.Length > ml && def.ShortFor(e).Length > ml)
+                    res.AddError(key, $"{name}: '{e}' is longer than {ml} characters.");
+                if (def.Input == ConditionInputs.Dropdown && !def.AllowCustom && def.Options.All(o => o.Value != e))
+                    res.AddError(key, $"{name}: '{e}' isn't one of the allowed values.");
+            }
+        }
+        return list;
     }
 
     private static bool IsReferenced(LabelSchema s, string key) =>

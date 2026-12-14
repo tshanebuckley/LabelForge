@@ -7,15 +7,17 @@ namespace LabelForge.App.UI;
 public sealed class TemplateEditorPage : ContentPage
 {
     private readonly TemplateRepository _repo;
+    private readonly ConditionRepository _conditions;
     private readonly string? _originalId;
     private readonly Editor _editor;
     private readonly Label _result = new() { FontSize = 13 };
 
     public event Action<string>? Saved;
 
-    public TemplateEditorPage(TemplateRepository repo, string? originalId, string json)
+    public TemplateEditorPage(TemplateRepository repo, ConditionRepository conditions, string? originalId, string json)
     {
-        _repo = repo; _originalId = originalId;
+        _repo = repo; _conditions = conditions; _originalId = originalId;
+        this.Bg(Theme.Background);
         Title = originalId is null ? "New template" : $"Edit {originalId}";
 
         _editor = new Editor
@@ -28,11 +30,12 @@ public sealed class TemplateEditorPage : ContentPage
             IsTextPredictionEnabled = false,
         };
 
-        var validate = new Button { Text = "Check" };
+        var validate = Theme.Outlined("Check", Theme.Icons.Check);
         validate.Clicked += (_, _) => Check(out _);
-        var save = new Button { Text = "Save  (Ctrl+S)" };
+        var save = Theme.FilledButton("Save", Theme.Icons.Save);
+        ToolTipProperties.SetText(save, "Save (Ctrl+S)");
         save.Clicked += async (_, _) => await SaveAsync();
-        var help = new Button { Text = "Reference" };
+        var help = Theme.TextButton("Reference", Theme.Icons.Info);
         var helpLabel = new Label { Text = Reference, FontFamily = "monospace", FontSize = 12, IsVisible = false };
         help.Clicked += (_, _) => helpLabel.IsVisible = !helpLabel.IsVisible;
 
@@ -47,7 +50,7 @@ public sealed class TemplateEditorPage : ContentPage
             },
         };
         grid.Add(new HorizontalStackLayout { Spacing = 8, Children = { validate, save, help } }, 0, 0);
-        grid.Add(new Border { Stroke = Colors.LightGray, Content = _editor }, 0, 1);
+        grid.Add(Theme.Card(_editor, 4), 0, 1);
         grid.Add(new ScrollView { MaximumHeightRequest = 320, Content = new VerticalStackLayout { Children = { _result, helpLabel } } }, 0, 2);
         Content = grid;
     }
@@ -68,14 +71,14 @@ public sealed class TemplateEditorPage : ContentPage
             Show(false, "JSON error: " + ex.Message);
             return false;
         }
-        var r = SchemaValidator.Validate(schema);
+        var r = SchemaValidator.Validate(schema, _conditions.Library);
         Show(r.IsValid, r.IsValid ? "Template is valid." + (r.Warnings.Count > 0 ? "\n" + r : "") : r.ToString());
         return r.IsValid;
     }
 
     private void Show(bool ok, string text)
     {
-        _result.TextColor = ok ? Colors.SeaGreen : Colors.Firebrick;
+        _result.SetAppThemeColor(Label.TextColorProperty, ok ? Theme.Success.L : Theme.Error.L, ok ? Theme.Success.D : Theme.Error.D);
         _result.Text = text;
     }
 
@@ -112,6 +115,13 @@ public sealed class TemplateEditorPage : ContentPage
           cutBetween         "none" | "each" | <axis name>
           maxStripMm         split strips longer than this
 
+        conditions: [{ ref, key, optional, enabled, default }]
+          ref: a condition id from the Conditions tab
+          sets become repeat axes (outermost first, in this order,
+          before repeat.axes); singles are one value per batch
+          optional: can be removed/added back in the form
+          placeholders: {treatment}  {treatment|short}
+
         fields: [{ key, type, label, help, default, required,
                    min, max, maxLength, options, format }]
           type: text | integer | choice | list | date | bool
@@ -132,7 +142,7 @@ public sealed class TemplateEditorPage : ContentPage
         qr: { text, showIf }   (square on the left of the label)
 
         PLACEHOLDERS
-          {field} {axis} {n}  plus built-ins {index} {total} {copy} {today}
+          {condition} {field} {axis} {n}  plus built-ins {index} {total} {copy} {today}
           {n:000}  {date:yyMMdd}  {cond|upper}  {{ and }} for braces
         """;
 }

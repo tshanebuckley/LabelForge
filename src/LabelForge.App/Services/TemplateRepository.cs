@@ -14,9 +14,17 @@ public sealed class TemplateRepository
 
     public void EnsureSeeded()
     {
-        if (Preferences.Get("seeded-v1", false)) return;
-        RestoreBuiltIns(overwrite: false);
-        Preferences.Set("seeded-v1", true);
+        if (!Preferences.Get("seeded-v1", false))
+        {
+            RestoreBuiltIns(overwrite: false);
+            Preferences.Set("seeded-v1", true);
+        }
+        // v2: built-in templates now use the condition library instead of free-text list fields.
+        if (!Preferences.Get("seeded-v2", false))
+        {
+            RestoreBuiltIns(overwrite: true);
+            Preferences.Set("seeded-v2", true);
+        }
     }
 
     /// <summary>Copies the bundled templates into the store. With overwrite=false, existing files are kept.</summary>

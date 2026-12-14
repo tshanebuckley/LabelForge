@@ -13,7 +13,8 @@ public static class MauiProgram
     public static MauiApp CreateMauiApp()
     {
         var builder = MauiApp.CreateBuilder();
-        builder.UseMauiApp<App>();
+        builder.UseMauiApp<App>()
+               .ConfigureFonts(fonts => fonts.AddFont("MaterialIconsOutlined-Regular.ttf", LabelForge.App.UI.Theme.IconFont));
 #if ANDROID
         builder.UseBradySdk(); // registers IBradySdk for dependency injection
         builder.Services.AddSingleton<IPrinterService, BradyPrinterService>();
@@ -28,11 +29,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<AppSettings>();
         builder.Services.AddSingleton<AppState>();
         builder.Services.AddSingleton<TemplateRepository>();
+        builder.Services.AddSingleton<ConditionRepository>();
         builder.Services.AddSingleton<ITextMeasurer, SkiaTextMeasurer>();
         builder.Services.AddSingleton<StripRenderer>();
 
         builder.Services.AddSingleton<JobPage>();
         builder.Services.AddSingleton<TemplatesPage>();
+        builder.Services.AddSingleton<ConditionsPage>();
         builder.Services.AddSingleton<PrinterPage>();
         builder.Services.AddSingleton<AppShell>();
 

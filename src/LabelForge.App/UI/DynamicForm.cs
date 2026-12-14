@@ -1,39 +1,57 @@
+using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Schema;
 
 namespace LabelForge.App.UI;
 
 /// <summary>
-/// Builds an input form from a template's field list. Every control writes straight into
-/// <see cref="Values"/> and raises <see cref="Changed"/>; controls are added in field order,
-/// so Tab moves through them in order on a docked keyboard.
+/// The template's own inputs (project, replicates, first number, date…), generated from its field list.
+/// Each control has a visible label, optional help, and its own error line. Controls are added in field
+/// order, so Tab moves through them in order on a docked keyboard.
 /// </summary>
 public sealed class DynamicForm : VerticalStackLayout
 {
+    private readonly Dictionary<string, Label> _errors = new();
+    private readonly List<ConditionSection> _listEditors = new();
+
     public FieldValues Values { get; }
     public event Action? Changed;
 
     public DynamicForm(LabelSchema schema, FieldValues values)
     {
         Values = values;
-        Spacing = 4;
-        Padding = new Thickness(0, 0, 0, 12);
-
-        if (schema.Fields.Count == 0)
-            Add(new Label { Text = "This template has no inputs.", TextColor = Colors.Gray });
+        Spacing = 16;
 
         foreach (var f in schema.Fields)
         {
-            Add(new Label
+            if (f.Type == FieldTypes.List)
             {
-                Text = f.DisplayLabel + (f.Required ? " *" : ""),
-                FontAttributes = FontAttributes.Bold,
-                Margin = new Thickness(0, 8, 0, 0),
-            });
-            if (!string.IsNullOrWhiteSpace(f.Help))
-                Add(new Label { Text = f.Help, FontSize = 12, TextColor = Colors.Gray });
-            Add(BuildControl(f));
+                // Legacy list fields get the same row editor as set conditions (no free-text blocks).
+                var def = new ConditionDef
+                {
+                    Id = f.Key, Name = f.DisplayLabel, Kind = ConditionKinds.Set, Input = ConditionInputs.Text,
+                    Options = (f.Options ?? new()).Select(o => new ConditionOption(o)).ToList(),
+                    MaxLength = f.MaxLength, Required = f.Required, Description = f.Help,
+                };
+                if (values[f.Key] is not List<string>) values[f.Key] = new List<string>();
+                var editor = new ConditionSection(def, f.Key, values, removable: false);
+                editor.Changed += () => Changed?.Invoke();
+                _listEditors.Add(editor);
+                Add(editor);
+                continue;
+            }
+
+            var control = BuildControl(f);
+            var block = Theme.Field(f.DisplayLabel, control, f.Help, out var err, f.Required);
+            _errors[f.Key] = err;
+            Add(block);
         }
+    }
+
+    public void ShowErrors(IReadOnlyDictionary<string, string> errors)
+    {
+        foreach (var (key, label) in _errors) Theme.ShowError(label, errors.TryGetValue(key, out var m) ? m : null);
+        foreach (var e in _listEditors) e.ShowError(errors.TryGetValue(e.Key, out var m) ? m : null);
     }
 
     private View BuildControl(FieldDef f)
@@ -42,20 +60,34 @@ public sealed class DynamicForm : VerticalStackLayout
         {
             case FieldTypes.Integer:
             {
-                var range = (f.Min, f.Max) switch
+                // Stepper: −  [value]  +   (works with touch, mouse and keyboard; ±1 within min/max)
+                var entry = new Entry { Text = (Values[f.Key] as int?)?.ToString() ?? "", Keyboard = Keyboard.Numeric, HorizontalTextAlignment = TextAlignment.Center, WidthRequest = 96 };
+                var minus = Theme.Icon("", $"Decrease {f.DisplayLabel}");   // remove
+                var plus = Theme.Icon(Theme.Icons.Add, $"Increase {f.DisplayLabel}");
+                void Step(int d)
                 {
-                    (int a, int b) => $"{a} – {b}",
-                    (int a, null) => $"≥ {a}",
-                    (null, int b) => $"≤ {b}",
-                    _ => "whole number",
-                };
-                var e = new Entry { Text = (Values[f.Key] as int?)?.ToString() ?? "", Keyboard = Keyboard.Numeric, Placeholder = range };
-                e.TextChanged += (_, a) =>
+                    var v = (Values[f.Key] as int? ?? f.Min ?? 0) + d;
+                    if (f.Min is int mn) v = Math.Max(mn, v);
+                    if (f.Max is int mx) v = Math.Min(mx, v);
+                    entry.Text = v.ToString();
+                }
+                minus.Clicked += (_, _) => Step(-1);
+                plus.Clicked += (_, _) => Step(+1);
+                entry.TextChanged += (_, a) =>
                 {
                     Values[f.Key] = int.TryParse(a.NewTextValue, out var i) ? i : null;
                     Changed?.Invoke();
                 };
-                return e;
+                var range = (f.Min, f.Max) switch
+                {
+                    (int a, int b) => $"{a}–{b}",
+                    (int a, null) => $"at least {a}",
+                    (null, int b) => $"up to {b}",
+                    _ => "",
+                };
+                var row = new HorizontalStackLayout { Spacing = 4, Children = { minus, entry, plus } };
+                if (range.Length > 0) row.Add(new Label { Text = range, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(8, 0, 0, 0) }.Fg(Theme.OnSurfaceVariant));
+                return row;
             }
 
             case FieldTypes.Choice:
@@ -71,52 +103,34 @@ public sealed class DynamicForm : VerticalStackLayout
                 return p;
             }
 
-            case FieldTypes.List:
-            {
-                var list = Values[f.Key] as List<string> ?? new();
-                var count = new Label { FontSize = 12, TextColor = Colors.Gray, Text = CountText(list.Count) };
-                var ed = new Editor
-                {
-                    Text = string.Join("\n", list),
-                    HeightRequest = 120,
-                    Placeholder = "One entry per line",
-                    AutoSize = EditorAutoSizeOption.Disabled,
-                };
-                ed.TextChanged += (_, a) =>
-                {
-                    var items = FieldValues.SplitLines(a.NewTextValue ?? "");
-                    Values[f.Key] = items;
-                    count.Text = CountText(items.Count);
-                    Changed?.Invoke();
-                };
-                return new VerticalStackLayout { Spacing = 2, Children = { ed, count } };
-            }
-
             case FieldTypes.Date:
             {
                 var d = new DatePicker { Date = Values[f.Key] as DateTime? ?? DateTime.Today, Format = "yyyy-MM-dd" };
                 d.DateSelected += (_, a) => { Values[f.Key] = a.NewDate.Date; Changed?.Invoke(); };
-                var today = new Button { Text = "Today", Padding = new Thickness(10, 0) };
+                var today = Theme.TextButton("Today");
                 today.Clicked += (_, _) => d.Date = DateTime.Today;
                 return new HorizontalStackLayout { Spacing = 8, Children = { d, today } };
             }
 
             case FieldTypes.Bool:
             {
-                var cb = new CheckBox { IsChecked = Values[f.Key] is true };
-                cb.CheckedChanged += (_, a) => { Values[f.Key] = a.Value; Changed?.Invoke(); };
-                var lbl = new Label { Text = "Yes", VerticalOptions = LayoutOptions.Center };
-                return new HorizontalStackLayout { Children = { cb, lbl } };
+                var sw = new Switch { IsToggled = Values[f.Key] is true, VerticalOptions = LayoutOptions.Center };
+                sw.SetAppThemeColor(Switch.OnColorProperty, Theme.Primary.L, Theme.Primary.D);
+                var state = new Label { Text = sw.IsToggled ? "On" : "Off", VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurfaceVariant);
+                sw.Toggled += (_, a) => { Values[f.Key] = a.Value; state.Text = a.Value ? "On" : "Off"; Changed?.Invoke(); };
+                return new HorizontalStackLayout { Spacing = 8, MinimumHeightRequest = Theme.Touch, Children = { sw, state } };
             }
 
             default: // text
             {
                 var e = new Entry { Text = Values[f.Key] as string ?? "", MaxLength = f.MaxLength ?? int.MaxValue };
-                e.TextChanged += (_, a) => { Values[f.Key] = a.NewTextValue ?? ""; Changed?.Invoke(); };
-                return e;
+                if (f.MaxLength is not int max) { e.TextChanged += (_, a) => { Values[f.Key] = a.NewTextValue ?? ""; Changed?.Invoke(); }; return e; }
+                var counter = new Label { HorizontalOptions = LayoutOptions.End, FontSize = 12 }.Fg(Theme.OnSurfaceVariant);
+                void Count() => counter.Text = $"{(e.Text ?? "").Length}/{max}";
+                Count();
+                e.TextChanged += (_, a) => { Values[f.Key] = a.NewTextValue ?? ""; Count(); Changed?.Invoke(); };
+                return new VerticalStackLayout { Spacing = 2, Children = { e, counter } };
             }
         }
     }
-
-    private static string CountText(int n) => n == 1 ? "1 entry" : $"{n} entries";
 }

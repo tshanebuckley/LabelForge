@@ -3,13 +3,13 @@ using System.Text;
 
 namespace LabelForge.Core.Text;
 
-/// <summary>A value available to placeholders, with the format used when none is given.</summary>
-public readonly record struct VarValue(object? Value, string? DefaultFormat = null);
+/// <summary>A value available to placeholders, with the format used when none is given and an optional short form.</summary>
+public readonly record struct VarValue(object? Value, string? DefaultFormat = null, string? Short = null);
 
 /// <summary>
 /// Placeholder syntax: <c>{name}</c>, <c>{name:format}</c>, <c>{name|filter}</c>, <c>{name:format|filter}</c>.
 /// Formats are .NET format strings ("000" pads to 3 digits, "yyyyMMdd" for dates).
-/// Filters: upper, lower, trim. Use <c>{{</c> and <c>}}</c> for literal braces.
+/// Filters: short (a condition value's abbreviation), upper, lower, trim. Use <c>{{</c> and <c>}}</c> for literal braces.
 /// </summary>
 public static class TemplateString
 {
@@ -40,7 +40,7 @@ public static class TemplateString
                 sb.Append('{').Append(t.Text).Append('}');
                 continue;
             }
-            var s = FormatValue(v.Value, t.Format ?? v.DefaultFormat);
+            var s = t.Filters.Contains("short") && v.Short is { Length: > 0 } sh ? sh : FormatValue(v.Value, t.Format ?? v.DefaultFormat);
             foreach (var f in t.Filters)
             {
                 s = f switch

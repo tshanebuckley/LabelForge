@@ -7,7 +7,7 @@ using Windows.UI.Core;
 
 namespace LabelForge.App;
 
-/// <summary>Same shortcuts as the Android build: Ctrl+P, Ctrl+S, F5/Ctrl+R, Ctrl+1/2/3.</summary>
+/// <summary>Same shortcuts as the Android build: Ctrl+P, Ctrl+S, F5/Ctrl+R, Ctrl+1/2/3/4.</summary>
 internal static class WindowsKeyboard
 {
     public static void Register(MauiAppBuilder builder) =>
@@ -31,8 +31,9 @@ internal static class WindowsKeyboard
             VirtualKey.S when ctrl => Shortcuts.Save,
             VirtualKey.R when ctrl => Shortcuts.Preview,
             VirtualKey.Number1 when ctrl => Shortcuts.TabPrint,
-            VirtualKey.Number2 when ctrl => Shortcuts.TabTemplates,
-            VirtualKey.Number3 when ctrl => Shortcuts.TabPrinter,
+            VirtualKey.Number2 when ctrl => Shortcuts.TabConditions,
+            VirtualKey.Number3 when ctrl => Shortcuts.TabTemplates,
+            VirtualKey.Number4 when ctrl => Shortcuts.TabPrinter,
             _ => null,
         };
         if (cmd is not null && Shortcuts.Raise(cmd)) e.Handled = true;

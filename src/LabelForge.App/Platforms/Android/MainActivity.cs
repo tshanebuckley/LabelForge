@@ -13,7 +13,7 @@ public class MainActivity : MauiAppCompatActivity
 {
     // Docked keyboard shortcuts:
     //   Ctrl+P print    Ctrl+S save values as template    F5 / Ctrl+R refresh preview
-    //   Ctrl+1/2/3 switch tabs (Print, Templates, Printer)
+    //   Ctrl+1/2/3/4 switch tabs (Print, Conditions, Templates, Printer)
     public override bool DispatchKeyEvent(KeyEvent? e)
     {
         if (e is { Action: KeyEventActions.Down, RepeatCount: 0 })
@@ -25,8 +25,9 @@ public class MainActivity : MauiAppCompatActivity
                 Keycode.S when e.IsCtrlPressed => Shortcuts.Save,
                 Keycode.R when e.IsCtrlPressed => Shortcuts.Preview,
                 Keycode.Num1 when e.IsCtrlPressed => Shortcuts.TabPrint,
-                Keycode.Num2 when e.IsCtrlPressed => Shortcuts.TabTemplates,
-                Keycode.Num3 when e.IsCtrlPressed => Shortcuts.TabPrinter,
+                Keycode.Num2 when e.IsCtrlPressed => Shortcuts.TabConditions,
+                Keycode.Num3 when e.IsCtrlPressed => Shortcuts.TabTemplates,
+                Keycode.Num4 when e.IsCtrlPressed => Shortcuts.TabPrinter,
                 _ => null,
             };
             if (cmd is not null && Shortcuts.Raise(cmd)) return true;

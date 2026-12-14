@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Layout;
 using LabelForge.Core.Schema;
@@ -7,6 +8,7 @@ using LabelForge.Core.Text;
 var today = new DateTime(2026, 12, 13);
 var measurer = new ApproxMeasurer();
 var tplDir = Path.Combine(AppContext.BaseDirectory, "templates");
+var lib = new ConditionStore(Path.Combine(AppContext.BaseDirectory, "conditions")).LoadLibrary();
 LabelSchema Load(string id) => SchemaJson.Parse(File.ReadAllText(Path.Combine(tplDir, id + ".json")));
 int failed = 0, passed = 0;
 void Test(string name, Action body)
@@ -23,7 +25,7 @@ Test("bundled templates are valid", () =>
 {
     foreach (var f in Directory.GetFiles(tplDir, "*.json"))
     {
-        var r = SchemaValidator.Validate(SchemaJson.Parse(File.ReadAllText(f)));
+        var r = SchemaValidator.Validate(SchemaJson.Parse(File.ReadAllText(f)), lib);
         True(r.IsValid, $"{Path.GetFileName(f)}: {r}");
     }
 });
@@ -31,31 +33,32 @@ Test("bundled templates are valid", () =>
 Test("slide: conditions x replicates with running number", () =>
 {
     var s = Load("slide-standard");
-    var v = FieldValues.FromDefaults(s, today);
-    var r = JobExpander.Expand(s, v, today);
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var r = JobExpander.Expand(s, v, today, lib);
     True(r.Ok, string.Join(";", r.Errors));
-    Eq(9, r.Labels.Count, "count");
+    Eq(6, r.Labels.Count, "count (2 treatments x 3 replicates)");
     var first = TemplateString.Render(s.Lines[0].Text, r.Labels[0].Vars);
     var last = TemplateString.Render(s.Lines[1].Text, r.Labels[^1].Vars);
     Eq("PRJ #001", first, "line1");
-    Eq("Drug B R3", last, "line2 last");
-    Eq("261213 ", TemplateString.Render(s.Lines[2].Text, r.Labels[0].Vars), "date line");
+    Eq("Drug A R3", last.Trim(), "line2 last");
+    Eq("261213 H&E", TemplateString.Render(s.Lines[2].Text, r.Labels[0].Vars), "date line");
+    Eq("Veh R1 ", TemplateString.Render(s.Lines[1].Text, r.Labels[0].Vars), "short form, tissue removed");
 });
 
 Test("counter start from field and step", () =>
 {
     var s = Load("slide-standard");
-    var v = FieldValues.FromDefaults(s, today);
+    var v = FieldValues.FromDefaults(s, lib, today);
     v["start"] = 41; s.Repeat.Counter!.Step = 2;
-    var r = JobExpander.Expand(s, v, today);
-    Eq("PRJ #057", TemplateString.Render(s.Lines[0].Text, r.Labels[^1].Vars));
+    var r = JobExpander.Expand(s, v, today, lib);
+    Eq("PRJ #051", TemplateString.Render(s.Lines[0].Text, r.Labels[^1].Vars));
 });
 
 Test("tube: 2 cond x 4 tp x 1 rep, cut per condition", () =>
 {
     var s = Load("tube-1-5ml");
-    var v = FieldValues.FromDefaults(s, today);
-    var r = JobExpander.Expand(s, v, today);
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var r = JobExpander.Expand(s, v, today, lib);
     Eq(8, r.Labels.Count);
     var plan = PrintPlanner.Build(s, r.Labels, v, 12.7, measurer);
     Eq(2, plan.Strips.Count, "strips");
@@ -69,29 +72,29 @@ Test("tube: 2 cond x 4 tp x 1 rep, cut per condition", () =>
 Test("qr only when bool field is on", () =>
 {
     var s = Load("tube-1-5ml");
-    var v = FieldValues.FromDefaults(s, today);
-    var r = JobExpander.Expand(s, v, today);
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var r = JobExpander.Expand(s, v, today, lib);
     var off = PrintPlanner.Build(s, r.Labels, v, 12.7, measurer);
     True(!off.Labels[0].Ops.OfType<QrOp>().Any(), "no qr");
     v["qr"] = true;
     var on = PrintPlanner.Build(s, r.Labels, v, 12.7, measurer);
     var qr = on.Labels[0].Ops.OfType<QrOp>().Single();
-    Eq("S001|WT|0h|1|20261213", qr.Text);
+    Eq("S001|WT|0h||1|20261213", qr.Text);
     True(on.Labels[0].LengthMm > off.Labels[0].LengthMm, "qr makes label longer");
 });
 
 Test("auto length grows with text, clamps at min and max", () =>
 {
     var s = Load("slide-standard");
-    var v = FieldValues.FromDefaults(s, today);
-    v["project"] = "A"; v["conditions"] = new List<string> { "C" }; v["replicates"] = 1; v["stain"] = "";
-    var shortPlan = PrintPlanner.Build(s, JobExpander.Expand(s, v, today).Labels, v, 19.05, measurer);
+    var v = FieldValues.FromDefaults(s, lib, today);
+    v["project"] = "A"; v["treatment"] = new List<string> { "C" }; v["replicates"] = 1; v.Disabled.Add("stain");
+    var shortPlan = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
     s.Lines = new() { new LineDef { Text = "{cond}" } };   // a single 1-character line
-    shortPlan = PrintPlanner.Build(s, JobExpander.Expand(s, v, today).Labels, v, 19.05, measurer);
+    shortPlan = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
     Eq(10.0, shortPlan.Labels[0].LengthMm, "min clamp");
     s = Load("slide-standard");
-    v["project"] = "VERYLONGPROJ"; v["conditions"] = new List<string> { "Condition XYZ" };
-    var longPlan = PrintPlanner.Build(s, JobExpander.Expand(s, v, today).Labels, v, 19.05, measurer);
+    v["project"] = "VERYLONGPROJ"; v["treatment"] = new List<string> { "Condition XYZ" };
+    var longPlan = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
     True(longPlan.Labels[0].LengthMm <= 24.0, "max clamp");
     True(longPlan.Labels[0].Ops.OfType<TextOp>().All(t => t.X + t.WidthMm <= 24.0 - 0.8 + 1e-6), "text inside margins");
 });
@@ -99,29 +102,30 @@ Test("auto length grows with text, clamps at min and max", () =>
 Test("text too long for max length shrinks, then warns", () =>
 {
     var s = Load("slide-standard");
-    var v = FieldValues.FromDefaults(s, today);
-    v["conditions"] = new List<string> { "Medium-long" };
-    var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today).Labels, v, 19.05, measurer);
+    var v = FieldValues.FromDefaults(s, lib, today);
+    v["treatment"] = new List<string> { "Medium-long" };
+    var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
     True(p.Warnings.Count == 0 && p.Labels.All(l => l.LengthMm <= 24), "fits by shrinking, no warning");
-    s.Fields.First(f => f.Key == "conditions").MaxLength = null;
-    v["conditions"] = new List<string> { "An extremely long condition name that cannot possibly fit" };
-    p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today).Labels, v, 19.05, measurer);
+    var tdef = lib.Find("treatment")!; var oldMax = tdef.MaxLength; tdef.MaxLength = null;
+    v["treatment"] = new List<string> { "An extremely long condition name that cannot possibly fit" };
+    p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
+    tdef.MaxLength = oldMax;
     True(p.Warnings.Any(w => w.Contains("doesn't fit")), "warns");
 });
 
 Test("uniform length makes all labels equal", () =>
 {
     var s = Load("tube-1-5ml"); s.Label.UniformLength = true;
-    var v = FieldValues.FromDefaults(s, today);
-    var plan = PrintPlanner.Build(s, JobExpander.Expand(s, v, today).Labels, v, 12.7, measurer);
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var plan = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 12.7, measurer);
     Eq(1, plan.Labels.Select(l => l.LengthMm).Distinct().Count(), "distinct lengths");
 });
 
 Test("fixed length and calibration", () =>
 {
     var s = Load("calibration");
-    var v = FieldValues.FromDefaults(s, today);
-    var r = JobExpander.Expand(s, v, today);
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var r = JobExpander.Expand(s, v, today, lib);
     Eq(1, r.Labels.Count);
     var plan = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
     Eq(30.0, plan.Strips.Single().LengthMm);
@@ -132,11 +136,11 @@ Test("fixed length and calibration", () =>
 Test("strips: none = one strip; each = one per label; split at maxStrip", () =>
 {
     var s = Load("slide-standard");
-    var v = FieldValues.FromDefaults(s, today);
-    var recs = JobExpander.Expand(s, v, today).Labels;
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var recs = JobExpander.Expand(s, v, today, lib).Labels;
     Eq(1, PrintPlanner.Build(s, recs, v, 19.05, measurer).Strips.Count, "none");
     s.Label.CutBetween = "each";
-    Eq(9, PrintPlanner.Build(s, recs, v, 19.05, measurer).Strips.Count, "each");
+    Eq(6, PrintPlanner.Build(s, recs, v, 19.05, measurer).Strips.Count, "each");
     s.Label.CutBetween = "none"; s.Label.MaxStripMm = 50;
     var p = PrintPlanner.Build(s, recs, v, 19.05, measurer);
     True(p.Strips.All(x => x.LengthMm <= 50), "max strip");
@@ -146,19 +150,19 @@ Test("strips: none = one strip; each = one per label; split at maxStrip", () =>
 Test("cut guides only between labels", () =>
 {
     var s = Load("slide-standard");
-    var v = FieldValues.FromDefaults(s, today);
-    var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today).Labels, v, 19.05, measurer);
-    Eq(8 * 2, p.Strips[0].Ops.OfType<LineOp>().Count(), "2 ticks per internal boundary");
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
+    Eq(5 * 2, p.Strips[0].Ops.OfType<LineOp>().Count(), "2 ticks per internal boundary");
 });
 
 Test("tape estimate beats one-job-per-label", () =>
 {
     var s = Load("slide-standard");
-    var v = FieldValues.FromDefaults(s, today);
-    var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today).Labels, v, 19.05, measurer);
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
     var ours = p.EstimatedTapeMm(15);
     var naive = p.NaiveTapeMm(25, 15);
-    Console.WriteLine($"        slide x9: printed {p.PrintedLengthMm:0} mm, est {ours:0} mm vs naive {naive:0} mm");
+    Console.WriteLine($"        slide x6: printed {p.PrintedLengthMm:0} mm, est {ours:0} mm vs naive {naive:0} mm");
     True(ours < naive, "saves tape");
 });
 
@@ -178,9 +182,9 @@ Test("schema errors are caught", () =>
 Test("value errors are caught before printing", () =>
 {
     var s = Load("slide-standard");
-    var v = FieldValues.FromDefaults(s, today);
-    v["replicates"] = 999; v["conditions"] = new List<string>(); v["project"] = "";
-    var r = JobExpander.Expand(s, v, today);
+    var v = FieldValues.FromDefaults(s, lib, today);
+    v["replicates"] = 999; v["treatment"] = new List<string>(); v["project"] = "";
+    var r = JobExpander.Expand(s, v, today, lib);
     True(!r.Ok, "should fail");
     True(r.Errors.Count >= 3, string.Join(" | ", r.Errors));
 });
@@ -189,9 +193,9 @@ Test("label ceiling stops runaway jobs", () =>
 {
     var s = Load("slide-standard");
     s.Fields.First(f => f.Key == "replicates").Max = null;
-    var v = FieldValues.FromDefaults(s, today);
+    var v = FieldValues.FromDefaults(s, lib, today);
     v["replicates"] = 5000;
-    var r = JobExpander.Expand(s, v, today);
+    var r = JobExpander.Expand(s, v, today, lib);
     True(r.Errors.Any(e => e.Contains("limit")), string.Join(";", r.Errors));
 });
 
@@ -206,21 +210,77 @@ Test("store: save, list, load, unique id; save-as-template round trip", () =>
     var dir = Path.Combine(Path.GetTempPath(), "lf-test-" + Guid.NewGuid());
     var store = new SchemaStore(dir);
     var s = Load("tube-1-5ml");
-    var v = FieldValues.FromDefaults(s, today);
-    v["conditions"] = new List<string> { "Mut1", "Mut2", "Mut3" }; v["reps"] = 2;
+    var v = FieldValues.FromDefaults(s, lib, today);
+    v["genotype"] = new List<string> { "Mut1", "Mut2", "Mut3" }; v["reps"] = 2;
 
     var copy = SchemaJson.Clone(s);
     copy.Id = store.UniqueId("tube-1-5ml"); copy.Name = "Tubes - mutant screen";
     foreach (var f in copy.Fields) f.Default = FieldValues.ToDefaultNode(f, v[f.Key]);
+    v.ApplyToConditionRefs(copy);
     True(store.Save(copy).IsValid, "save");
     Eq("tube-1-5ml", copy.Id, "first id free");
     Eq("tube-1-5ml-2", store.UniqueId("tube-1-5ml"), "next id");
 
     var loaded = store.Load(copy.Id);
-    var lv = FieldValues.FromDefaults(loaded, today);
-    Eq(3 * 4 * 2, JobExpander.Expand(loaded, lv, today).Labels.Count, "expanded from saved defaults");
+    var lv = FieldValues.FromDefaults(loaded, lib, today);
+    Eq(3 * 4 * 2, JobExpander.Expand(loaded, lv, today, lib).Labels.Count, "expanded from saved defaults");
     Eq(1, store.List().Count);
     Directory.Delete(dir, true);
+});
+
+Test("condition library: built-ins valid, options as strings or objects round-trip", () =>
+{
+    foreach (var c in lib.All) True(ConditionValidator.Validate(c).IsValid, c.Id + ": " + ConditionValidator.Validate(c));
+    var t = lib.Find("treatment")!;
+    Eq("Veh", t.ShortFor("Vehicle")); Eq("Drug A", t.ShortFor("Drug A")); Eq("Custom", t.ShortFor("Custom"));
+    var again = ConditionStore.Parse(ConditionStore.Serialize(t));
+    Eq(t.Options.Count, again.Options.Count); Eq("Veh", again.ShortFor("Vehicle"));
+});
+
+Test("set conditions multiply, singles don't; order follows the template", () =>
+{
+    var s = Load("tube-1-5ml");
+    var v = FieldValues.FromDefaults(s, lib, today);
+    v.Disabled.Remove("treatment");
+    v["treatment"] = new List<string> { "Vehicle", "Drug B" };
+    var r = JobExpander.Expand(s, v, today, lib);
+    Eq(2 * 4 * 2, r.Labels.Count, "genotype x timepoint x treatment");
+    Eq("WT 0h Veh", TemplateString.Render(s.Lines[1].Text, r.Labels[0].Vars), "first");
+    Eq("WT 0h Drug B", TemplateString.Render(s.Lines[1].Text, r.Labels[1].Vars), "innermost set changes fastest");
+});
+
+Test("removed optional condition contributes nothing and leaves no double spaces", () =>
+{
+    var s = Load("slide-standard");
+    var v = FieldValues.FromDefaults(s, lib, today);
+    v.Disabled.Add("stain");
+    var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
+    var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
+    True(texts.Contains("261213") && texts.All(t => !t.Contains("  ")), string.Join(" | ", texts));
+});
+
+Test("condition errors are reported against the condition", () =>
+{
+    var s = Load("slide-standard");
+    var v = FieldValues.FromDefaults(s, lib, today);
+    v["treatment"] = new List<string>(); v["stain"] = "";
+    var r = JobExpander.Expand(s, v, today, lib);
+    True(r.FieldErrors.ContainsKey("treatment") && r.FieldErrors.ContainsKey("stain"), string.Join(";", r.Errors));
+    var sex = Load("slide-standard");
+    sex.Conditions.Add(new ConditionRef { Ref = "sex" });
+    var v2 = FieldValues.FromDefaults(sex, lib, today);
+    v2["sex"] = new List<string> { "Female", "Other" };
+    var r2 = JobExpander.Expand(sex, v2, today, lib);
+    True(r2.FieldErrors.TryGetValue("sex", out var m) && m.Contains("allowed"), "closed dropdown rejects custom values");
+});
+
+Test("template referring to a missing condition fails clearly", () =>
+{
+    var s = Load("slide-standard");
+    s.Conditions.Add(new ConditionRef { Ref = "nonexistent" });
+    True(!SchemaValidator.Validate(s, lib).IsValid, "validator");
+    var r = JobExpander.Expand(s, FieldValues.FromDefaults(s, lib, today), today, lib);
+    True(r.FieldErrors.ContainsKey("nonexistent"), "expander");
 });
 
 // Export display lists for visual inspection (rendered by tools/render_preview.py).
@@ -235,9 +295,9 @@ foreach (var (id, w, tweak) in new (string, double, Action<FieldValues>?)[]
 })
 {
     var s = Load(id);
-    var v = FieldValues.FromDefaults(s, today);
+    var v = FieldValues.FromDefaults(s, lib, today);
     tweak?.Invoke(v);
-    var r = JobExpander.Expand(s, v, today);
+    var r = JobExpander.Expand(s, v, today, lib);
     var p = PrintPlanner.Build(s, r.Labels, v, w, measurer);
     var name = id + (tweak is null ? "" : "-qr");
     var dto = new

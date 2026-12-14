@@ -4,7 +4,7 @@ namespace LabelForge.App.Services;
 public static class Shortcuts
 {
     public const string Print = "print", Save = "save", Preview = "preview";
-    public const string TabPrint = "tab-print", TabTemplates = "tab-templates", TabPrinter = "tab-printer";
+    public const string TabPrint = "tab-print", TabConditions = "tab-conditions", TabTemplates = "tab-templates", TabPrinter = "tab-printer";
 
     /// <summary>Handlers return true if they handled the command.</summary>
     public static event Func<string, bool>? Handler;

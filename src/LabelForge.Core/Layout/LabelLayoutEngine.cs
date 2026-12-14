@@ -57,7 +57,8 @@ public sealed class LabelLayoutEngine
 
         // Share the height between lines by weight.
         var totalWeight = lines.Sum(l => l.Size);
-        var texts = lines.Select(l => TemplateString.Render(l.Text, rec.Vars).Trim()).ToList();
+        // Trim and collapse runs of spaces (a removed optional condition leaves a gap; length is tape).
+        var texts = lines.Select(l => System.Text.RegularExpressions.Regex.Replace(TemplateString.Render(l.Text, rec.Vars), " {2,}", " ").Trim()).ToList();
         var sizes = lines.Select(l => totalWeight > 0 ? innerH * l.Size / (totalWeight * g.LineSpacing) : 0).ToList();
         if (sizes.Count > 0 && sizes.Max() > g.MaxFontMm)
         {

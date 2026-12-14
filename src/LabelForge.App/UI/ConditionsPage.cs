@@ -1,0 +1,145 @@
+using LabelForge.App.Services;
+using LabelForge.Core.Conditions;
+
+namespace LabelForge.App.UI;
+
+/// <summary>The condition library: reusable conditions that templates refer to by id.</summary>
+public sealed class ConditionsPage : ContentPage
+{
+    private readonly ConditionRepository _repo;
+    private readonly TemplateRepository _templates;
+    private readonly VerticalStackLayout _list = new() { Spacing = 12 };
+
+    public ConditionsPage(ConditionRepository repo, TemplateRepository templates)
+    {
+        _repo = repo; _templates = templates;
+        Title = "Conditions";
+        this.Bg(Theme.Background);
+
+        var add = Theme.FilledButton("New condition", Theme.Icons.Add);
+        add.Clicked += async (_, _) => await OpenEditorAsync(null);
+        var restore = Theme.TextButton("Restore built-ins", Theme.Icons.Restore);
+        restore.Clicked += async (_, _) =>
+        {
+            if (!await DisplayAlert("Restore built-in conditions?",
+                    "Resets Treatment, Genotype, Timepoint, Sex, Stain and Tissue to their original values. Your other conditions are kept.",
+                    "Restore", "Cancel")) return;
+            _repo.RestoreBuiltIns(overwrite: true);
+        };
+
+        var header = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }, ColumnSpacing = 8 };
+        header.Add(Theme.Title("Conditions"), 0, 0);
+        header.Add(restore, 1, 0);
+        header.Add(add, 2, 0);
+
+        Content = new ScrollView
+        {
+            Content = new VerticalStackLayout
+            {
+                Padding = new Thickness(20, 16), Spacing = 12, MaximumWidthRequest = 900,
+                Children =
+                {
+                    header,
+                    Theme.Secondary("Define each experimental condition once, then use it in any template. A set (e.g. Treatment) " +
+                                    "gives every value its own labels; a single condition (e.g. Stain) is one value for the whole batch."),
+                    _list,
+                },
+            },
+        };
+        _repo.Changed += () => MainThread.BeginInvokeOnMainThread(Refresh);
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        Refresh();
+    }
+
+    private Dictionary<string, List<string>> UsageByCondition()
+    {
+        var usage = new Dictionary<string, List<string>>();
+        foreach (var t in _templates.List().Where(t => t.LoadError is null))
+        {
+            try
+            {
+                foreach (var r in _templates.Load(t.Id).Conditions)
+                {
+                    if (!usage.TryGetValue(r.Ref, out var l)) usage[r.Ref] = l = new();
+                    l.Add(t.Name);
+                }
+            }
+            catch { /* unreadable template: skip */ }
+        }
+        return usage;
+    }
+
+    private void Refresh()
+    {
+        _list.Children.Clear();
+        var usage = UsageByCondition();
+        foreach (var e in _repo.List())
+        {
+            if (e.LoadError is not null)
+            {
+                _list.Add(Theme.Card(new VerticalStackLayout
+                {
+                    Children = { Theme.SectionTitle(e.Name), new Label { Text = "Can't be read: " + e.LoadError }.Fg(Theme.Error) },
+                }));
+                continue;
+            }
+            var c = _repo.Load(e.Id);
+            var usedBy = usage.TryGetValue(c.Id, out var u) ? u : new List<string>();
+
+            var tags = Theme.Wrap(
+                Theme.Tag(c.IsSet ? "Set" : "Single", accent: c.IsSet),
+                Theme.Tag(c.Input == ConditionInputs.Dropdown ? (c.AllowCustom ? "Dropdown + custom" : "Dropdown only") : "Free text"),
+                Theme.Tag("{" + c.Id + "}"));
+            foreach (var t in tags.Children.OfType<View>()) t.Margin = new Thickness(0, 0, 6, 0);
+
+            var options = c.Options.Count == 0 ? "No preset values"
+                : string.Join(", ", c.Options.Take(6).Select(o => string.IsNullOrEmpty(o.Short) ? o.Value : $"{o.Value} ({o.Short})"))
+                  + (c.Options.Count > 6 ? $", +{c.Options.Count - 6} more" : "");
+
+            var edit = Theme.Icon(Theme.Icons.Edit, $"Edit {c.DisplayName}");
+            edit.Clicked += async (_, _) => await OpenEditorAsync(c.Id);
+            var dup = Theme.Icon(Theme.Icons.Copy, $"Duplicate {c.DisplayName}");
+            dup.Clicked += (_, _) =>
+            {
+                var copy = ConditionStore.Parse(ConditionStore.Serialize(c));
+                copy.Name += " (copy)";
+                copy.Id = _repo.Store.UniqueId(copy.Name);
+                _repo.Save(copy);
+            };
+            var del = Theme.Icon(Theme.Icons.Delete, $"Delete {c.DisplayName}", danger: true);
+            del.Clicked += async (_, _) =>
+            {
+                var msg = usedBy.Count == 0 ? $"Delete '{c.DisplayName}'?"
+                    : $"'{c.DisplayName}' is used by {string.Join(", ", usedBy)}. Those templates will show an error until you restore or recreate it. Delete anyway?";
+                if (await DisplayAlert("Delete condition?", msg, "Delete", "Cancel")) _repo.Delete(c.Id);
+            };
+
+            var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) } };
+            head.Add(Theme.SectionTitle(c.DisplayName), 0, 0);
+            head.Add(edit, 1, 0); head.Add(dup, 2, 0); head.Add(del, 3, 0);
+
+            _list.Add(Theme.Card(new VerticalStackLayout
+            {
+                Spacing = 6,
+                Children =
+                {
+                    head, tags,
+                    Theme.Body(options, 14),
+                    Theme.Secondary(usedBy.Count == 0 ? "Not used by any template yet." : "Used by: " + string.Join(", ", usedBy)),
+                },
+            }));
+        }
+    }
+
+    private async Task OpenEditorAsync(string? id)
+    {
+        var def = id is null
+            ? new ConditionDef { Name = "", Kind = ConditionKinds.Set, Input = ConditionInputs.Dropdown, AllowCustom = true }
+            : _repo.Load(id);
+        await Navigation.PushAsync(new ConditionEditorPage(_repo, def, isNew: id is null));
+    }
+}

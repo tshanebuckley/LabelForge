@@ -16,6 +16,14 @@ public sealed class LabelSchema
     public string? Description { get; set; }
 
     public LabelGeometry Label { get; set; } = new();
+
+    /// <summary>
+    /// Conditions from the condition library that this template uses. Set conditions become repeat axes
+    /// (in this order, outermost first, before <see cref="RepeatDef.Axes"/>); single conditions are one value
+    /// per batch. Each is available as a placeholder named by its key, e.g. {treatment} or {treatment|short}.
+    /// </summary>
+    public List<LabelForge.Core.Conditions.ConditionRef> Conditions { get; set; } = new();
+
     public List<FieldDef> Fields { get; set; } = new();
     public RepeatDef Repeat { get; set; } = new();
     public List<LineDef> Lines { get; set; } = new();

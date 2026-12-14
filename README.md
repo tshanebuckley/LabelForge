@@ -103,9 +103,40 @@ arguments. The real Android adapter uses the same job-building code (`Services/P
 ### Keyboard shortcuts (docked)
 
 `Ctrl+P` print · `F5`/`Ctrl+R` refresh preview · `Ctrl+S` save the current values as a new template
-(in the editor: save) · `Ctrl+1/2/3` Print / Templates / Printer tabs · `Tab` moves through form fields in order.
+(in the editor: save) · `Ctrl+1/2/3/4` Print / Conditions / Templates / Printer tabs · `Tab` moves through form fields in order.
 
 On screens 900 px wide or more, the form and the preview sit side by side.
+
+## Conditions (reusable, separate from templates)
+
+Experimental conditions are defined once on the **Conditions** tab (stored as `conditions/<id>.json`) and used by
+any number of templates. Each condition shows up on the Print tab as **its own section**:
+
+- **Set** (e.g. Treatment, Genotype, Timepoint): a list of values, one row per value with move ↑/↓ and a trash
+  button, quick-add chips for the known values, and an Add box when typing is allowed. **Every value gets its own
+  labels**, and sets multiply: 2 genotypes × 4 timepoints = 8 labels.
+- **Single** (e.g. Stain, Tissue): one value for the whole batch, chosen from a dropdown (with "Other…" if custom
+  values are allowed) or typed, with suggestion chips.
+- **Input:** "dropdown" (pick from the list; optionally allow custom values) or "text" (type; the list becomes
+  suggestions). Values can have a **short form** printed with `{key|short}` (Vehicle → Veh) to keep labels short.
+- **Optional conditions** have a trash button on their section and come back with **Add condition**.
+
+Built-ins: Treatment, Genotype, Timepoint, Sex, Stain, Tissue. A template lists the conditions it uses:
+
+```jsonc
+"conditions": [
+  { "ref": "genotype" },                                   // set → outer repeat axis
+  { "ref": "timepoint" },                                  // set → next axis
+  { "ref": "treatment", "optional": true, "enabled": false } // can be added in the form
+]
+```
+
+## UI conventions
+
+The interface follows Material Design 3 and WCAG 2.2 AA: 48×48 touch targets, a visible label on every input,
+errors shown in words next to the control they belong to (plus a summary in the preview), icon-only buttons with
+spoken descriptions and tooltips, light and dark themes with sufficient contrast, and one primary action per
+screen ("Print N labels" in the bottom bar).
 
 ## Templates (schemas)
 

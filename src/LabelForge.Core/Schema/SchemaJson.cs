@@ -21,6 +21,7 @@ public static class SchemaJson
                      ?? throw new JsonException("Template file is empty.");
         schema.Label ??= new LabelGeometry();
         schema.Fields ??= new();
+        schema.Conditions ??= new();
         schema.Repeat ??= new RepeatDef();
         schema.Repeat.Axes ??= new();
         schema.Lines ??= new();

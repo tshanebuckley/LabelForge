@@ -49,6 +49,10 @@
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#1F4E79" BaseSize="128,128" />
     <!-- Built-in templates, copied to the app's template folder on first start. -->
     <MauiAsset Include="..\..\templates\*.json" LogicalName="templates\%(Filename)%(Extension)" />
+    <!-- Built-in condition library (treatment, genotype, timepoint, sex, stain, tissue). -->
+    <MauiAsset Include="..\..\conditions\*.json" LogicalName="conditions\%(Filename)%(Extension)" />
+    <!-- Material Icons (Apache 2.0, Google), used for icon buttons. -->
+    <MauiFont Include="Resources\Fonts\*.ttf" />
   </ItemGroup>
 
   <ItemGroup>
