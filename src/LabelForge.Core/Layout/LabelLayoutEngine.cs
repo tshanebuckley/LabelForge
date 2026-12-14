@@ -73,6 +73,16 @@ public sealed class LabelLayoutEngine
     private static readonly int[] QrCapacityM =
         { 14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560, 624, 666, 711, 779, 857, 911, 997 };
 
+    /// <summary>
+    /// True if a scanner would treat the text as a link: it begins with a URI scheme ("word:"), other than the
+    /// real web addresses http(s): that a template might deliberately encode.
+    /// </summary>
+    public static bool LooksLikeLink(string text)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(text, "^[A-Za-z][A-Za-z0-9+.-]*:");
+        return m.Success && !m.Value.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Module (cell) size in mm for this text in a square of the given size, or null if it won't fit at all.</summary>
     public static double? QrModuleMm(string text, double sizeMm)
     {
@@ -100,6 +110,8 @@ public sealed class LabelLayoutEngine
             {
                 qrSize = Math.Min(innerH, qr.SizeMm ?? innerH);
                 textX = m + qrSize + (lines.Count > 0 ? Math.Max(m, 0.8) : 0);
+                if (LooksLikeLink(qrText))
+                    layout.Warnings.Add($"Label {rec.Index}: the QR text starts like a web address (\"{qrText.Split(':')[0]}:\"); phones will try to open it in a browser. Start it with something other than a word followed by a colon.");
                 var module = QrModuleMm(qrText, qrSize);
                 if (module is null)
                     layout.Warnings.Add($"Label {rec.Index}: the QR code holds too much text ({System.Text.Encoding.UTF8.GetByteCount(qrText)} bytes) to fit.");

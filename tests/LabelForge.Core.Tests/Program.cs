@@ -334,8 +334,10 @@ Test("switched-off lines disappear; the QR code still has every detail", () =>
     var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
     True(!texts.Contains("H9 Ctx D45"), "sample line hidden");
     var qr = p.Labels[0].Ops.OfType<QrOp>().Single();
-    foreach (var expected in new[] { "cell_line: H9", "organoid_type: Cortical", "SOX2 1:500 Rabbit Red", "PAX6 1:200 Mouse Green", "n: 001" })
+    foreach (var expected in new[] { "cell_line = H9", "organoid_type = Cortical", "SOX2 1:500 Rabbit Red", "PAX6 1:200 Mouse Green", "n = 001" })
         True(qr.Text.Contains(expected), $"QR missing '{expected}':\n{qr.Text}");
+    True(!LabelLayoutEngine.LooksLikeLink(qr.Text), "QR text must not start like a link: " + qr.Text.Split('\n')[0]);
+    True(LabelLayoutEngine.LooksLikeLink("template: x") && !LabelLayoutEngine.LooksLikeLink("https://x") && !LabelLayoutEngine.LooksLikeLink("S001|WT"), "link detection");
     Eq(12.0, qr.SizeMm, "QR size from template");
 });
 

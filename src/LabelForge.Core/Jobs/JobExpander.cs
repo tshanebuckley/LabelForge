@@ -212,19 +212,21 @@ public static class JobExpander
     private static string BuildAllData(LabelSchema schema, FieldValues values, Dictionary<string, VarValue> vars,
                                        List<(string Key, Func<Dictionary<string, VarValue>, string> Value)> conditionData)
     {
-        var lines = new List<string> { $"template: {schema.Id}" };
+        // Plain text, never "word:…" at the start: phone scanners treat a leading "scheme:" as a link and open
+        // a browser. So: a title line, then "key = value" lines.
+        var lines = new List<string> { $"LabelForge {schema.Id}" };
         if (schema.Repeat.Counter is { } c && vars.TryGetValue(c.Name, out var n))
-            lines.Add($"{c.Name}: {TemplateString.FormatValue(n.Value, n.DefaultFormat)}");
+            lines.Add($"{c.Name} = {TemplateString.FormatValue(n.Value, n.DefaultFormat)}");
         foreach (var f in schema.Fields)
         {
             if (f.Type == FieldTypes.Bool) continue;
             var v = vars.TryGetValue(f.Key, out var vv) ? TemplateString.FormatValue(vv.Value, vv.DefaultFormat) : "";
-            if (v.Length > 0) lines.Add($"{f.Key}: {v}");
+            if (v.Length > 0) lines.Add($"{f.Key} = {v}");
         }
         foreach (var (key, get) in conditionData)
         {
             var v = get(vars);
-            if (v.Length > 0) lines.Add($"{key}: {v}");
+            if (v.Length > 0) lines.Add($"{key} = {v}");
         }
         return string.Join("\n", lines);
     }
