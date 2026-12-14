@@ -66,12 +66,6 @@ jobs:
           STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          # Optional repository variables (Settings → Secrets and variables → Actions → Variables): built into the
-          # app so nobody has to enter them. See README → Accounts.
-          LabelForgeGitHubClientId: ${{ vars.LABELFORGE_GITHUB_CLIENT_ID }}
-          LabelForgeGoogleClientId: ${{ vars.LABELFORGE_GOOGLE_CLIENT_ID }}
-          LabelForgeGoogleClientSecret: ${{ vars.LABELFORGE_GOOGLE_CLIENT_SECRET }}
-          LabelForgeLibraryRepo: ${{ vars.LABELFORGE_LIBRARY_REPO }}
         run: |
           dotnet publish src/LabelForge.App/LabelForge.App.csproj -c Release -f net9.0-android \
             -p:LabelForgeTarget=android \

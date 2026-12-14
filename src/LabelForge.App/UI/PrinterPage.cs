@@ -19,7 +19,7 @@ public sealed class PrinterPage : TabView
     private readonly VerticalStackLayout _found = new() { Spacing = 6 };
 
     public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer,
-                       CloudConfig cloud, GoogleDriveService drive, GitHubLibraryService github)
+                       CloudConfig cloud, GitHubLibraryService github)
     {
         _printer = printer; _settings = settings; _repo = repo; _measurer = measurer;
         Title = "Printer";
@@ -79,7 +79,7 @@ public sealed class PrinterPage : TabView
                     Labeled("Label length the stock app would use (mm), for comparison", NumberEntry(_settings.DefaultAppLabelMm, v => _settings.DefaultAppLabelMm = v)),
 
                     Header("Accounts & sharing"),
-                    new AccountsView(cloud, drive, github),
+                    new AccountsView(cloud, github),
                 },
             },
         };

@@ -1,17 +1,20 @@
 using LabelForge.App.Services;
+using Microsoft.Maui.ApplicationModel.DataTransfer;
 
 namespace LabelForge.App.UI;
 
-/// <summary>Printer tab → Accounts & sharing: Google Drive (saved runs) and the GitHub shared library.</summary>
+/// <summary>
+/// Printer tab → Accounts & sharing: the GitHub shared library. Connecting uses a token you create and approve on
+/// github.com (pre-filled by LabelForge), so the app has no client IDs or OAuth app of its own.
+/// </summary>
 public sealed class AccountsView : VerticalStackLayout
 {
     private readonly CloudConfig _config;
-    private readonly GoogleDriveService _drive;
     private readonly GitHubLibraryService _github;
 
-    public AccountsView(CloudConfig config, GoogleDriveService drive, GitHubLibraryService github)
+    public AccountsView(CloudConfig config, GitHubLibraryService github)
     {
-        _config = config; _drive = drive; _github = github;
+        _config = config; _github = github;
         Spacing = 10;
         Build();
     }
@@ -19,77 +22,87 @@ public sealed class AccountsView : VerticalStackLayout
     private void Build()
     {
         Children.Clear();
-
-        // ---- Google Drive
-        var driveStatus = Theme.Body(_drive.SignedInAs is { } who ? $"Signed in as {who}" : "Not signed in");
-        var driveButton = _drive.IsSignedIn ? Theme.Outlined("Sign out", Theme.Icons.Logout) : Theme.Tonal("Sign in to Google Drive", Theme.Icons.Login);
-        driveButton.Clicked += async (_, _) =>
-        {
-            if (_drive.IsSignedIn) await _drive.SignOutAsync();
-            else await DeviceSignInPage.RunAsync(Navigation, "Google Drive", _drive.StartSignInAsync, _drive.FinishSignInAsync);
-            Build();
-        };
-        Children.Add(Theme.Card(new VerticalStackLayout
-        {
-            Spacing = 8,
-            Children =
-            {
-                Theme.SectionTitle("Google Drive"),
-                Theme.Secondary("Saved runs are copied to a \"LabelForge runs\" folder in your Drive, so you can open them on another device. LabelForge can only see the files it creates there."),
-                driveStatus,
-                driveButton,
-            },
-        }));
-
-        // ---- GitHub library
-        var repo = new Entry { Text = _config.LibraryRepo, Placeholder = "owner/labelforge-library", Keyboard = Keyboard.Url };
-        repo.Unfocused += (_, _) => _config.LibraryRepo = repo.Text ?? "";
-        repo.Completed += (_, _) => _config.LibraryRepo = repo.Text ?? "";
+        var repo = new Entry { Text = _config.LibraryRepo, Placeholder = "owner/labelforge-library", Keyboard = Keyboard.Url, IsSpellCheckEnabled = false };
+        void SaveRepo() => _config.LibraryRepo = repo.Text ?? "";
+        repo.Unfocused += (_, _) => SaveRepo();
+        repo.Completed += (_, _) => SaveRepo();
         SemanticProperties.SetDescription(repo, "Shared library repository (owner/name)");
-        var ghStatus = Theme.Body(_github.SignedInAs is { } u ? $"Signed in as {u} (can publish)" : "Not signed in (browse and import only)");
-        var ghButton = _github.SignedInAs is not null ? Theme.Outlined("Sign out", Theme.Icons.Logout) : Theme.Tonal("Sign in to GitHub", Theme.Icons.Login);
-        ghButton.Clicked += async (_, _) =>
-        {
-            if (_github.SignedInAs is not null) await _github.SignOutAsync();
-            else await DeviceSignInPage.RunAsync(Navigation, "GitHub", _github.StartSignInAsync, _github.FinishSignInAsync);
-            Build();
-        };
         var openRepo = Theme.TextButton("Open on GitHub", Theme.Icons.OpenInNew);
         openRepo.Clicked += async (_, _) =>
         {
-            _config.LibraryRepo = repo.Text ?? "";
+            SaveRepo();
             if (_config.LibraryRepo.Contains('/')) await Launcher.Default.OpenAsync(new Uri(_github.WebUrl));
         };
-        Children.Add(Theme.Card(new VerticalStackLayout
+
+        var card = new VerticalStackLayout
         {
             Spacing = 8,
             Children =
             {
                 Theme.SectionTitle("Shared library (GitHub)"),
-                Theme.Secondary("Templates and conditions that anyone can import. Browse it from the Templates and Conditions tabs; publishing needs a GitHub account that can write to the repository."),
-                Theme.Field("Library repository", repo, "owner/name, e.g. your-lab/labelforge-library", out _),
-                ghStatus,
-                Theme.Wrap(ghButton, openRepo),
+                Theme.Secondary("Templates and conditions anyone can import from the Templates and Conditions tabs. Browsing a public library needs no account; publishing needs GitHub access to it."),
+                Theme.Field("Library repository", repo, "owner/name, or paste its GitHub address", out _),
+                openRepo,
             },
-        }));
+        };
 
-        // ---- Advanced: client IDs (only needed when this build doesn't have them built in)
-        var advanced = new VerticalStackLayout { Spacing = 8, IsVisible = false };
-        var toggle = Theme.TextButton("Advanced: sign-in client IDs", Theme.Icons.Tune);
-        toggle.Clicked += (_, _) => advanced.IsVisible = !advanced.IsVisible;
-        Entry Setting(string value, Action<string> set, bool secret = false)
+        if (_github.SignedInAs is { } who)
         {
-            var e = new Entry { Text = value, IsPassword = secret, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
-            e.Unfocused += (_, _) => set(e.Text ?? "");
-            return e;
+            var disconnect = Theme.Outlined("Disconnect", Theme.Icons.Logout);
+            disconnect.Clicked += async (_, _) => { await _github.SignOutAsync(); Build(); };
+            var manage = Theme.TextButton("Manage tokens on GitHub", Theme.Icons.OpenInNew);
+            manage.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri("https://github.com/settings/personal-access-tokens"));
+            card.Add(Theme.Body($"Connected as {who}: you can publish."));
+            card.Add(Theme.Wrap(disconnect, manage));
         }
-        advanced.Add(Theme.Secondary(
-            (_config.HasBuiltInGitHub && _config.HasBuiltInGoogle ? "This build has its client IDs built in; you only need these to use your own. " : "") +
-            "See README → Accounts for how to make them. Leave a box empty to use the built-in one."));
-        advanced.Add(Theme.Field("GitHub OAuth app client ID", Setting(Preferences.Get("cloud.GitHubClientId", ""), v => _config.GitHubClientId = v), null, out _));
-        advanced.Add(Theme.Field("Google client ID (TV and limited input)", Setting(Preferences.Get("cloud.GoogleClientId", ""), v => _config.GoogleClientId = v), null, out _));
-        advanced.Add(Theme.Field("Google client secret", Setting(Preferences.Get("cloud.GoogleClientSecret", ""), v => _config.GoogleClientSecret = v, secret: true), null, out _));
-        Children.Add(toggle);
-        Children.Add(advanced);
+        else
+        {
+            var status = Theme.Secondary("");
+            var make = Theme.Tonal("1. Make a token on GitHub", Theme.Icons.OpenInNew);
+            make.Clicked += async (_, _) =>
+            {
+                SaveRepo();
+                if (!_config.LibraryRepo.Contains('/')) { Say(status, "Enter the library repository first (owner/name).", true); return; }
+                await Launcher.Default.OpenAsync(new Uri(_github.NewTokenUrl));
+            };
+            var token = new Entry { Placeholder = "github_pat_…", IsPassword = true, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
+            SemanticProperties.SetDescription(token, "GitHub token");
+            var connect = Theme.FilledButton("2. Paste token & connect", Theme.Icons.Paste);
+            connect.Clicked += async (_, _) =>
+            {
+                SaveRepo();
+                var value = token.Text;
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    try { value = await Clipboard.Default.GetTextAsync(); } catch { }
+                }
+                if (string.IsNullOrWhiteSpace(value)) { Say(status, "Copy the token on GitHub first, then tap this again (or paste it in the box).", true); return; }
+                connect.IsEnabled = false;
+                Say(status, "Checking the token…");
+                try
+                {
+                    await _github.ConnectAsync(value);
+                    try { await Clipboard.Default.SetTextAsync(""); } catch { } // don't leave the token on the clipboard
+                    Build();
+                }
+                catch (Exception ex)
+                {
+                    connect.IsEnabled = true;
+                    Say(status, ex.Message, true);
+                }
+            };
+            card.Add(Theme.Body("To publish: make a token on GitHub (LabelForge fills in the form), choose \"Only select repositories\" → your library, tap Generate token and copy it. Then come back and paste it here."));
+            card.Add(make);
+            card.Add(Theme.Field("Token (or leave empty to paste from the clipboard)", token, "Kept in this phone's secure storage. Revoke it on GitHub any time.", out _));
+            card.Add(connect);
+            card.Add(status);
+        }
+        Children.Add(Theme.Card(card));
+    }
+
+    private static void Say(Label label, string text, bool error = false)
+    {
+        label.Text = text;
+        label.Fg(error ? Theme.Error : Theme.OnSurfaceVariant);
     }
 }

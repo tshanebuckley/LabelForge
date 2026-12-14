@@ -5,7 +5,7 @@ namespace LabelForge.App.UI;
 
 /// <summary>
 /// Saved runs: save what's on the Print screen, open an earlier run to print it again or start from it, delete.
-/// Lists the runs on this phone and, when signed in, in Google Drive.
+/// Runs live on this phone; a copy can go to Google Drive or anywhere else Android's Save screen offers.
 /// </summary>
 public sealed class RunsPage : ContentPage
 {
@@ -17,6 +17,7 @@ public sealed class RunsPage : ContentPage
     private readonly VerticalStackLayout _list = new() { Spacing = 8 };
     private readonly Label _listStatus = Theme.Secondary("");
     private readonly Entry _filter = new() { Placeholder = "Search saved runs" };
+    private readonly Button _import = Theme.Outlined("Open from Drive or a file…", Theme.Icons.FolderOpen);
     private List<RunRepository.Entry> _entries = new();
 
     /// <param name="capture">Makes a run from the Print screen with the given name (null if nothing to save).</param>
@@ -30,7 +31,7 @@ public sealed class RunsPage : ContentPage
         var close = Theme.Icon(Theme.Icons.Close, "Close (Esc)");
         close.Clicked += async (_, _) => await Navigation.PopModalAsync(animated: false);
         var refresh = Theme.Icon(Theme.Icons.Refresh, "Refresh the list");
-        refresh.Clicked += async (_, _) => await RefreshAsync();
+        refresh.Clicked += (_, _) => Refresh();
         var top = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, Padding = new Thickness(4, 4, 4, 0) };
         top.Add(close, 0, 0);
         top.Add(new Label { Text = "Saved runs", FontSize = 18, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurface), 1, 0);
@@ -38,11 +39,13 @@ public sealed class RunsPage : ContentPage
 
         _filter.TextChanged += (_, _) => Render();
         SemanticProperties.SetDescription(_filter, "Search saved runs");
+        _import.Clicked += async (_, _) => await ImportAsync();
+        ToolTipProperties.SetText(_import, "Opens Android's file picker: Google Drive, Downloads, OneDrive…");
 
         var body = new VerticalStackLayout
         {
             Padding = new Thickness(16, 8, 16 + Theme.ScrollGutter, 24), Spacing = 12, MaximumWidthRequest = 900,
-            Children = { SaveCard(), Theme.SectionTitle("Open a saved run"), _filter, _listStatus, _list },
+            Children = { SaveCard(), Theme.SectionTitle("Open a saved run"), _import, _filter, _listStatus, _list },
         };
         var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
         root.Add(top, 0, 0);
@@ -50,11 +53,11 @@ public sealed class RunsPage : ContentPage
         Content = root;
     }
 
-    protected override async void OnAppearing()
+    protected override void OnAppearing()
     {
         base.OnAppearing();
         Shortcuts.Handler += OnShortcut;
-        await RefreshAsync();
+        Refresh();
     }
 
     protected override void OnDisappearing()
@@ -73,30 +76,31 @@ public sealed class RunsPage : ContentPage
     private View SaveCard()
     {
         var name = new Entry { Text = _currentRunName, Placeholder = "e.g. Ctx stain, batch 3", MaxLength = 80, ClearButtonVisibility = ClearButtonVisibility.WhileEditing };
-        var toDrive = new CheckBox { IsChecked = _runs.Drive.IsSignedIn, IsEnabled = _runs.Drive.IsSignedIn };
-        var driveLabel = Theme.Body(_runs.Drive.IsSignedIn ? "Also save to Google Drive" : "Google Drive: sign in on the Printer tab to keep runs there too");
         var status = Theme.Secondary("");
         var saveNew = Theme.FilledButton(_currentRunId is null ? "Save" : "Save as new", Theme.Icons.Save);
         var update = Theme.Tonal("Update this run", Theme.Icons.Save);
         update.IsVisible = _currentRunId is not null;
+        var copy = Theme.Outlined("Save a copy to Drive or a file…", Theme.Icons.CloudUpload);
+        ToolTipProperties.SetText(copy, "Opens Android's Save screen: pick Google Drive, OneDrive, Downloads…");
 
-        async Task Save(bool asNew)
+        async Task Save(bool asNew, bool newCopy)
         {
             var n = (name.Text ?? "").Trim();
-            if (n.Length == 0) { status.Text = "Give the run a name."; status.Fg(Theme.Error); return; }
+            if (n.Length == 0) { Say(status, "Give the run a name.", error: true); return; }
             var run = _capture(n);
-            if (run is null) { status.Text = "Nothing to save: pick a template first."; status.Fg(Theme.Error); return; }
+            if (run is null) { Say(status, "Nothing to save: pick a template first.", error: true); return; }
             if (!asNew && _currentRunId is not null) run.Id = _currentRunId;
-            saveNew.IsEnabled = update.IsEnabled = false;
-            status.Text = "Saving…"; status.Fg(Theme.OnSurfaceVariant);
-            var driveError = await _runs.SaveAsync(run, toDrive.IsChecked);
-            saveNew.IsEnabled = update.IsEnabled = true;
-            if (driveError is null) { status.Text = toDrive.IsChecked ? "Saved on this phone and in Drive." : "Saved on this phone."; }
-            else { status.Text = "Saved on this phone. Drive: " + driveError; status.Fg(Theme.Error); }
-            await RefreshAsync();
+            saveNew.IsEnabled = update.IsEnabled = copy.IsEnabled = false;
+            Say(status, "Saving…");
+            var problem = await _runs.SaveAsync(run, newCopy);
+            saveNew.IsEnabled = update.IsEnabled = copy.IsEnabled = true;
+            if (problem is not null) Say(status, "Saved on this phone, but " + problem, error: true);
+            else Say(status, newCopy ? "Saved on this phone, plus the copy if you picked a place." : "Saved on this phone (and its copy, if it has one).");
+            Refresh();
         }
-        saveNew.Clicked += async (_, _) => await Save(asNew: true);
-        update.Clicked += async (_, _) => await Save(asNew: false);
+        saveNew.Clicked += async (_, _) => await Save(asNew: true, newCopy: false);
+        update.Clicked += async (_, _) => await Save(asNew: false, newCopy: false);
+        copy.Clicked += async (_, _) => await Save(asNew: _currentRunId is null, newCopy: true);
 
         return Theme.Card(new VerticalStackLayout
         {
@@ -106,24 +110,36 @@ public sealed class RunsPage : ContentPage
                 Theme.SectionTitle("Save what's on the Print screen"),
                 Theme.Secondary("Keeps the template, every value, the on/off switches and the label settings, so you can print the same labels again or start the next run from them."),
                 Theme.Field("Name", name, null, out _, required: true),
-                new HorizontalStackLayout { Spacing = 4, Children = { toDrive, driveLabel } },
-                Theme.Wrap(update, saveNew),
+                Theme.Wrap(update, saveNew, copy),
+                Theme.Secondary("A copy goes wherever you pick in Android's Save screen: Google Drive (with the Drive app installed), OneDrive, Downloads… Saving the run again updates that copy too."),
                 status,
             },
         });
     }
 
-    private async Task RefreshAsync()
+    private static void Say(Label label, string text, bool error = false)
     {
-        _listStatus.Text = _runs.Drive.IsSignedIn ? "Loading (phone and Drive)…" : "Loading…";
-        _listStatus.Fg(Theme.OnSurfaceVariant);
-        var (list, driveError) = await _runs.ListAllAsync();
-        _entries = list;
-        _listStatus.Text = driveError is not null ? "Google Drive: " + driveError
-            : _entries.Count == 0 ? "No saved runs yet."
-            : _runs.Drive.IsSignedIn ? "On this phone and in Google Drive." : "On this phone.";
-        if (driveError is not null) _listStatus.Fg(Theme.Error);
+        label.Text = text;
+        label.Fg(error ? Theme.Error : Theme.OnSurfaceVariant);
+    }
+
+    private void Refresh()
+    {
+        _entries = _runs.List();
+        Say(_listStatus, _entries.Count == 0 ? "No saved runs on this phone yet." : "Saved on this phone.");
         Render();
+    }
+
+    private async Task ImportAsync()
+    {
+        try
+        {
+            var run = await _runs.ImportAsync();
+            if (run is null) return;
+            await Navigation.PopModalAsync(animated: false);
+            await _open(run);
+        }
+        catch (Exception ex) { await DisplayAlert("Couldn't open that file", ex.Message, "OK"); }
     }
 
     private void Render()
@@ -156,11 +172,6 @@ public sealed class RunsPage : ContentPage
         var delete = Theme.Icon(Theme.Icons.Delete, $"Delete {e.Name}", danger: true);
         delete.Clicked += async (_, _) => await DeleteAsync(e);
 
-        var tags = new HorizontalStackLayout { Spacing = 6 };
-        if (e.OnPhone) tags.Add(Theme.Tag("This phone"));
-        if (e.InDrive) tags.Add(Theme.Tag("Drive", accent: true));
-        if (e.RunId == _currentRunId) tags.Add(Theme.Tag("Open now", accent: true));
-
         var text = new VerticalStackLayout
         {
             Spacing = 2,
@@ -169,9 +180,10 @@ public sealed class RunsPage : ContentPage
                 new Label { Text = e.Name, FontSize = 16, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.WordWrap }.Fg(Theme.OnSurface),
                 Theme.Secondary(string.Join(" · ", new[] { e.TemplateName, when }.Where(s => s.Length > 0))),
                 Theme.Secondary(e.Summary),
-                tags,
             },
         };
+        if (e.CopyDescription is not null) text.Add(Theme.Secondary("Copy: " + e.CopyDescription));
+        if (e.RunId == _currentRunId) text.Add(new HorizontalStackLayout { Children = { Theme.Tag("Open now", accent: true) } });
         var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }, ColumnSpacing = 4 };
         g.Add(text, 0, 0);
         g.Add(open, 1, 0);
@@ -183,24 +195,16 @@ public sealed class RunsPage : ContentPage
     private async Task DeleteAsync(RunRepository.Entry e)
     {
         const string phone = "Delete from this phone";
-        const string drive = "Move to Google Drive's trash";
-        const string both = "Both";
-        var options = new List<string>();
-        if (e.OnPhone) options.Add(phone);
-        if (e.InDrive) options.Add(drive);
-        if (e.OnPhone && e.InDrive) options.Add(both);
-        var choice = options.Count == 1
-            ? (await DisplayAlert($"Delete \"{e.Name}\"?",
-                  e.OnPhone ? "It's removed from this phone and can't be restored." : "It goes to Drive's trash, where you can restore it for 30 days.",
-                  "Delete", "Cancel") ? options[0] : null)
-            : await DisplayActionSheet($"Delete \"{e.Name}\"", "Cancel", null, options.ToArray());
+        const string both = "Delete here and the copy";
+        string? choice;
+        if (e.CopyDescription is null)
+            choice = await DisplayAlert($"Delete \"{e.Name}\"?", "It's removed from this phone and can't be restored.", "Delete", "Cancel") ? phone : null;
+        else
+            choice = await DisplayActionSheet($"Delete \"{e.Name}\"? (copy: {e.CopyDescription})", "Cancel", null, phone, both);
         if (choice is null or "Cancel") return;
-        try
-        {
-            if (choice is phone or both) _runs.DeleteLocal(e);
-            if (choice is drive or both) await _runs.DeleteFromDriveAsync(e);
-        }
-        catch (Exception ex) { await DisplayAlert("Couldn't delete", ex.Message, "OK"); }
-        await RefreshAsync();
+        if (choice == both && !await _runs.DeleteCopyAsync(e))
+            await DisplayAlert("Copy not deleted", $"{e.CopyDescription} doesn't let other apps delete files. Delete it there (for example in the Drive app).", "OK");
+        _runs.DeleteFromPhone(e);
+        Refresh();
     }
 }

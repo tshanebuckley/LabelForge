@@ -14,6 +14,13 @@ public class MainActivity : MauiAppCompatActivity
     // Docked keyboard shortcuts:
     //   Ctrl+P print    Ctrl+S save values as template    F5 / Ctrl+R refresh preview
     //   Ctrl+1/2/3/4 switch tabs (Print, Conditions, Templates, Printer)
+    // Results from Android's Save / Open screens (saved runs → Drive or a file).
+    protected override void OnActivityResult(int requestCode, Result resultCode, Android.Content.Intent? data)
+    {
+        if (!AndroidDocumentFiles.OnActivityResult(requestCode, resultCode, data))
+            base.OnActivityResult(requestCode, resultCode, data);
+    }
+
     public override bool DispatchKeyEvent(KeyEvent? e)
     {
         if (e is { Action: KeyEventActions.Down, RepeatCount: 0 })

@@ -193,7 +193,7 @@ public sealed class LibraryPage : ContentPage
         var page = Host;
         if (github.SignedInAs is null)
         {
-            await page.DisplayAlert("Sign in to GitHub", "Publishing needs a GitHub account that can write to the library. Sign in on the Printer tab → Accounts & sharing.", "OK");
+            await page.DisplayAlert("Connect GitHub", "Publishing needs GitHub access to the library. Connect on the Printer tab → Accounts & sharing (takes a minute, once).", "OK");
             return false;
         }
         return await page.DisplayAlert("Publish to the shared library?",

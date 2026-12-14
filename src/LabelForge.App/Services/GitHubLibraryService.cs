@@ -8,46 +8,64 @@ namespace LabelForge.App.Services;
 /// <summary>
 /// The shared library: a GitHub repository with templates/*.json and conditions/*.json.
 /// Anyone can browse and import from a public library without signing in. Publishing needs a GitHub sign-in with
-/// write access to that repository (scope "public_repo"; "repo" if the library is private).
+/// token that can write to that repository: a fine-grained token the user makes and approves on github.com.
 /// </summary>
 public sealed class GitHubLibraryService
 {
     private const string TokenKey = "github.token";
     private const string UserKey = "github.user";
     private readonly CloudConfig _config;
+    private static readonly HttpClient Http = CreateClient();
 
     public GitHubLibraryService(CloudConfig config) => _config = config;
+
+    private static HttpClient CreateClient()
+    {
+        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        c.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("LabelForge", "1.0"));
+        return c;
+    }
 
     public sealed record Item(string Kind, string Name, string Path, string Sha);
 
     public string? SignedInAs => Preferences.Get(UserKey, (string?)null);
 
-    // ------------------------------------------------------------------ sign-in
+    // ------------------------------------------------------------------ connecting (no OAuth app, nothing built in)
 
-    public async Task<DeviceFlow.Code> StartSignInAsync(CancellationToken ct)
+    /// <summary>
+    /// GitHub's "new fine-grained token" page, filled in for LabelForge: contents read/write, owner of the library,
+    /// one year. The user picks the library repository there and approves; GitHub shows exactly what's granted.
+    /// </summary>
+    public string NewTokenUrl
     {
-        if (string.IsNullOrWhiteSpace(_config.GitHubClientId))
-            throw new InvalidOperationException("No GitHub client ID yet. See README → Shared library, or enter one under Accounts → Advanced.");
-        return await DeviceFlow.StartAsync("https://github.com/login/device/code",
-            new Dictionary<string, string> { ["client_id"] = _config.GitHubClientId, ["scope"] = "public_repo" }, ct);
+        get
+        {
+            var owner = _config.LibraryRepo.Split('/')[0];
+            var q = new List<string>
+            {
+                "name=" + Uri.EscapeDataString($"LabelForge {DateTime.Now:yyyy-MM-dd HHmm}"),
+                "description=" + Uri.EscapeDataString("LabelForge app: publish templates and conditions to the shared library. Pick only the library repository below."),
+                "expires_in=365",
+                "contents=write",
+            };
+            if (owner.Length > 0 && _config.LibraryRepo.Contains('/')) q.Add("target_name=" + Uri.EscapeDataString(owner));
+            return "https://github.com/settings/personal-access-tokens/new?" + string.Join("&", q);
+        }
     }
 
-    public async Task FinishSignInAsync(DeviceFlow.Code code, CancellationToken ct)
+    /// <summary>Checks a pasted token against the library repository and keeps it (in the phone's secure storage).</summary>
+    public async Task ConnectAsync(string token, CancellationToken ct = default)
     {
-        var o = await DeviceFlow.PollAsync("https://github.com/login/oauth/access_token", code, new Dictionary<string, string>
-        {
-            ["client_id"] = _config.GitHubClientId,
-            ["device_code"] = code.DeviceCode,
-            ["grant_type"] = "urn:ietf:params:oauth:grant-type:device_code",
-        }, ct);
-        var token = o["access_token"]!.ToString();
+        token = token.Trim();
+        if (token.Length < 20 || token.Any(char.IsWhiteSpace))
+            throw new ArgumentException("That doesn't look like a GitHub token. Copy the whole token (it starts with github_pat_) and paste again.");
+        var repo = await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Repo}", null, ct, token)
+                   ?? throw new InvalidOperationException("GitHub didn't answer.");
+        string login = repo["owner"]?["login"]?.ToString() ?? "GitHub";
+        try { login = (await SendAsync(HttpMethod.Get, "https://api.github.com/user", null, ct, token))?["login"]?.ToString() ?? login; }
+        catch { /* some tokens can't read the profile; the name is only for display */ }
         await CloudConfig.SetSecretAsync(TokenKey, token);
-        try
-        {
-            var me = await SendAsync(HttpMethod.Get, "https://api.github.com/user", null, ct, token);
-            Preferences.Set(UserKey, me?["login"]?.ToString() ?? "GitHub");
-        }
-        catch { Preferences.Set(UserKey, "GitHub"); }
+        Preferences.Set(UserKey, login);
     }
 
     public async Task SignOutAsync()
@@ -83,7 +101,7 @@ public sealed class GitHubLibraryService
     public async Task<string?> PublishAsync(string kind, string id, string json, string message, CancellationToken ct = default)
     {
         var token = await CloudConfig.GetSecretAsync(TokenKey)
-                    ?? throw new UnauthorizedAccessException("Sign in to GitHub first (Printer tab → Accounts & sharing).");
+                    ?? throw new UnauthorizedAccessException("Connect GitHub first (Printer tab → Accounts & sharing).");
         var path = $"{kind}/{id}.json";
         var existing = await GetFileAsync(path, ct);
         if (existing?.Text == json) return null; // nothing changed
@@ -124,17 +142,17 @@ public sealed class GitHubLibraryService
         req.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
         if (!string.IsNullOrEmpty(token)) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (body is not null) req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-        using var res = await DeviceFlow.Http.SendAsync(req, ct);
+        using var res = await Http.SendAsync(req, ct);
         var text = await res.Content.ReadAsStringAsync(ct);
         if (!res.IsSuccessStatusCode)
         {
             var msg = (JsonNode.Parse(text.Length > 0 ? text : "{}") as JsonObject)?["message"]?.ToString() ?? res.ReasonPhrase;
             var friendly = res.StatusCode switch
             {
-                HttpStatusCode.NotFound when method != HttpMethod.Get => "The library repository wasn't found, or your GitHub account can't write to it.",
-                HttpStatusCode.Unauthorized => "GitHub sign-in expired. Sign in again.",
+                HttpStatusCode.NotFound when !string.IsNullOrEmpty(token) => "GitHub can't find the library repository with this token. When making the token, choose \"Only select repositories\" and pick the library.",
+                HttpStatusCode.Unauthorized => "The GitHub token isn't valid any more (expired or revoked). Connect GitHub again.",
                 HttpStatusCode.Forbidden when msg?.Contains("rate limit", StringComparison.OrdinalIgnoreCase) == true => "GitHub's limit for browsing without signing in was reached. Sign in or try again in an hour.",
-                HttpStatusCode.Forbidden => "Your GitHub account can't write to the library repository.",
+                HttpStatusCode.Forbidden => "The GitHub token can't write to the library repository. Make a new token with Contents: read and write.",
                 HttpStatusCode.Conflict => "Someone changed this file at the same time. Try again.",
                 _ => $"GitHub: {msg}",
             };
