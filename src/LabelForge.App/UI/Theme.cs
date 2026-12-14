@@ -40,6 +40,7 @@ public static class Theme
     {
         public const string Add = "", Delete = "", Print = "", Refresh = "", Save = "";
         public const string Close = "", Edit = "", Copy = "", Share = "", Upload = "";
+        public const string Scan = "\uf206", Flash = "\ue3e7";
         public const string Restore = "", Bluetooth = "", LinkOff = "", Warning = "";
         public const string Error = "", Check = "", Tune = "", Search = "";
         public const string Up = "", Down = "", Info = "", Paste = "", Label = "";

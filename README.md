@@ -209,6 +209,10 @@ arrow keys to step through every label in the job; Esc closes.
 
 In the preview, text that will be cut off is red with a red bar at the label's edge. Tap a label to see the missing part past the dashed cut line.
 
+## Reading a label's QR code (Android)
+
+Phone camera apps treat plain text in a QR code as a web search. Use the scan button at the right of the tab bar (Ctrl+5 with a keyboard) instead: it reads the code with the camera and lists every field by name (Cell line, Date sectioned, Treatment…), with one section or record per line. *Copy text* puts the raw text on the clipboard. The first time, Android asks for camera permission.
+
 ## UI conventions
 
 The interface follows Material Design 3 and WCAG 2.2 AA: 48×48 touch targets, a visible label on every input,

@@ -7,6 +7,7 @@ public static class Shortcuts
     /// <summary>Arrow keys and Esc; only the label viewer handles these, so they reach text boxes otherwise.</summary>
     public const string Previous = "previous", Next = "next", Close = "close";
     public const string TabPrint = "tab-print", TabConditions = "tab-conditions", TabTemplates = "tab-templates", TabPrinter = "tab-printer";
+    public const string Scan = "scan";
 
     /// <summary>Handlers return true if they handled the command.</summary>
     public static event Func<string, bool>? Handler;

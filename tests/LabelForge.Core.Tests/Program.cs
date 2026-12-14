@@ -517,6 +517,20 @@ Test("QR edge and gap spacing; clipped text is flagged", () =>
     True(p.Labels[0].Ops.OfType<TextOp>().Any(t => t.IsClipped && t.FullWidthMm > t.WidthMm), "long text marked as clipped");
 });
 
+
+Test("QR text reads back into fields", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    var r = JobExpander.Expand(s, v, today, lib);
+    var q = QrData.Parse(r.Labels[0].AllData)!;
+    Eq("slide-organoid", q.TemplateId);
+    True(q.Entries.Any(e => e.Key == "cell_line" && e.Value == "H9"), string.Join("; ", q.Entries));
+    True(q.Entries.Any(e => e.Key == "organoid_age" && e.Value == "day 45"), "age");
+    True(QrData.Parse("https://example.com") is null && QrData.Parse("") is null, "other codes are not ours");
+    Eq("Date sectioned", QrData.Humanize("date_sectioned"));
+});
+
 // Export display lists for visual inspection (rendered by tools/render_preview.py).
 var outDir = Path.Combine(Directory.GetCurrentDirectory(), "preview-out");
 Directory.CreateDirectory(outDir);

@@ -24,6 +24,7 @@ public static class MauiProgram
                .ConfigureFonts(fonts => fonts.AddFont("MaterialIconsOutlined-Regular.ttf", LabelForge.App.UI.Theme.IconFont));
 #if ANDROID
         builder.UseBradySdk(); // registers IBradySdk for dependency injection
+        ZXing.Net.Maui.Controls.CameraViewExtensions.UseBarcodeReader(builder); // camera QR reader (Scan screen)
         builder.Services.AddSingleton<IPrinterService, BradyPrinterService>();
 #else
         // Desktop test build: no Brady SDK; "printing" saves the exact images the printer would get.

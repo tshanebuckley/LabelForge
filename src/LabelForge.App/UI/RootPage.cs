@@ -18,7 +18,8 @@ public sealed class RootPage : ContentPage
     private readonly ContentView _host = new();
     private int _selected = -1;
 
-    public RootPage(JobPage print, ConditionsPage conditions, TemplatesPage templates, PrinterPage printer)
+    public RootPage(JobPage print, ConditionsPage conditions, TemplatesPage templates, PrinterPage printer,
+                    TemplateRepository templateRepo, ConditionRepository conditionRepo)
     {
         Current = this;
         Title = "LabelForge";
@@ -48,6 +49,21 @@ public sealed class RootPage : ContentPage
             _bar.Add(indicator, i, 0);
             _buttons.Add((button, indicator));
         }
+#if ANDROID
+        // Scan: read a label's QR code inside the app (phone camera apps web-search plain text).
+        _bar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        var scan = Theme.Icon(Theme.Icons.Scan, "Scan a label's QR code (Ctrl+5)");
+        ToolTipProperties.SetText(scan, "Scan a label (Ctrl+5)");
+        scan.VerticalOptions = LayoutOptions.Center;
+        scan.Clicked += async (_, _) => await OpenScanAsync(templateRepo, conditionRepo);
+        _bar.Add(scan, _tabs.Length, 0);
+        Shortcuts.Handler += cmd =>
+        {
+            if (cmd != Shortcuts.Scan || Navigation.ModalStack.Count > 0) return false;
+            _ = OpenScanAsync(templateRepo, conditionRepo);
+            return true;
+        };
+#endif
         _bar.Bg(Theme.Surface);
 
         var divider = new BoxView { HeightRequest = 1 }.Bg(Theme.OutlineVariant);
@@ -70,6 +86,11 @@ public sealed class RootPage : ContentPage
 
         ShowTab(0);
     }
+
+#if ANDROID
+    private async Task OpenScanAsync(TemplateRepository t, ConditionRepository c) =>
+        await Navigation.PushModalAsync(new ScanPage(t, c), animated: false);
+#endif
 
     private bool? _iconOnly;
 
