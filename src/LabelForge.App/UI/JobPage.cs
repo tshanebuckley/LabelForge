@@ -5,6 +5,7 @@ using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Layout;
 using LabelForge.Core.Schema;
+using LabelForge.Core.Text;
 
 namespace LabelForge.App.UI;
 
@@ -104,6 +105,17 @@ public sealed class JobPage : TabView
         // ----- left: details + conditions
         var addCondition = Theme.Outlined("Add condition", Theme.Icons.Add);
         addCondition.Clicked += async (_, _) => await AddConditionAsync();
+        // Label-wide overrides first: they apply to every label of this print (the template keeps its defaults).
+        _left.Add(Theme.Card(new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                Theme.SectionTitle("Label settings"),
+                Theme.Secondary("For this print. The template's own values stay as defaults unless you save them to it."),
+                _lengthHost,
+            },
+        }));
         _left.Add(Theme.Card(new VerticalStackLayout
         {
             Spacing = 12,
@@ -115,7 +127,6 @@ public sealed class JobPage : TabView
             Children =
             {
                 Theme.SectionTitle("On the label"),
-                _lengthHost,
                 Theme.Secondary("Choose what's printed. Lines you switch off are still saved in the QR code when it's on."),
                 _onLabelHost,
             },
@@ -352,7 +363,7 @@ public sealed class JobPage : TabView
             var note = _schema.Qr.Content == "all" ? " (all details)" : "";
             _onLabelHost.Add(SwitchRow(qrField.DisplayLabel + note, _values[qrKey] is true, on => { _values[qrKey] = on; QueueReplan(); }));
         }
-        _onLabelCard.IsVisible = true; // the length control is always there
+        _onLabelCard.IsVisible = _onLabelHost.Children.Count > 0;
         BuildLengthControl();
     }
 
@@ -370,6 +381,14 @@ public sealed class JobPage : TabView
         public double? MinFont { get; set; }
         public double? Margin { get; set; }
         public double? LineSpacing { get; set; }
+        public Dictionary<string, LineStyle> Lines { get; set; } = new();
+    }
+
+    private sealed class LineStyle
+    {
+        public double? Scale { get; set; }
+        public bool? Bold { get; set; }
+        public string? Font { get; set; }
     }
 
     private LabelOverrides LoadOverrides()
@@ -399,6 +418,14 @@ public sealed class JobPage : TabView
         if (o.MinFont is double mn && mn > 0) g.MinFontMm = Math.Min(mn, g.MaxFontMm);
         if (o.Margin is double m && m >= 0 && m * 2 < g.TapeWidthMm) g.MarginMm = m;
         if (o.LineSpacing is double ls && ls >= 0.8) g.LineSpacing = ls;
+        for (var i = 0; i < _schema.Lines.Count; i++)
+        {
+            if (!o.Lines.TryGetValue(FieldValues.LineId(_schema, i), out var st)) continue;
+            var line = _schema.Lines[i];
+            if (st.Scale is double sc && sc is >= 0.3 and <= 3) line.Scale = sc;
+            if (st.Bold is bool b) line.Bold = b;
+            if (st.Font is { } f2 && LabelFontNames.All.Any(x => x.Id == f2)) line.Font = f2;
+        }
     }
 
     /// <summary>Writes this screen's size/text/margin adjustments into the template file (they no longer depend on this device).</summary>
@@ -406,7 +433,7 @@ public sealed class JobPage : TabView
     {
         if (_schema is null) return;
         if (!await DisplayAlert("Save to template?",
-                $"Store the current length, font, text sizes, margin and line spacing in '{_schema.Name}'? Everyone using this template file gets them.",
+                $"Store the current length, font, text sizes, margin, line spacing and condition text styles in '{_schema.Name}'? Everyone using this template file gets them.",
                 "Save", "Cancel")) return;
         var stored = _repo.Load(_schema.Id);
         var g = _schema.Label;
@@ -418,6 +445,12 @@ public sealed class JobPage : TabView
         stored.Label.MinFontMm = g.MinFontMm;
         stored.Label.MarginMm = g.MarginMm;
         stored.Label.LineSpacing = g.LineSpacing;
+        for (var i = 0; i < Math.Min(stored.Lines.Count, _schema.Lines.Count); i++)
+        {
+            stored.Lines[i].Scale = _schema.Lines[i].Scale;
+            stored.Lines[i].Bold = _schema.Lines[i].Bold;
+            stored.Lines[i].Font = _schema.Lines[i].Font;
+        }
         var r = _repo.Save(stored);
         if (!r.IsValid) { await DisplayAlert("Couldn't save", r.ToString(), "OK"); return; }
         Preferences.Remove(OverridesKey);
@@ -551,10 +584,112 @@ public sealed class JobPage : TabView
                 Replan();
             };
             _sections.Add(section);
+            if (TextStyleEditor(key, def.DisplayName) is { } style) section.AddFooter(style);
             _conditionsHost.Add(section);
         }
         if (_schema.Conditions.Count == 0)
             _conditionsHost.Add(Theme.Secondary("This template doesn't use any conditions."));
+    }
+
+    /// <summary>Indexes of the template lines that show this condition (its placeholders, or a forEach over it).</summary>
+    private List<int> LinesShowing(string key)
+    {
+        var result = new List<int>();
+        if (_schema is null) return result;
+        for (var i = 0; i < _schema.Lines.Count; i++)
+        {
+            var l = _schema.Lines[i];
+            var names = TemplateString.PlaceholderNames(l.Text).ToList();
+            if (l.ForEach?.StartsWith(key + ".") == true || names.Any(n => n == key || n.StartsWith(key + ".")))
+                result.Add(i);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// "Text style on the label" for one condition: size (%), bold and font for the line(s) that show it.
+    /// Remembered for this template on this device; "Save to template" stores it in the template.
+    /// </summary>
+    private View? TextStyleEditor(string key, string conditionName)
+    {
+        if (_schema is null) return null;
+        var indexes = LinesShowing(key);
+        if (indexes.Count == 0) return null;
+        var lines = indexes.Select(i => _schema.Lines[i]).ToList();
+        var ids = indexes.Select(i => FieldValues.LineId(_schema, i)).ToList();
+        var library = _conditions.Library;
+
+        // Other conditions printed on the same line(s), so it's clear the style is shared.
+        var others = _schema.Conditions.Where(c => c.EffectiveKey != key && lines.Any(l =>
+                TemplateString.PlaceholderNames(l.Text).Any(n => n == c.EffectiveKey || n.StartsWith(c.EffectiveKey + "."))))
+            .Select(c => library.Find(c.Ref)?.DisplayName ?? c.Ref).ToList();
+        var lineNames = string.Join(", ", lines.Select(l => $"\u201c{l.Label ?? l.Text}\u201d"));
+        var note = others.Count == 0 ? $"Applies to {lineNames}." : $"Applies to {lineNames}, which also shows {string.Join(", ", others)}.";
+
+        var o = LoadOverrides();
+        void Remember()
+        {
+            foreach (var (id, line) in ids.Zip(lines))
+                o.Lines[id] = new LineStyle { Scale = line.Scale, Bold = line.Bold, Font = line.Font };
+            SaveOverrides(o);
+            QueueReplan();
+        }
+
+        var panel = new VerticalStackLayout { Spacing = 10, IsVisible = false, Margin = new Thickness(0, 4, 0, 0) };
+        var toggle = Theme.TextButton("Text style on the label", Theme.Icons.Tune);
+        toggle.HorizontalOptions = LayoutOptions.Start;
+        toggle.Clicked += (_, _) => panel.IsVisible = !panel.IsVisible;
+
+        panel.Add(Theme.Secondary(note));
+        panel.Add(Theme.Stepper("Text size", "Compared with the other lines. If the lines no longer fit the tape, all shrink together.",
+            () => Math.Round(lines[0].Scale * 100), v => { foreach (var l in lines) l.Scale = v / 100; Remember(); },
+            step: 10, min: 50, max: 200, unit: "%", format: "0"));
+
+        var bold = new Switch { IsToggled = lines[0].Bold, VerticalOptions = LayoutOptions.Center };
+        bold.SetAppThemeColor(Switch.OnColorProperty, Theme.Primary.L, Theme.Primary.D);
+        bold.Toggled += (_, e) => { foreach (var l in lines) l.Bold = e.Value; Remember(); };
+        panel.Add(SwitchRowFor("Bold", bold));
+
+        var fonts = LabelFontNames.All;
+        var fontNames = new List<string> { "Same as the label" };
+        fontNames.AddRange(fonts.Select(f => f.Name));
+        var font = new Picker { Title = "Font", ItemsSource = fontNames };
+        font.SelectedIndex = lines[0].Font is { } lf ? Array.FindIndex(fonts, f => f.Id == lf) + 1 : 0;
+        font.SelectedIndexChanged += (_, _) =>
+        {
+            var id = font.SelectedIndex <= 0 ? null : fonts[font.SelectedIndex - 1].Id;
+            foreach (var l in lines) l.Font = id;
+            Remember();
+        };
+        panel.Add(Theme.Field("Font", font, null, out _));
+
+        var reset = Theme.TextButton("Normal style", Theme.Icons.Restore);
+        reset.HorizontalOptions = LayoutOptions.Start;
+        reset.Clicked += (_, _) =>
+        {
+            if (_schema is null) return;
+            var stored = _repo.Load(_schema.Id);
+            foreach (var (i, l) in indexes.Zip(lines))
+                if (i < stored.Lines.Count) { l.Scale = stored.Lines[i].Scale; l.Bold = stored.Lines[i].Bold; l.Font = stored.Lines[i].Font; }
+            foreach (var id in ids) o.Lines.Remove(id);
+            SaveOverrides(o);
+            BuildConditionSections();
+            Replan();
+        };
+        panel.Add(reset);
+
+        return new VerticalStackLayout { Spacing = 0, Children = { toggle, panel } };
+    }
+
+    private static Grid SwitchRowFor(string text, Switch sw)
+    {
+        SemanticProperties.SetDescription(sw, text);
+        var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, MinimumHeightRequest = Theme.Touch };
+        var l = Theme.Body(text);
+        l.VerticalOptions = LayoutOptions.Center;
+        g.Add(l, 0, 0);
+        g.Add(sw, 1, 0);
+        return g;
     }
 
     private async Task AddConditionAsync()

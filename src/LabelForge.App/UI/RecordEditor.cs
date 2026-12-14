@@ -131,7 +131,7 @@ public sealed class RecordForm : FlexLayout
                 continue;
             }
 
-            var control = f.Type == FieldKinds.Dropdown ? DropdownControl(f, rec) : TextControl(f, rec);
+            var control = f.Type == FieldKinds.Dropdown ? DropdownControl(f, rec) : TextControl(f, rec); // text and number
             var stack = new VerticalStackLayout
             {
                 Spacing = 2, Margin = new Thickness(0, 0, 12, 6),
@@ -156,10 +156,18 @@ public sealed class RecordForm : FlexLayout
 
     private View TextControl(ConditionField f, ConditionRecord rec)
     {
-        var entry = new Entry { Text = rec.Text(f.Key), Placeholder = f.Placeholder ?? "", MaxLength = f.MaxLength ?? int.MaxValue };
+        var isNumber = f.Type == FieldKinds.Number;
+        var current = rec.Text(f.Key);
+        if (isNumber && f.Prefix is { Length: > 0 } p && current.StartsWith(p)) current = current[p.Length..]; // "1:500" → 500
+        var entry = new Entry
+        {
+            Text = current, Placeholder = f.Placeholder ?? "", MaxLength = f.MaxLength ?? int.MaxValue,
+            Keyboard = isNumber ? Keyboard.Numeric : Keyboard.Default,
+        };
         SemanticProperties.SetDescription(entry, f.DisplayLabel);
-        entry.TextChanged += (_, a) => { rec.Values[f.Key] = a.NewTextValue ?? ""; Changed?.Invoke(); };
-        if (f.Options.Count == 0) return entry;
+        entry.TextChanged += (_, a) => { rec.Values[f.Key] = (a.NewTextValue ?? "").Trim(); Changed?.Invoke(); };
+        View box = isNumber ? Theme.Prefixed(f.Prefix, entry, null) : entry;
+        if (f.Options.Count == 0) return box;
 
         // Suggestions without clutter: a list button next to the box opens the known values.
         var pick = Theme.Icon(Theme.Icons.List, $"Choose a {f.DisplayLabel.ToLowerInvariant()}");
@@ -167,11 +175,13 @@ public sealed class RecordForm : FlexLayout
         {
             var page = Application.Current?.Windows.FirstOrDefault()?.Page;
             if (page is null) return;
-            var choice = await page.DisplayActionSheet(f.DisplayLabel, "Cancel", null, f.Options.Select(o => o.Value).ToArray());
-            if (choice is not null && choice != "Cancel") entry.Text = choice;
+            var shown = f.Options.Select(o => isNumber ? ConditionDef.PrefixedPublic(o.Value, f.Prefix) : o.Value).ToArray();
+            var choice = await page.DisplayActionSheet(f.DisplayLabel, "Cancel", null, shown);
+            var i = Array.IndexOf(shown, choice);
+            if (i >= 0) entry.Text = f.Options[i].Value;
         };
         var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
-        g.Add(entry, 0, 0);
+        g.Add(box, 0, 0);
         g.Add(pick, 1, 0);
         return g;
     }

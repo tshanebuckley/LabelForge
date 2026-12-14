@@ -199,6 +199,12 @@ public sealed class LineDef
 
     /// <summary>For toggleable lines: shown when a new batch starts?</summary>
     public bool Visible { get; set; } = true;
+
+    /// <summary>Typeface for this line only (one of <see cref="LabelFontNames"/>); default: the label's font.</summary>
+    public string? Font { get; set; }
+
+    /// <summary>Make this line bigger or smaller (1 = normal, 1.2 = 20% bigger). If lines no longer fit the tape, all shrink together.</summary>
+    public double Scale { get; set; } = 1;
 }
 
 public sealed class QrDef

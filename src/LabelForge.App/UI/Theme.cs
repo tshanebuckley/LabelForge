@@ -230,6 +230,17 @@ public static class Theme
         return f;
     }
 
+    /// <summary>A fixed prefix shown in front of an input (e.g. "1:" [500], "d" [45]); optional note after it.</summary>
+    public static View Prefixed(string? prefix, View input, string? qrPrefix)
+    {
+        var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 6 };
+        if (!string.IsNullOrEmpty(prefix))
+            g.Add(new Label { Text = prefix, FontSize = 18, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }.Fg(OnSurfaceVariant), 0, 0);
+        g.Add(input, 1, 0);
+        if (string.IsNullOrEmpty(qrPrefix) || qrPrefix == prefix) return g;
+        return new VerticalStackLayout { Spacing = 2, Children = { g, Secondary($"QR code: \"{qrPrefix}…\"", 12) } };
+    }
+
     /// <summary>Labelled field block: label, control, optional helper text, and an error line.</summary>
     public static VerticalStackLayout Field(string label, View control, string? helper, out Label error, bool required = false)
     {

@@ -21,10 +21,10 @@ foreach (var (id, width, qr) in new[] { ("slide-standard", 19.05, false), ("tube
     if (qr) v["qr"] = true;
     if (id == "slide-organoid")
     {
-        v["cell_line"] = "H9"; v["organoid_type"] = "Cortical"; v["organoid_age"] = "D45"; v["qr"] = true;
+        v["cell_line"] = "H9"; v["organoid_type"] = "Cortical"; v["organoid_age"] = "45"; v["qr"] = true;
         var sec = v.SetRecords("panel")[0].Items("sections");
         var st = sec[0].Items("stains")[0];
-        st.Values["target"] = "SOX2"; st.Values["dilution"] = "1:500"; st.Values["host"] = "Rabbit"; st.Values["color"] = "Red";
+        st.Values["target"] = "SOX2"; st.Values["dilution"] = "500"; st.Values["host"] = "Rabbit"; st.Values["color"] = "Red";
         var m = ConditionRecord.New(lib.Find("section")!, lib, sec);
         m.Items("stains")[0].Values["target"] = "MAP2"; m.Items("stains")[0].Values["color"] = "Green";
         sec.Add(m);

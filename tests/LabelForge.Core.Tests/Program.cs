@@ -287,13 +287,13 @@ Test("template referring to a missing condition fails clearly", () =>
 FieldValues Organoid(LabelSchema s)
 {
     var v = FieldValues.FromDefaults(s, lib, today);
-    v["cell_line"] = "H9"; v["organoid_type"] = "Cortical"; v["organoid_age"] = "D45";
+    v["cell_line"] = "H9"; v["organoid_type"] = "Cortical"; v["organoid_age"] = "45";
     var panel = v.SetRecords("panel")[0];
     var sections = panel.Items("sections");
     var left = sections[0];
     left.Values["position"] = "Left";
     var stains = left.Items("stains");
-    stains[0].Values["target"] = "SOX2"; stains[0].Values["dilution"] = "1:500"; stains[0].Values["host"] = "Rabbit"; stains[0].Values["color"] = "Red";
+    stains[0].Values["target"] = "SOX2"; stains[0].Values["dilution"] = "500"; stains[0].Values["host"] = "Rabbit"; stains[0].Values["color"] = "Red";
     var pax6 = ConditionRecord.New(lib.Find("antibody_stain")!, lib);
     pax6.Values["target"] = "PAX6"; pax6.Values["dilution"] = "1:200"; pax6.Values["host"] = "Mouse"; pax6.Values["color"] = "Green";
     stains.Add(pax6);
@@ -320,7 +320,7 @@ Test("organoid slide: one line per section, stains joined with |", () =>
     Eq(1, r.Labels.Count);
     var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
     var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
-    Eq("#001 26-12-13 | H9 Ctx D45 | L: SOX2-Red|PAX6-Green | M: MAP2-Far red", string.Join(" | ", texts));
+    Eq("#001 26-12-13 | H9 Ctx d45 | L: SOX2-Red|PAX6-Green | M: MAP2-Far red", string.Join(" | ", texts));
 });
 
 Test("switched-off lines disappear; the QR code still has every detail", () =>
@@ -332,9 +332,9 @@ Test("switched-off lines disappear; the QR code still has every detail", () =>
     var r = JobExpander.Expand(s, v, today, lib);
     var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
     var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
-    True(!texts.Contains("H9 Ctx D45"), "sample line hidden");
+    True(!texts.Contains("H9 Ctx d45"), "sample line hidden");
     var qr = p.Labels[0].Ops.OfType<QrOp>().Single();
-    foreach (var expected in new[] { "cell_line = H9", "organoid_type = Cortical", "SOX2 1:500 Rabbit Red", "PAX6 1:200 Mouse Green", "n = 001", "date = 2026-12-13" })
+    foreach (var expected in new[] { "cell_line = H9", "organoid_type = Cortical", "SOX2 1:500 Rabbit Red", "PAX6 1:200 Mouse Green", "n = 001", "date = 2026-12-13", "organoid_age = day 45" })
         True(qr.Text.Contains(expected), $"QR missing '{expected}':\n{qr.Text}");
     True(!LabelLayoutEngine.LooksLikeLink(qr.Text), "QR text must not start like a link: " + qr.Text.Split('\n')[0]);
     True(LabelLayoutEngine.LooksLikeLink("template: x") && !LabelLayoutEngine.LooksLikeLink("https://x") && !LabelLayoutEngine.LooksLikeLink("S001|WT"), "link detection");
@@ -360,7 +360,35 @@ Test("two panels x 2 slides: panels multiply, numbering runs on", () =>
     Eq(4, r.Labels.Count);
     var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
     var last = p.Labels[3].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
-    Eq("#004 26-12-13 | H9 Ctx D45 | L: SOX2-Red", string.Join(" | ", last));
+    Eq("#004 26-12-13 | H9 Ctx d45 | L: SOX2-Red", string.Join(" | ", last));
+});
+
+Test("numbers: prefixes on the label and in the QR code, non-numbers rejected", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    v["organoid_age"] = "45 days";
+    True(JobExpander.Expand(s, v, today, lib).FieldErrors.TryGetValue("organoid_age", out var e) && e.Contains("number"), "age must be a number");
+    v["organoid_age"] = "45";
+    v.SetRecords("panel")[0].Items("sections")[0].Items("stains")[0].Values["dilution"] = "1:x";
+    True(!JobExpander.Expand(s, v, today, lib).Ok, "dilution must be a number");
+    v.SetRecords("panel")[0].Items("sections")[0].Items("stains")[0].Values["dilution"] = "1:250"; // already prefixed is fine
+    var r = JobExpander.Expand(s, v, today, lib);
+    True(r.Ok, string.Join("; ", r.Errors));
+    True(r.Labels[0].AllData.Contains("SOX2 1:250 Rabbit Red") && !r.Labels[0].AllData.Contains("1:1:"), r.Labels[0].AllData);
+});
+
+Test("per-line style: bigger line, own font; block still fits the tape", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    var before = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer).Labels[0].Ops.OfType<TextOp>().ToList();
+    s.Lines[0].Scale = 1.5; s.Lines[0].Font = "mono";
+    var after = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer).Labels[0].Ops.OfType<TextOp>().ToList();
+    True(after[0].FontSizeMm > before[0].FontSizeMm, "first line bigger");
+    Eq("mono", after[0].Font); Eq("condensed", after[1].Font);
+    var inner = 19.05 - 2 * s.Label.MarginMm;
+    True(after.Sum(t => t.FontSizeMm * s.Label.LineSpacing) <= inner + 1e-6, "fits across the tape");
 });
 
 Test("record rules: required fields, unique positions, max sections", () =>

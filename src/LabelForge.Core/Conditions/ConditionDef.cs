@@ -20,6 +20,9 @@ public static class ConditionInputs
 
     /// <summary>Values are picked from <see cref="ConditionDef.Options"/>; typing new ones only if AllowCustom.</summary>
     public const string Dropdown = "dropdown";
+
+    /// <summary>A number typed with a numeric keypad; printed with <see cref="ConditionDef.Prefix"/> (e.g. "d" → d45).</summary>
+    public const string Number = "number";
 }
 
 /// <summary>
@@ -49,6 +52,20 @@ public sealed class ConditionDef
     public JsonNode? Default { get; set; }
 
     public int? MaxLength { get; set; }
+
+    /// <summary>Text printed before a value on the label, e.g. "d" for an age typed as 45 → d45.</summary>
+    public string? Prefix { get; set; }
+
+    /// <summary>Text before a value in the QR code (full form), e.g. "day " → day 45. Default: <see cref="Prefix"/>.</summary>
+    public string? DetailPrefix { get; set; }
+
+    /// <summary>A value as printed: prefix + value (or the option's short form). Empty stays empty.</summary>
+    public string Display(string value, bool detail = false) => Prefixed(value, detail ? DetailPrefix ?? Prefix : Prefix);
+
+    public static string PrefixedPublic(string value, string? prefix) => Prefixed(value, prefix);
+
+    internal static string Prefixed(string value, string? prefix) =>
+        value.Length == 0 || string.IsNullOrEmpty(prefix) || value.StartsWith(prefix, StringComparison.Ordinal) ? value : prefix + value;
 
     /// <summary>Sets: at least one value. Singles: a non-empty value.</summary>
     public bool Required { get; set; } = true;
@@ -127,6 +144,8 @@ public static class FieldKinds
 {
     public const string Text = "text";
     public const string Dropdown = "dropdown";
+    /// <summary>A number typed with a numeric keypad, shown after <see cref="ConditionField.Prefix"/> (e.g. "1:" → 1:500).</summary>
+    public const string Number = "number";
     /// <summary>A list of records of another condition (see <see cref="ConditionField.Condition"/>).</summary>
     public const string Items = "items";
 }
@@ -144,6 +163,12 @@ public sealed class ConditionField
     public bool AllowCustom { get; set; } = true;
     public bool Required { get; set; }
     public int? MaxLength { get; set; }
+
+    /// <summary>Number fields: text before the number on the label and in the QR code (e.g. "1:").</summary>
+    public string? Prefix { get; set; }
+
+    /// <summary>Number fields: text before the number in the QR code only (default <see cref="Prefix"/>).</summary>
+    public string? DetailPrefix { get; set; }
 
     /// <summary>Dropdowns: each item in a list should get a different value (e.g. section position L/M/R).</summary>
     public bool Unique { get; set; }

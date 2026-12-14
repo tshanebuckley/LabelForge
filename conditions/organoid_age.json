@@ -2,11 +2,20 @@
   "schemaVersion": 1,
   "id": "organoid_age",
   "name": "Organoid age",
-  "description": "Days in culture, e.g. D45.",
+  "description": "Days in culture. Type the number: it prints as d45 on the label and as \"day 45\" in the QR code.",
   "kind": "single",
-  "input": "text",
-  "options": [ "D30", "D45", "D60", "D90", "D120", "D150" ],
+  "input": "number",
+  "options": [
+    "30",
+    "45",
+    "60",
+    "90",
+    "120",
+    "150"
+  ],
   "default": "",
-  "maxLength": 6,
-  "required": true
+  "maxLength": 4,
+  "required": true,
+  "prefix": "d",
+  "detailPrefix": "day "
 }

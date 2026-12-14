@@ -179,6 +179,19 @@ The **JSON** view holds everything else (lines, numbering, conditions, fields). 
 Dates print with separators (`yy-MM-dd`, e.g. 26-12-14, by default); the QR code always uses `yyyy-MM-dd`.
 The QR code sits exactly on the label margin, and the gap between it and the text equals the margin.
 
+## Overrides on the Print screen
+
+Templates hold the defaults. On the Print screen, **Label settings** (top card) overrides length, font, text sizes,
+margin and line spacing for the whole label, and each condition card has **Text style on the label** (size %, bold,
+font) for the line(s) showing that condition; if other conditions share that line, the card says so. Overrides are
+remembered per template on that device; **Save to template** writes them into the template.
+
+## Numbers with prefixes
+
+Conditions and fields can be numbers (`"input": "number"` / `"type": "number"`) with a fixed prefix shown in front
+of the box. Dilution is typed as 500 and prints as `1:500`; organoid age is typed as 45 and prints as `d45` on the
+label and `day 45` in the QR code (`"prefix": "d", "detailPrefix": "day "`).
+
 ## Looking through the labels
 
 Tap (or click) a label in the preview to open it full screen. Swipe left and right, use the ‹ › buttons or the

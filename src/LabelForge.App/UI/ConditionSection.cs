@@ -73,6 +73,9 @@ public sealed class ConditionSection : ContentView
 
     public void ShowError(string? message) => Theme.ShowError(_error, message);
 
+    /// <summary>Extra content at the bottom of the card (e.g. the condition's text style on the label).</summary>
+    public void AddFooter(View view) => _body.Add(view);
+
     // --------------------------------------------------------- multi-field
 
     private void BuildRecordEditor()
@@ -295,16 +298,23 @@ public sealed class ConditionSection : ContentView
         }
         else
         {
-            var entry = new Entry { Text = current, Placeholder = $"Type a {_def.DisplayName.ToLowerInvariant()}", MaxLength = _def.MaxLength ?? int.MaxValue };
+            var isNumber = _def.Input == ConditionInputs.Number;
+            var entry = new Entry
+            {
+                Text = isNumber && _def.Prefix is { Length: > 0 } p && current.StartsWith(p) ? current[p.Length..] : current,
+                Placeholder = isNumber ? "Number" : $"Type a {_def.DisplayName.ToLowerInvariant()}",
+                MaxLength = _def.MaxLength ?? int.MaxValue,
+                Keyboard = isNumber ? Keyboard.Numeric : Keyboard.Default,
+            };
             SemanticProperties.SetDescription(entry, _def.DisplayName);
-            entry.TextChanged += (_, a) => { _values[_key] = a.NewTextValue ?? ""; Changed?.Invoke(); };
-            _body.Add(entry);
+            entry.TextChanged += (_, a) => { _values[_key] = (a.NewTextValue ?? "").Trim(); Changed?.Invoke(); };
+            _body.Add(isNumber ? Theme.Prefixed(_def.Prefix, entry, _def.DetailPrefix) : entry);
             if (_def.Options.Count > 0)
             {
                 _body.Add(Theme.Secondary("Suggestions"));
                 foreach (var o in _def.Options)
                 {
-                    var chip = Theme.Chip(o.Value, icon: null);
+                    var chip = Theme.Chip(isNumber ? _def.Display(o.Value) : o.Value, icon: null);
                     chip.Clicked += (_, _) => entry.Text = o.Value;
                     _chips.Children.Add(chip);
                 }

@@ -147,7 +147,7 @@ public static partial class ConditionValidator
         if (!IdRegex().IsMatch(c.Id ?? "")) r.Errors.Add($"Condition id '{c.Id}' must be lowercase letters, digits or _ (it's also the placeholder name).");
         if (string.IsNullOrWhiteSpace(c.Name)) r.Errors.Add("Give the condition a name.");
         if (c.Kind is not (ConditionKinds.Set or ConditionKinds.Single)) r.Errors.Add("Kind must be 'set' or 'single'.");
-        if (c.Input is not (ConditionInputs.Text or ConditionInputs.Dropdown)) r.Errors.Add("Input must be 'text' or 'dropdown'.");
+        if (c.Input is not (ConditionInputs.Text or ConditionInputs.Dropdown or ConditionInputs.Number)) r.Errors.Add("Input must be 'text', 'dropdown' or 'number'.");
         if (c.Input == ConditionInputs.Dropdown && c.Options.Count == 0 && !c.AllowCustom)
             r.Errors.Add("A dropdown needs at least one option (or allow custom values).");
 
@@ -166,7 +166,7 @@ public static partial class ConditionValidator
         {
             if (!IdRegex().IsMatch(f.Key ?? "")) r.Errors.Add($"Field key '{f.Key}' must be lowercase letters, digits or _.");
             else if (!keys.Add(f.Key)) r.Errors.Add($"Field '{f.Key}' is listed twice.");
-            if (f.Type is not (FieldKinds.Text or FieldKinds.Dropdown or FieldKinds.Items)) r.Errors.Add($"Field '{f.Key}': type must be text, dropdown or items.");
+            if (f.Type is not (FieldKinds.Text or FieldKinds.Dropdown or FieldKinds.Number or FieldKinds.Items)) r.Errors.Add($"Field '{f.Key}': type must be text, dropdown, number or items.");
             if (f.Type == FieldKinds.Dropdown && f.Options.Count == 0 && !f.AllowCustom) r.Errors.Add($"Field '{f.Key}': a dropdown needs options (or allow custom values).");
             if (f.Type == FieldKinds.Items && string.IsNullOrWhiteSpace(f.Condition)) r.Errors.Add($"Field '{f.Key}': items fields need a 'condition' (whose records they hold).");
             if (f.Type == FieldKinds.Items && f.Condition == c.Id) r.Errors.Add($"Field '{f.Key}': a condition can't contain itself.");

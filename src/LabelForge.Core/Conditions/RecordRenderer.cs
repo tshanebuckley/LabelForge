@@ -45,7 +45,12 @@ public static partial class RecordRenderer
             else
             {
                 var v = rec.Text(f.Key).Trim();
-                vars[f.Key] = new VarValue(v, null, f.ShortFor(v));
+                if (f.Type == FieldKinds.Number)
+                {
+                    var shown = ConditionDef.Prefixed(v, detail ? f.DetailPrefix ?? f.Prefix : f.Prefix);
+                    vars[f.Key] = new VarValue(shown, null, shown);
+                }
+                else vars[f.Key] = new VarValue(v, null, f.ShortFor(v));
             }
         }
         return vars;

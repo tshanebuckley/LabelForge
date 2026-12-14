@@ -129,6 +129,13 @@ public sealed class LabelLayoutEngine
             var k = g.MaxFontMm / sizes.Max();
             for (var i = 0; i < sizes.Count; i++) sizes[i] *= k;
         }
+        // Per-line size factors (from the Print screen or the template); if the block outgrows the tape, shrink all.
+        for (var i = 0; i < sizes.Count; i++) sizes[i] *= lines[i].Scale;
+        var block = sizes.Sum(sz => sz * g.LineSpacing);
+        if (block > innerH && block > 0)
+            for (var i = 0; i < sizes.Count; i++) sizes[i] *= innerH / block;
+        var fonts = lines.Select(l => l.Font ?? g.EffectiveFont).ToList();
+
         // Each line keeps a slot sized before any width-shrinking, so rows stay aligned across labels.
         var shares = sizes.Select(sz => sz * g.LineSpacing).ToList();
 
@@ -138,7 +145,7 @@ public sealed class LabelLayoutEngine
         var widths = new double[lines.Count];
         for (var i = 0; i < lines.Count; i++)
         {
-            var w = _measure.MeasureWidthMm(texts[i], sizes[i], lines[i].Bold, g.EffectiveFont);
+            var w = _measure.MeasureWidthMm(texts[i], sizes[i], lines[i].Bold, fonts[i]);
             if (w > maxTextW && w > 0)
             {
                 var shrunk = sizes[i] * maxTextW / w;
@@ -148,7 +155,7 @@ public sealed class LabelLayoutEngine
                     shrunk = Math.Min(sizes[i], g.MinFontMm);
                 }
                 sizes[i] = shrunk;
-                w = _measure.MeasureWidthMm(texts[i], sizes[i], lines[i].Bold, g.EffectiveFont);
+                w = _measure.MeasureWidthMm(texts[i], sizes[i], lines[i].Bold, fonts[i]);
             }
             if (sizes[i] < g.MinFontMm && texts[i].Length > 0)
                 layout.Warnings.Add($"Label {rec.Index}: line {i + 1} is only {sizes[i]:0.0} mm tall; it may be hard to read.");
@@ -173,7 +180,7 @@ public sealed class LabelLayoutEngine
             if (texts[i].Length > 0)
             {
                 layout.TextAligns.Add((layout.Ops.Count, lines[i].Align));
-                layout.Ops.Add(new TextOp(texts[i], textX, Math.Round(baseline, 3), Math.Round(sizes[i], 3), lines[i].Bold, g.EffectiveFont, Math.Round(widths[i], 3)));
+                layout.Ops.Add(new TextOp(texts[i], textX, Math.Round(baseline, 3), Math.Round(sizes[i], 3), lines[i].Bold, fonts[i], Math.Round(widths[i], 3)));
             }
             y += share;
         }

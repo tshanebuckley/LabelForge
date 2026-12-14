@@ -85,14 +85,16 @@ public static class JobExpander
             else if (def.IsSet)
             {
                 axes.Add((key, values.SetValues(key).Select(v => v.Trim()).Where(v => v.Length > 0)
-                                     .Select(v => new VarValue(v, null, def.ShortFor(v))).ToList(), null, null));
+                                     .Select(v => new VarValue(def.Display(v), null, def.Input == ConditionInputs.Number ? def.Display(v) : def.ShortFor(v))).ToList(), null, null));
                 allData.Add((key, v => TemplateString.FormatValue(v[key].Value, null)));
             }
             else
             {
                 var v = (values[key] as string ?? "").Trim();
-                baseVars[key] = new VarValue(v, null, def.ShortFor(v));
-                allData.Add((key, _ => v));
+                var shown = def.Display(v);
+                baseVars[key] = new VarValue(shown, null, def.Input == ConditionInputs.Number ? shown : def.ShortFor(v));
+                var detail = def.Display(v, detail: true);
+                allData.Add((key, _ => detail));
             }
         }
 
@@ -259,6 +261,8 @@ public static class JobExpander
             }
             var v = rec.Text(f.Key).Trim();
             if (f.Required && v.Length == 0) res.AddError(key, $"{where} is required.");
+            if (v.Length > 0 && f.Type == FieldKinds.Number && !IsNumber(v, f.Prefix))
+                res.AddError(key, $"{where}: '{v}' isn't a number.");
             if (v.Length > 0 && f.MaxLength is int ml && v.Length > ml && f.ShortFor(v).Length > ml) res.AddError(key, $"{where}: '{v}' is longer than {ml} characters.");
             if (v.Length > 0 && f.Type == FieldKinds.Dropdown && !f.AllowCustom && f.Options.All(o => o.Value != v))
                 res.AddError(key, $"{where}: '{v}' isn't one of the allowed values.");
@@ -306,6 +310,8 @@ public static class JobExpander
 
             foreach (var e in entries.Where(e => e.Length > 0))
             {
+                if (def.Input == ConditionInputs.Number && !IsNumber(e, def.Prefix))
+                    res.AddError(key, $"{name}: '{e}' isn't a number.");
                 if (def.MaxLength is int ml && e.Length > ml && def.ShortFor(e).Length > ml)
                     res.AddError(key, $"{name}: '{e}' is longer than {ml} characters.");
                 if (def.Input == ConditionInputs.Dropdown && !def.AllowCustom && def.Options.All(o => o.Value != e))
@@ -313,6 +319,13 @@ public static class JobExpander
             }
         }
         return list;
+    }
+
+    /// <summary>"45", "2.5" (or already prefixed, "d45") count as numbers.</summary>
+    private static bool IsNumber(string v, string? prefix)
+    {
+        if (!string.IsNullOrEmpty(prefix) && v.StartsWith(prefix, StringComparison.Ordinal)) v = v[prefix.Length..];
+        return double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && d >= 0;
     }
 
     private static bool IsReferenced(LabelSchema s, string key) =>

@@ -25,6 +25,13 @@ public sealed class ConditionRepository
             RestoreBuiltIns(overwrite: false);
             Preferences.Set("conditions-seeded-v3", true);
         }
+        // v4: dilution is a number after "1:", organoid age a number printed as d45 ("day 45" in the QR code).
+        if (!Preferences.Get("conditions-seeded-v4", false))
+        {
+            RestoreOne("antibody_stain", overwrite: true);
+            RestoreOne("organoid_age", overwrite: true);
+            Preferences.Set("conditions-seeded-v4", true);
+        }
     }
 
     /// <summary>Current library (cached until something is saved or deleted).</summary>

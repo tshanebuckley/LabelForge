@@ -154,6 +154,8 @@ public static partial class SchemaValidator
             }
             CheckTemplate(line.Text, $"line {i + 1}", lineNames, r);
             if (line.Size <= 0) r.Errors.Add($"Line {i + 1}: size must be greater than 0.");
+            if (line.Scale is < 0.3 or > 3) r.Errors.Add($"Line {i + 1}: scale must be between 0.3 and 3.");
+            if (line.Font is not null && LabelFontNames.All.All(f => f.Id != line.Font)) r.Errors.Add($"Line {i + 1}: font must be condensed, sans, mono or serif.");
             if (line.Align is not ("left" or "center" or "right")) r.Errors.Add($"Line {i + 1}: align must be left, center or right.");
             CheckShowIf(line.ShowIf, $"line {i + 1}", fields, r);
         }
