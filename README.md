@@ -197,6 +197,18 @@ label and `day 45` in the QR code (`"prefix": "d", "detailPrefix": "day "`).
 Tap (or click) a label in the preview to open it full screen. Swipe left and right, use the ‹ › buttons or the
 arrow keys to step through every label in the job; Esc closes.
 
+## Dates, infections and treatments (organoid template)
+
+- **Date collected** prints on the number line (the date that goes with the organoid's age). **Date sectioned** is always in the QR code; switch on its line ("Sect 26-12-01") under *On the label* to print it.
+- **Virus infection** (virus, strain, MOI, time with a dpi/hpi picker, date of infection) and **Treatment** (one or more agents, each with a concentration and a unit picker, dates applied and withdrawn, time since withdrawal with a dw/hw picker) are optional sets. Switch them on with *Add condition*; each infection or treatment you add makes its own slides, just like panels. Example label line: `5BVdU 10µM+IFN-alpha 100U/mL 1dw`; the QR code spells it out (`1 days withdrawal`, `Date applied: 2026-11-28`).
+- Number fields can have a unit picker (`"units": [{ "value": "hours post infection", "short": "hpi" }]`); the label shows the short form, the QR code the full one. Date fields (`"type": "date"`) store yyyy-MM-dd and print as yy-MM-dd unless the field sets `"format"`.
+
+## QR code spacing and units
+
+*Label settings → Text & margins → QR code* sets the QR size, the space between the QR code and the label edges, and the gap to the text (in the template: `qr.edgeMm`, `qr.gapMm`). Leaving the size empty makes the code as tall as the tape allows. The *mm / in* switch at the top of Label settings (and in the template editor) shows every length in millimetres or inches; templates always store millimetres.
+
+In the preview, text that will be cut off is red with a red bar at the label's edge. Tap a label to see the missing part past the dashed cut line.
+
 ## UI conventions
 
 The interface follows Material Design 3 and WCAG 2.2 AA: 48×48 touch targets, a visible label on every input,
