@@ -3,3 +3,4 @@ obj/
 *.user
 .vs/
 tests/LabelForge.Core.Tests/preview-out/
+tools/.emulator-booted
