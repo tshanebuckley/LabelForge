@@ -7,7 +7,7 @@ using LabelForge.Core.Layout;
 namespace LabelForge.App.UI;
 
 /// <summary>Find and connect the M511, check the loaded tape, and set print calibration.</summary>
-public sealed class PrinterPage : ContentPage
+public sealed class PrinterPage : TabView
 {
     private readonly IPrinterService _printer;
     private readonly AppSettings _settings;
@@ -55,7 +55,7 @@ public sealed class PrinterPage : ContentPage
         {
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(20, 16), Spacing = 10, MaximumWidthRequest = 900,
+                Padding = new Thickness(20, 16, 20 + Theme.ScrollGutter, 16), Spacing = 10, MaximumWidthRequest = 900,
                 Children =
                 {
                     Theme.Title("Printer"),

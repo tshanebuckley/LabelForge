@@ -1,0 +1,105 @@
+using LabelForge.App.Services;
+
+namespace LabelForge.App.UI;
+
+/// <summary>
+/// App frame: a simple tab bar across the top and the selected screen below.
+/// The highlight moves instantly (no transition), and the same bar works on Android and Windows.
+/// Editors open on top via the surrounding NavigationPage.
+/// </summary>
+public sealed class RootPage : ContentPage
+{
+    public static RootPage? Current { get; private set; }
+
+    private readonly TabView[] _tabs;
+    private readonly (string Icon, string Title)[] _meta;
+    private readonly Grid _bar = new() { ColumnSpacing = 0 };
+    private readonly List<(Button Button, BoxView Indicator)> _buttons = new();
+    private readonly ContentView _host = new();
+    private int _selected = -1;
+
+    public RootPage(JobPage print, ConditionsPage conditions, TemplatesPage templates, PrinterPage printer)
+    {
+        Current = this;
+        Title = "LabelForge";
+        NavigationPage.SetHasNavigationBar(this, false);
+        this.Bg(Theme.Background);
+
+        _tabs = new TabView[] { print, conditions, templates, printer };
+        _meta = new[] { (Theme.Icons.Print, "Print"), (Theme.Icons.Science, "Conditions"), (Theme.Icons.Label, "Templates"), (Theme.Icons.Bluetooth, "Printer") };
+
+        for (var i = 0; i < _tabs.Length; i++)
+        {
+            var index = i;
+            _bar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            var button = new Button
+            {
+                Text = _meta[i].Title, CornerRadius = 0, BorderWidth = 0, FontSize = 15,
+                HeightRequest = 52, Padding = new Thickness(8, 0), BackgroundColor = Colors.Transparent,
+                ImageSource = new FontImageSource { Glyph = _meta[i].Icon, FontFamily = Theme.IconFont, Size = 20 },
+                ContentLayout = new Button.ButtonContentLayout(Button.ButtonContentLayout.ImagePosition.Left, 8),
+            };
+            SemanticProperties.SetDescription(button, $"{_meta[i].Title} tab (Ctrl+{i + 1})");
+            ToolTipProperties.SetText(button, $"{_meta[i].Title} (Ctrl+{i + 1})");
+            button.Clicked += (_, _) => ShowTab(index);
+            var indicator = new BoxView { HeightRequest = 3, VerticalOptions = LayoutOptions.End, IsVisible = false };
+            indicator.SetAppThemeColor(BoxView.ColorProperty, Theme.Primary.L, Theme.Primary.D);
+            _bar.Add(button, i, 0);
+            _bar.Add(indicator, i, 0);
+            _buttons.Add((button, indicator));
+        }
+        _bar.Bg(Theme.Surface);
+
+        var divider = new BoxView { HeightRequest = 1 }.Bg(Theme.OutlineVariant);
+        var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) } };
+        root.Add(_bar, 0, 0);
+        root.Add(divider, 0, 1);
+        root.Add(_host, 0, 2);
+        Content = root;
+
+        Shortcuts.Handler += cmd =>
+        {
+            var index = cmd switch
+            {
+                Shortcuts.TabPrint => 0, Shortcuts.TabConditions => 1, Shortcuts.TabTemplates => 2, Shortcuts.TabPrinter => 3, _ => -1,
+            };
+            if (index < 0) return false;
+            ShowTab(index);
+            return true;
+        };
+
+        ShowTab(0);
+    }
+
+    public void ShowTab(int index)
+    {
+        if (index == _selected) return;
+        if (_selected >= 0) _tabs[_selected].OnHidden();
+        _selected = index;
+        _host.Content = _tabs[index];
+        for (var i = 0; i < _buttons.Count; i++)
+        {
+            var (b, ind) = _buttons[i];
+            var on = i == index;
+            ind.IsVisible = on;   // instant highlight, no animation
+            var fg = on ? Theme.Primary : Theme.OnSurfaceVariant;
+            b.SetAppThemeColor(Button.TextColorProperty, fg.L, fg.D);
+            ((FontImageSource)b.ImageSource).SetAppThemeColor(FontImageSource.ColorProperty, fg.L, fg.D);
+            b.FontAttributes = on ? FontAttributes.Bold : FontAttributes.None;
+        }
+        _tabs[index].OnShown();
+    }
+
+    // Pages pushed on top (editors) return here; let the visible tab refresh.
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        if (_selected >= 0) _tabs[_selected].OnShown();
+    }
+
+    protected override void OnDisappearing()
+    {
+        if (_selected >= 0) _tabs[_selected].OnHidden();
+        base.OnDisappearing();
+    }
+}

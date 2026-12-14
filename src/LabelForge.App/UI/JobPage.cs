@@ -16,7 +16,7 @@ namespace LabelForge.App.UI;
 ///   Bottom bar  – printer status and the single primary action, "Print N labels".
 /// Wide screens (≥ 900) show left and right side by side; narrow screens stack them in one scroll.
 /// </summary>
-public sealed class JobPage : ContentPage
+public sealed class JobPage : TabView
 {
     private const double PreviewDpi = 200;
     private const int MaxPreviewStrips = 30;
@@ -32,12 +32,12 @@ public sealed class JobPage : ContentPage
     // top bar
     private readonly Picker _templatePicker = new() { Title = "Choose a template", MinimumWidthRequest = 260 };
     // left column
-    private readonly VerticalStackLayout _left = new() { Spacing = 16, Padding = new Thickness(0, 0, 0, 24) };
+    private readonly VerticalStackLayout _left = new() { Spacing = 16, Padding = new Thickness(0, 0, Theme.ScrollGutter, 24) };
     private readonly VerticalStackLayout _detailsHost = new();
     private readonly VerticalStackLayout _conditionsHost = new() { Spacing = 12 };
     private readonly Label _templateInfo = Theme.Secondary("");
     // right column
-    private readonly VerticalStackLayout _right = new() { Spacing = 12, Padding = new Thickness(0, 0, 0, 24) };
+    private readonly VerticalStackLayout _right = new() { Spacing = 12, Padding = new Thickness(0, 0, Theme.ScrollGutter, 24) };
     private readonly FlexLayout _stats = Theme.Wrap();
     private readonly Border _errorBox;
     private readonly VerticalStackLayout _errorLines;
@@ -125,7 +125,7 @@ public sealed class JobPage : ContentPage
             Children =
             {
                 previewHeader, _stats, _errorBox, _warningBox,
-                new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = _strips },
+                new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = _strips, Padding = new Thickness(0, 0, 0, Theme.ScrollGutter) },
                 Theme.Secondary("Blue outlines show each label. Black ticks are scissor marks; the printer cuts at the ends of each strip."),
             },
         }));
@@ -207,18 +207,13 @@ public sealed class JobPage : ContentPage
         }
     }
 
-    protected override void OnAppearing()
+    public override void OnShown()
     {
-        base.OnAppearing();
         Shortcuts.Handler += OnShortcut;
         Replan();
     }
 
-    protected override void OnDisappearing()
-    {
-        Shortcuts.Handler -= OnShortcut;
-        base.OnDisappearing();
-    }
+    public override void OnHidden() => Shortcuts.Handler -= OnShortcut;
 
     private bool OnShortcut(string cmd)
     {

@@ -44,7 +44,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<TemplatesPage>();
         builder.Services.AddSingleton<ConditionsPage>();
         builder.Services.AddSingleton<PrinterPage>();
-        builder.Services.AddSingleton<AppShell>();
+        builder.Services.AddSingleton<RootPage>();
 
         return builder.Build();
     }

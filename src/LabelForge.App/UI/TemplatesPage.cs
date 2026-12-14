@@ -5,7 +5,7 @@ using LabelForge.Core.Schema;
 namespace LabelForge.App.UI;
 
 /// <summary>List, open, edit, duplicate, import, export and delete saved templates.</summary>
-public sealed class TemplatesPage : ContentPage
+public sealed class TemplatesPage : TabView
 {
     private readonly TemplateRepository _repo;
     private readonly AppState _state;
@@ -40,7 +40,7 @@ public sealed class TemplatesPage : ContentPage
         {
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(20, 16), Spacing = 12, MaximumWidthRequest = 900,
+                Padding = new Thickness(20, 16, 20 + Theme.ScrollGutter, 16), Spacing = 12, MaximumWidthRequest = 900,
                 Children =
                 {
                     Theme.Title("Templates"),
@@ -54,9 +54,8 @@ public sealed class TemplatesPage : ContentPage
         _state.TemplatesChanged += () => MainThread.BeginInvokeOnMainThread(Refresh);
     }
 
-    protected override void OnAppearing()
+    public override void OnShown()
     {
-        base.OnAppearing();
         Refresh();
     }
 
@@ -91,7 +90,7 @@ public sealed class TemplatesPage : ContentPage
             use.Clicked += (_, _) =>
             {
                 _state.SelectTemplate(e.Id);
-                (Shell.Current as AppShell)?.ShowPrintTab();
+                RootPage.Current?.ShowTab(0);
             };
             var edit = Theme.Icon(Theme.Icons.Edit, $"Edit {e.Name}");
             edit.Clicked += async (_, _) => await OpenEditorAsync(e.Id, File.ReadAllText(e.Path));

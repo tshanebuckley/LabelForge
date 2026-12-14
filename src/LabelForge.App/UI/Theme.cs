@@ -13,6 +13,9 @@ public static class Theme
     public const double Touch = 48;
     public const double Gap = 8;
 
+    /// <summary>Right/bottom space so overlay scrollbars (Windows) never cover controls.</summary>
+    public const double ScrollGutter = 18;
+
     // ---- colour roles (light, dark) ----
     public static readonly (Color L, Color D) Primary = (Color.FromArgb("#1F4E79"), Color.FromArgb("#A2C9FF"));
     public static readonly (Color L, Color D) OnPrimary = (Colors.White, Color.FromArgb("#00315B"));

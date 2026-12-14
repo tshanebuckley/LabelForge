@@ -18,8 +18,8 @@ public class App : Application
         try
         {
             // Pages are built here (not via App's constructor) so any exception they throw is logged.
-            var shell = _services.GetRequiredService<AppShell>();
-            return new Window(shell) { Title = "LabelForge" };
+            var root = _services.GetRequiredService<LabelForge.App.UI.RootPage>();
+            return new Window(new NavigationPage(root)) { Title = "LabelForge" };
         }
         catch (Exception ex)
         {

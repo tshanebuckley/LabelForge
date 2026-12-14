@@ -66,7 +66,7 @@ public sealed class ConditionEditorPage : ContentPage
 
         var form = new VerticalStackLayout
         {
-            Padding = new Thickness(20, 16), Spacing = 16, MaximumWidthRequest = 820,
+            Padding = new Thickness(20, 16, 20 + Theme.ScrollGutter, 16), Spacing = 16, MaximumWidthRequest = 820,
             Children =
             {
                 Theme.Title(Title),

@@ -4,7 +4,7 @@ using LabelForge.Core.Conditions;
 namespace LabelForge.App.UI;
 
 /// <summary>The condition library: reusable conditions that templates refer to by id.</summary>
-public sealed class ConditionsPage : ContentPage
+public sealed class ConditionsPage : TabView
 {
     private readonly ConditionRepository _repo;
     private readonly TemplateRepository _templates;
@@ -36,7 +36,7 @@ public sealed class ConditionsPage : ContentPage
         {
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(20, 16), Spacing = 12, MaximumWidthRequest = 900,
+                Padding = new Thickness(20, 16, 20 + Theme.ScrollGutter, 16), Spacing = 12, MaximumWidthRequest = 900,
                 Children =
                 {
                     header,
@@ -49,9 +49,8 @@ public sealed class ConditionsPage : ContentPage
         _repo.Changed += () => MainThread.BeginInvokeOnMainThread(Refresh);
     }
 
-    protected override void OnAppearing()
+    public override void OnShown()
     {
-        base.OnAppearing();
         Refresh();
     }
 
