@@ -53,11 +53,7 @@ public sealed class BradyPrinterService : IPrinterService
 
     public async Task StartDiscoveryAsync()
     {
-        if (!await EnsurePermissionsAsync())
-        {
-            SetStatus("Bluetooth and location permission are needed to find the printer.");
-            return;
-        }
+        if (!await EnsurePermissionsAsync()) return; // the status says what's missing
         HookEvents();
         try
         {
@@ -247,13 +243,57 @@ public sealed class BradyPrinterService : IPrinterService
         _ => Math.Round(w.Value, 2),
     };
 
-    private static async Task<bool> EnsurePermissionsAsync()
+    /// <summary>
+    /// Asks for exactly what a BLE scan + connect needs. MAUI's built-in Permissions.Bluetooth is NOT used: on
+    /// Android 12+ it also demands BLUETOOTH_ADVERTISE, and because the app doesn't declare that, it threw before
+    /// the scan began, so the printer could never be found.
+    /// </summary>
+    private sealed class BleScanConnect : Permissions.BasePlatformPermission
     {
-        var bt = await Permissions.CheckStatusAsync<Permissions.Bluetooth>();
-        if (bt != PermissionStatus.Granted) bt = await Permissions.RequestAsync<Permissions.Bluetooth>();
-        var loc = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
-        if (loc != PermissionStatus.Granted) loc = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
-        return bt == PermissionStatus.Granted && loc == PermissionStatus.Granted;
+        public override (string androidPermission, bool isRuntime)[] RequiredPermissions =>
+            OperatingSystem.IsAndroidVersionAtLeast(31)
+                ? new[] { (Android.Manifest.Permission.BluetoothScan, true), (Android.Manifest.Permission.BluetoothConnect, true) }
+                : new[] { (Android.Manifest.Permission.Bluetooth, false), (Android.Manifest.Permission.BluetoothAdmin, false) };
+    }
+
+    private async Task<bool> EnsurePermissionsAsync()
+    {
+        try
+        {
+            var bt = await Permissions.CheckStatusAsync<BleScanConnect>();
+            if (bt != PermissionStatus.Granted) bt = await Permissions.RequestAsync<BleScanConnect>();
+            if (bt != PermissionStatus.Granted)
+            {
+                SetStatus("LabelForge needs the \"Nearby devices\" permission to find the printer. Allow it in Settings → Apps → LabelForge → Permissions.");
+                return false;
+            }
+            // Brady scans without the "never for location" flag, so Android also wants location for BLE results.
+            var loc = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
+            if (loc != PermissionStatus.Granted) loc = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
+            if (loc != PermissionStatus.Granted)
+            {
+                SetStatus("LabelForge needs location permission to scan for Bluetooth printers (Android rule; your location isn't used).");
+                return false;
+            }
+
+            var ctx = Android.App.Application.Context;
+            var adapter = (ctx.GetSystemService(Android.Content.Context.BluetoothService) as Android.Bluetooth.BluetoothManager)?.Adapter;
+            if (adapter is null) { SetStatus("This device has no Bluetooth."); return false; }
+            if (!adapter.IsEnabled) { SetStatus("Bluetooth is off. Turn it on and try again."); return false; }
+            var lm = ctx.GetSystemService(Android.Content.Context.LocationService) as Android.Locations.LocationManager;
+            if (lm is not null && OperatingSystem.IsAndroidVersionAtLeast(28) && !lm.IsLocationEnabled)
+            {
+                SetStatus("Location is off. Many phones only report Bluetooth printers with Location on: turn it on in quick settings and try again.");
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("Bluetooth permission check", ex);
+            SetStatus("Couldn't check Bluetooth permissions: " + ex.Message);
+            return false;
+        }
     }
 
     private void SetStatus(string text)

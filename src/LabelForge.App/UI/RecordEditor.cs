@@ -65,9 +65,22 @@ public sealed class RecordListEditor : VerticalStackLayout
             remove.IsEnabled = _items.Count > _min; remove.Opacity = remove.IsEnabled ? 1 : 0.3;
             remove.Clicked += (_, _) => { _items.RemoveAt(index); Rebuild(); Changed?.Invoke(); };
 
-            var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) } };
-            head.Add(new VerticalStackLayout { Spacing = 0, VerticalOptions = LayoutOptions.Center, Children = { title, preview } }, 0, 0);
-            head.Add(up, 1, 0); head.Add(down, 2, 0); head.Add(remove, 3, 0);
+            // Title on top; the move/delete buttons sit beside it when there's room and wrap below it when there
+            // isn't (nested cards on a phone), so the title never gets squeezed into a narrow column.
+            title.LineBreakMode = LineBreakMode.NoWrap;
+            var actions = new HorizontalStackLayout { Spacing = 0, Children = { up, down, remove } };
+            var titleRow = new FlexLayout
+            {
+                Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap,
+                JustifyContent = Microsoft.Maui.Layouts.FlexJustify.End, // title grows to fill its line; buttons end up on the right
+                AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center,
+            };
+            titleRow.Children.Add(title);
+            titleRow.Children.Add(actions);
+            FlexLayout.SetGrow((BindableObject)title, 1);
+            FlexLayout.SetShrink((BindableObject)title, 0);
+            FlexLayout.SetShrink((BindableObject)actions, 0);
+            var head = new VerticalStackLayout { Spacing = 0, Children = { titleRow, preview } };
 
             var form = new RecordForm(_def, rec, _lib, _depth);
             form.Changed += () => { UpdatePreview(); Changed?.Invoke(); };
