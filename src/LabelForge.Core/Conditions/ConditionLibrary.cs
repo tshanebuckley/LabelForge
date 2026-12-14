@@ -166,7 +166,9 @@ public static partial class ConditionValidator
         {
             if (!IdRegex().IsMatch(f.Key ?? "")) r.Errors.Add($"Field key '{f.Key}' must be lowercase letters, digits or _.");
             else if (!keys.Add(f.Key)) r.Errors.Add($"Field '{f.Key}' is listed twice.");
-            if (f.Type is not (FieldKinds.Text or FieldKinds.Dropdown or FieldKinds.Number or FieldKinds.Items)) r.Errors.Add($"Field '{f.Key}': type must be text, dropdown, number or items.");
+            if (f.Type is not (FieldKinds.Text or FieldKinds.Dropdown or FieldKinds.Number or FieldKinds.Date or FieldKinds.Items))
+                r.Errors.Add($"Field '{f.Key}': type must be text, dropdown, number, date or items.");
+            if (f.Units.Count > 0 && f.Type != FieldKinds.Number) r.Errors.Add($"Field '{f.Key}': units only apply to number fields.");
             if (f.Type == FieldKinds.Dropdown && f.Options.Count == 0 && !f.AllowCustom) r.Errors.Add($"Field '{f.Key}': a dropdown needs options (or allow custom values).");
             if (f.Type == FieldKinds.Items && string.IsNullOrWhiteSpace(f.Condition)) r.Errors.Add($"Field '{f.Key}': items fields need a 'condition' (whose records they hold).");
             if (f.Type == FieldKinds.Items && f.Condition == c.Id) r.Errors.Add($"Field '{f.Key}': a condition can't contain itself.");

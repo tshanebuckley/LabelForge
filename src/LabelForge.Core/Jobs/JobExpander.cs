@@ -263,6 +263,9 @@ public static class JobExpander
             if (f.Required && v.Length == 0) res.AddError(key, $"{where} is required.");
             if (v.Length > 0 && f.Type == FieldKinds.Number && !IsNumber(v, f.Prefix))
                 res.AddError(key, $"{where}: '{v}' isn't a number.");
+            if (v.Length > 0 && f.Type == FieldKinds.Date &&
+                !DateTime.TryParseExact(v, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                res.AddError(key, $"{where}: '{v}' isn't a date (yyyy-MM-dd).");
             if (v.Length > 0 && f.MaxLength is int ml && v.Length > ml && f.ShortFor(v).Length > ml) res.AddError(key, $"{where}: '{v}' is longer than {ml} characters.");
             if (v.Length > 0 && f.Type == FieldKinds.Dropdown && !f.AllowCustom && f.Options.All(o => o.Value != v))
                 res.AddError(key, $"{where}: '{v}' isn't one of the allowed values.");

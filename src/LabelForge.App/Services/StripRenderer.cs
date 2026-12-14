@@ -26,7 +26,17 @@ public sealed class StripRenderer
             canvas.Translate((float)offset, 0);
             // Clip each label so over-long text never bleeds into its neighbour.
             canvas.ClipRect(new SKRect(0, 0, (float)label.LengthMm, (float)label.WidthMm));
-            foreach (var op in label.Ops) Draw(canvas, op, paint, pxPerMm);
+            foreach (var op in label.Ops)
+            {
+                // Preview only: lines that get cut off are drawn in red, with a red bar where they're cut.
+                if (showLabelOutlines && op is TextOp { IsClipped: true } t)
+                {
+                    Draw(canvas, op, ClippedPaint, pxPerMm);
+                    using var bar = new SKPaint { Color = ClippedPaint.Color, Style = SKPaintStyle.Fill, IsAntialias = true };
+                    canvas.DrawRect((float)(label.LengthMm - 0.5), (float)(t.BaselineY - t.FontSizeMm * 0.85), 0.5f, (float)(t.FontSizeMm * 1.05), bar);
+                }
+                else Draw(canvas, op, paint, pxPerMm);
+            }
             canvas.Restore();
 
             if (showLabelOutlines)
@@ -36,6 +46,45 @@ public sealed class StripRenderer
             }
         }
         foreach (var op in strip.Ops.OfType<LineOp>()) Draw(canvas, op, paint, pxPerMm);
+        return bmp;
+    }
+
+    private static readonly SKPaint ClippedPaint = new() { Color = new SKColor(0xC6, 0x28, 0x28), IsAntialias = false, Style = SKPaintStyle.Fill };
+
+    /// <summary>
+    /// One label for the full-screen viewer. If text is cut off, the picture continues past the label's end on a
+    /// grey background and shows the missing part in red, behind a dashed red line at the cut.
+    /// </summary>
+    public SKBitmap RenderWithOverflow(LabelLayout label, double dpi)
+    {
+        var pxPerMm = (float)(dpi / 25.4);
+        var clipped = label.Ops.OfType<TextOp>().Where(t => t.IsClipped).ToList();
+        var extent = clipped.Count == 0 ? label.LengthMm : Math.Max(label.LengthMm, clipped.Max(t => t.X + t.FullWidthMm) + 1);
+        var w = Math.Max(1, (int)Math.Round(extent * pxPerMm));
+        var h = Math.Max(1, (int)Math.Round(label.WidthMm * pxPerMm));
+        var bmp = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Opaque);
+        using var canvas = new SKCanvas(bmp);
+        canvas.Clear(new SKColor(0xE6, 0xE6, 0xE6));
+        canvas.Scale(pxPerMm);
+        using var white = new SKPaint { Color = SKColors.White };
+        canvas.DrawRect(0, 0, (float)label.LengthMm, (float)label.WidthMm, white);
+
+        using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = false, Style = SKPaintStyle.Fill };
+        canvas.Save();
+        canvas.ClipRect(new SKRect(0, 0, (float)label.LengthMm, (float)label.WidthMm));
+        foreach (var op in label.Ops) Draw(canvas, op, paint, pxPerMm);
+        canvas.Restore();
+
+        if (clipped.Count > 0)
+        {
+            canvas.Save();
+            canvas.ClipRect(new SKRect((float)label.LengthMm, 0, (float)extent, (float)label.WidthMm));
+            foreach (var t in clipped) Draw(canvas, t with { WidthMm = t.FullWidthMm }, ClippedPaint, pxPerMm);
+            canvas.Restore();
+            using var cut = new SKPaint { Color = ClippedPaint.Color, IsStroke = true, StrokeWidth = 0.2f, IsAntialias = true,
+                                          PathEffect = SKPathEffect.CreateDash(new[] { 0.6f, 0.4f }, 0) };
+            canvas.DrawLine((float)label.LengthMm, 0, (float)label.LengthMm, (float)label.WidthMm, cut);
+        }
         return bmp;
     }
 

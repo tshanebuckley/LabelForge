@@ -131,7 +131,12 @@ public sealed class RecordForm : FlexLayout
                 continue;
             }
 
-            var control = f.Type == FieldKinds.Dropdown ? DropdownControl(f, rec) : TextControl(f, rec); // text and number
+            var control = f.Type switch
+            {
+                FieldKinds.Dropdown => DropdownControl(f, rec),
+                FieldKinds.Date => DateControl(f, rec),
+                _ => TextControl(f, rec), // text and number
+            };
             var stack = new VerticalStackLayout
             {
                 Spacing = 2, Margin = new Thickness(0, 0, 12, 6),
@@ -167,6 +172,7 @@ public sealed class RecordForm : FlexLayout
         SemanticProperties.SetDescription(entry, f.DisplayLabel);
         entry.TextChanged += (_, a) => { rec.Values[f.Key] = (a.NewTextValue ?? "").Trim(); Changed?.Invoke(); };
         View box = isNumber ? Theme.Prefixed(f.Prefix, entry, null) : entry;
+        if (isNumber && f.Units.Count > 0) box = WithUnitPicker(f, rec, box);
         if (f.Options.Count == 0) return box;
 
         // Suggestions without clutter: a list button next to the box opens the known values.
@@ -183,6 +189,56 @@ public sealed class RecordForm : FlexLayout
         var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
         g.Add(box, 0, 0);
         g.Add(pick, 1, 0);
+        return g;
+    }
+
+    /// <summary>Number + unit picker side by side (e.g. 10 [µM ▾], 3 [dpi ▾]). The unit is stored as "{key}_unit".</summary>
+    private View WithUnitPicker(ConditionField f, ConditionRecord rec, View numberBox)
+    {
+        var names = f.Units.Select(u => string.IsNullOrEmpty(u.Short) || u.Short == u.Value ? u.Value : $"{u.Short} ({u.Value})").ToList();
+        var picker = new Picker { ItemsSource = names, Title = $"{f.DisplayLabel} unit", MinimumWidthRequest = 96 };
+        SemanticProperties.SetDescription(picker, $"{f.DisplayLabel} unit");
+        var i = f.Units.FindIndex(u => u.Value == rec.Text(f.UnitKey));
+        picker.SelectedIndex = i >= 0 ? i : 0;
+        if (i < 0) rec.Values[f.UnitKey] = f.Units[0].Value;
+        picker.SelectedIndexChanged += (_, _) =>
+        {
+            if (picker.SelectedIndex < 0) return;
+            rec.Values[f.UnitKey] = f.Units[picker.SelectedIndex].Value;
+            Changed?.Invoke();
+        };
+        var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 6 };
+        g.Add(numberBox, 0, 0);
+        g.Add(picker, 1, 0);
+        return g;
+    }
+
+    /// <summary>A date picker with a clear button; empty until a date is chosen. Stored as yyyy-MM-dd.</summary>
+    private View DateControl(ConditionField f, ConditionRecord rec)
+    {
+        var current = rec.Text(f.Key);
+        var has = DateTime.TryParseExact(current, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                                         System.Globalization.DateTimeStyles.None, out var d);
+        var picker = new DatePicker { Date = has ? d : DateTime.Today, Format = "yyyy-MM-dd", IsVisible = has };
+        SemanticProperties.SetDescription(picker, f.DisplayLabel);
+        var set = Theme.TextButton("Set date", Theme.Icons.Add);
+        set.IsVisible = !has;
+        var clear = Theme.Icon(Theme.Icons.Close, $"Clear {f.DisplayLabel.ToLowerInvariant()}");
+        clear.IsVisible = has;
+        void Store(DateTime? value)
+        {
+            rec.Values[f.Key] = value?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+            picker.IsVisible = clear.IsVisible = value is not null;
+            set.IsVisible = value is null;
+            Changed?.Invoke();
+        }
+        picker.DateSelected += (_, a) => Store(a.NewDate);
+        set.Clicked += (_, _) => { picker.Date = DateTime.Today; Store(DateTime.Today); };
+        clear.Clicked += (_, _) => Store(null);
+        var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 4 };
+        g.Add(picker, 0, 0);
+        g.Add(set, 0, 0);
+        g.Add(clear, 1, 0);
         return g;
     }
 

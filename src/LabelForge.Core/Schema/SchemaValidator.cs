@@ -164,6 +164,7 @@ public static partial class SchemaValidator
             if (s.Qr.Content is not ("template" or "all")) r.Errors.Add("qr.content must be 'template' or 'all'.");
             if (s.Qr.Content == "template") CheckTemplate(s.Qr.Text, "qr", names, r);
             if (s.Qr.SizeMm is double qs && qs < 5) r.Errors.Add("qr.sizeMm must be at least 5 mm.");
+            if (s.Qr.EdgeMm is < 0 || s.Qr.GapMm is < 0) r.Errors.Add("qr.edgeMm and qr.gapMm can't be negative.");
             CheckShowIf(s.Qr.ShowIf, "qr", fields, r);
         }
 

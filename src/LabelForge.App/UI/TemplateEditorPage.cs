@@ -134,6 +134,8 @@ public sealed class TemplateEditorPage : ContentPage
         var g = s.Label;
         var inv = CultureInfo.InvariantCulture;
 
+        _form.Add(Theme.UnitToggle(BuildForm));
+
         // About
         var name = new Entry { Text = s.Name, Placeholder = "Template name" };
         name.TextChanged += (_, e) => s.Name = e.NewTextValue ?? "";
@@ -161,14 +163,14 @@ public sealed class TemplateEditorPage : ContentPage
         {
             lengthHost.Children.Clear();
             if (g.LengthMode == "fixed")
-                lengthHost.Add(Theme.Stepper("Label length", "Every label is exactly this long.",
-                    () => g.FixedLengthMm, v => g.FixedLengthMm = v, 1, 5, 150, "mm", "0.#"));
+                lengthHost.Add(Theme.LengthStepper("Label length", "Every label is exactly this long.",
+                    () => g.FixedLengthMm, v => g.FixedLengthMm = v, 1, 5, 150));
             else
             {
-                lengthHost.Add(Theme.Stepper("Shortest label", "Labels are never shorter than this.",
-                    () => g.MinLengthMm, v => { g.MinLengthMm = v; if (g.MaxLengthMm < v) g.MaxLengthMm = v; }, 1, 3, 150, "mm", "0.#"));
-                lengthHost.Add(Theme.Stepper("Longest label", "Text that would go past this is set smaller.",
-                    () => g.MaxLengthMm, v => g.MaxLengthMm = Math.Max(v, g.MinLengthMm), 1, 5, 150, "mm", "0.#"));
+                lengthHost.Add(Theme.LengthStepper("Shortest label", "Labels are never shorter than this.",
+                    () => g.MinLengthMm, v => { g.MinLengthMm = v; if (g.MaxLengthMm < v) g.MaxLengthMm = v; }, 1, 3, 150));
+                lengthHost.Add(Theme.LengthStepper("Longest label", "Text that would go past this is set smaller.",
+                    () => g.MaxLengthMm, v => g.MaxLengthMm = Math.Max(v, g.MinLengthMm), 1, 5, 150));
             }
         }
         auto.CheckedChanged += (_, e) => { if (e.Value) { g.LengthMode = "auto"; BuildLength(); } };
@@ -199,12 +201,12 @@ public sealed class TemplateEditorPage : ContentPage
             {
                 Theme.SectionTitle("Text & margins"),
                 Theme.Field("Font", font, "Condensed fits the most text in the least tape.", out _),
-                Theme.Stepper("Largest text size", "Text is never bigger than this. Smaller text means shorter labels.",
-                    () => g.MaxFontMm, v => { g.MaxFontMm = v; if (g.MinFontMm > v) g.MinFontMm = v; }, 0.1, 0.8, 8, "mm", "0.0", Pt),
-                Theme.Stepper("Smallest text size", "Text that doesn't fit shrinks down to this, then a warning is shown.",
-                    () => g.MinFontMm, v => g.MinFontMm = Math.Min(v, g.MaxFontMm), 0.1, 0.6, 8, "mm", "0.0", Pt),
-                Theme.Stepper("Margin", "Blank border on every side of each label (and between the QR code and the text).",
-                    () => g.MarginMm, v => g.MarginMm = v, 0.1, 0, 5, "mm", "0.0"),
+                Theme.LengthStepper("Largest text size", "Text is never bigger than this. Smaller text means shorter labels.",
+                    () => g.MaxFontMm, v => { g.MaxFontMm = v; if (g.MinFontMm > v) g.MinFontMm = v; }, 0.1, 0.8, 8, Pt),
+                Theme.LengthStepper("Smallest text size", "Text that doesn't fit shrinks down to this, then a warning is shown.",
+                    () => g.MinFontMm, v => g.MinFontMm = Math.Min(v, g.MaxFontMm), 0.1, 0.6, 8, Pt),
+                Theme.LengthStepper("Margin", "Blank border on every side of each label (and between the QR code and the text).",
+                    () => g.MarginMm, v => g.MarginMm = v, 0.1, 0, 5),
                 Theme.Stepper("Line spacing", "Distance between lines, relative to the text size.",
                     () => g.LineSpacing, v => g.LineSpacing = v, 0.05, 0.8, 1.6, "×", "0.00"),
             },
@@ -235,7 +237,7 @@ public sealed class TemplateEditorPage : ContentPage
         // QR code
         if (s.Qr is { } qr)
         {
-            var innerH = g.TapeWidthMm - 2 * g.MarginMm;
+            var innerH = g.TapeWidthMm - 2 * (qr.EdgeMm ?? g.MarginMm);
             var content = new Picker { Title = "QR content", ItemsSource = new List<string> { "Every value of the label", "The template's QR text" } };
             content.SelectedIndex = qr.Content == "all" ? 0 : 1;
             content.SelectedIndexChanged += (_, _) => qr.Content = content.SelectedIndex == 0 ? "all" : "template";
@@ -246,8 +248,12 @@ public sealed class TemplateEditorPage : ContentPage
                 {
                     Theme.SectionTitle("QR code"),
                     Theme.Field("Contents", content, null, out _),
-                    Theme.Stepper("QR code size", $"Up to {innerH:0.#} mm on this tape. Bigger scans more reliably but leaves less room for text.",
-                        () => qr.SizeMm ?? innerH, v => qr.SizeMm = v, 0.5, 5, Math.Max(5, Math.Floor(innerH * 2) / 2), "mm", "0.0"),
+                    Theme.LengthStepper("Space around the QR code", "Between the label's edges and the QR code (default: the label margin).",
+                        () => qr.EdgeMm ?? g.MarginMm, v => qr.EdgeMm = v, 0.1, 0, 4),
+                    Theme.LengthStepper("Gap between QR code and text", "Default: the label margin.",
+                        () => qr.GapMm ?? Math.Max(g.MarginMm, 0.4), v => qr.GapMm = v, 0.1, 0, 5),
+                    Theme.LengthStepper("QR code size", $"Up to {innerH:0.#} mm on this tape. Bigger scans more reliably but leaves less room for text.",
+                        () => qr.SizeMm ?? innerH, v => qr.SizeMm = v, 0.5, 5, Math.Max(5, Math.Floor(innerH * 2) / 2)),
                 },
             }));
         }

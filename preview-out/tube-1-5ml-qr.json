@@ -2,14 +2,14 @@
   "name": "tube-1-5ml-qr",
   "tapeWidthMm": 12.7,
   "labels": 8,
-  "printedMm": 166.16,
+  "printedMm": 177.52,
   "strips": [
     {
-      "LengthMm": 83.08,
+      "LengthMm": 88.76,
       "ops": [
         {
           "kind": "qr",
-          "Text": "S001|WT|0h|1|20261213",
+          "Text": "S001|WT|0h||1|2026-12-13",
           "X": 0.6,
           "Y": 0.6,
           "SizeMm": 11.5
@@ -17,7 +17,7 @@
         {
           "kind": "text",
           "Text": "S001",
-          "X": 12.9,
+          "X": 12.7,
           "BaselineY": 5.069,
           "FontSizeMm": 3,
           "Bold": true,
@@ -26,7 +26,7 @@
         {
           "kind": "text",
           "Text": "WT 0h",
-          "X": 12.9,
+          "X": 12.7,
           "BaselineY": 7.648,
           "FontSizeMm": 2.308,
           "Bold": false,
@@ -34,24 +34,24 @@
         },
         {
           "kind": "text",
-          "Text": "261213 r1",
-          "X": 12.9,
+          "Text": "26-12-13 r1",
+          "X": 12.7,
           "BaselineY": 9.69,
           "FontSizeMm": 1.846,
           "Bold": false,
-          "WidthMm": 7.273
+          "WidthMm": 8.886
         },
         {
           "kind": "qr",
-          "Text": "S002|WT|2h|1|20261213",
-          "X": 21.37,
+          "Text": "S002|WT|2h||1|2026-12-13",
+          "X": 22.790000000000003,
           "Y": 0.6,
           "SizeMm": 11.5
         },
         {
           "kind": "text",
           "Text": "S002",
-          "X": 33.67,
+          "X": 34.89,
           "BaselineY": 5.069,
           "FontSizeMm": 3,
           "Bold": true,
@@ -60,7 +60,7 @@
         {
           "kind": "text",
           "Text": "WT 2h",
-          "X": 33.67,
+          "X": 34.89,
           "BaselineY": 7.648,
           "FontSizeMm": 2.308,
           "Bold": false,
@@ -68,42 +68,42 @@
         },
         {
           "kind": "text",
-          "Text": "261213 r1",
-          "X": 33.67,
+          "Text": "26-12-13 r1",
+          "X": 34.89,
           "BaselineY": 9.69,
           "FontSizeMm": 1.846,
           "Bold": false,
-          "WidthMm": 7.273
+          "WidthMm": 8.886
         },
         {
           "kind": "line",
-          "X1": 20.77,
+          "X1": 22.19,
           "Y1": 0,
-          "X2": 20.77,
+          "X2": 22.19,
           "Y2": 1.2,
           "WidthMm": 0.25,
           "DashMm": 0
         },
         {
           "kind": "line",
-          "X1": 20.77,
+          "X1": 22.19,
           "Y1": 11.5,
-          "X2": 20.77,
+          "X2": 22.19,
           "Y2": 12.7,
           "WidthMm": 0.25,
           "DashMm": 0
         },
         {
           "kind": "qr",
-          "Text": "S003|WT|6h|1|20261213",
-          "X": 42.14,
+          "Text": "S003|WT|6h||1|2026-12-13",
+          "X": 44.980000000000004,
           "Y": 0.6,
           "SizeMm": 11.5
         },
         {
           "kind": "text",
           "Text": "S003",
-          "X": 54.44,
+          "X": 57.08,
           "BaselineY": 5.069,
           "FontSizeMm": 3,
           "Bold": true,
@@ -112,7 +112,7 @@
         {
           "kind": "text",
           "Text": "WT 6h",
-          "X": 54.44,
+          "X": 57.08,
           "BaselineY": 7.648,
           "FontSizeMm": 2.308,
           "Bold": false,
@@ -120,42 +120,42 @@
         },
         {
           "kind": "text",
-          "Text": "261213 r1",
-          "X": 54.44,
+          "Text": "26-12-13 r1",
+          "X": 57.08,
           "BaselineY": 9.69,
           "FontSizeMm": 1.846,
           "Bold": false,
-          "WidthMm": 7.273
+          "WidthMm": 8.886
         },
         {
           "kind": "line",
-          "X1": 41.54,
+          "X1": 44.38,
           "Y1": 0,
-          "X2": 41.54,
+          "X2": 44.38,
           "Y2": 1.2,
           "WidthMm": 0.25,
           "DashMm": 0
         },
         {
           "kind": "line",
-          "X1": 41.54,
+          "X1": 44.38,
           "Y1": 11.5,
-          "X2": 41.54,
+          "X2": 44.38,
           "Y2": 12.7,
           "WidthMm": 0.25,
           "DashMm": 0
         },
         {
           "kind": "qr",
-          "Text": "S004|WT|24h|1|20261213",
-          "X": 62.910000000000004,
+          "Text": "S004|WT|24h||1|2026-12-13",
+          "X": 67.16999999999999,
           "Y": 0.6,
           "SizeMm": 11.5
         },
         {
           "kind": "text",
           "Text": "S004",
-          "X": 75.21000000000001,
+          "X": 79.27,
           "BaselineY": 5.069,
           "FontSizeMm": 3,
           "Bold": true,
@@ -164,7 +164,7 @@
         {
           "kind": "text",
           "Text": "WT 24h",
-          "X": 75.21000000000001,
+          "X": 79.27,
           "BaselineY": 7.648,
           "FontSizeMm": 2.308,
           "Bold": false,
@@ -172,27 +172,27 @@
         },
         {
           "kind": "text",
-          "Text": "261213 r1",
-          "X": 75.21000000000001,
+          "Text": "26-12-13 r1",
+          "X": 79.27,
           "BaselineY": 9.69,
           "FontSizeMm": 1.846,
           "Bold": false,
-          "WidthMm": 7.273
+          "WidthMm": 8.886
         },
         {
           "kind": "line",
-          "X1": 62.31,
+          "X1": 66.57,
           "Y1": 0,
-          "X2": 62.31,
+          "X2": 66.57,
           "Y2": 1.2,
           "WidthMm": 0.25,
           "DashMm": 0
         },
         {
           "kind": "line",
-          "X1": 62.31,
+          "X1": 66.57,
           "Y1": 11.5,
-          "X2": 62.31,
+          "X2": 66.57,
           "Y2": 12.7,
           "WidthMm": 0.25,
           "DashMm": 0
@@ -200,11 +200,11 @@
       ]
     },
     {
-      "LengthMm": 83.08,
+      "LengthMm": 88.76,
       "ops": [
         {
           "kind": "qr",
-          "Text": "S005|KO|0h|1|20261213",
+          "Text": "S005|KO|0h||1|2026-12-13",
           "X": 0.6,
           "Y": 0.6,
           "SizeMm": 11.5
@@ -212,7 +212,7 @@
         {
           "kind": "text",
           "Text": "S005",
-          "X": 12.9,
+          "X": 12.7,
           "BaselineY": 5.069,
           "FontSizeMm": 3,
           "Bold": true,
@@ -221,7 +221,7 @@
         {
           "kind": "text",
           "Text": "KO 0h",
-          "X": 12.9,
+          "X": 12.7,
           "BaselineY": 7.648,
           "FontSizeMm": 2.308,
           "Bold": false,
@@ -229,24 +229,24 @@
         },
         {
           "kind": "text",
-          "Text": "261213 r1",
-          "X": 12.9,
+          "Text": "26-12-13 r1",
+          "X": 12.7,
           "BaselineY": 9.69,
           "FontSizeMm": 1.846,
           "Bold": false,
-          "WidthMm": 7.273
+          "WidthMm": 8.886
         },
         {
           "kind": "qr",
-          "Text": "S006|KO|2h|1|20261213",
-          "X": 21.37,
+          "Text": "S006|KO|2h||1|2026-12-13",
+          "X": 22.790000000000003,
           "Y": 0.6,
           "SizeMm": 11.5
         },
         {
           "kind": "text",
           "Text": "S006",
-          "X": 33.67,
+          "X": 34.89,
           "BaselineY": 5.069,
           "FontSizeMm": 3,
           "Bold": true,
@@ -255,7 +255,7 @@
         {
           "kind": "text",
           "Text": "KO 2h",
-          "X": 33.67,
+          "X": 34.89,
           "BaselineY": 7.648,
           "FontSizeMm": 2.308,
           "Bold": false,
@@ -263,42 +263,42 @@
         },
         {
           "kind": "text",
-          "Text": "261213 r1",
-          "X": 33.67,
+          "Text": "26-12-13 r1",
+          "X": 34.89,
           "BaselineY": 9.69,
           "FontSizeMm": 1.846,
           "Bold": false,
-          "WidthMm": 7.273
+          "WidthMm": 8.886
         },
         {
           "kind": "line",
-          "X1": 20.77,
+          "X1": 22.19,
           "Y1": 0,
-          "X2": 20.77,
+          "X2": 22.19,
           "Y2": 1.2,
           "WidthMm": 0.25,
           "DashMm": 0
         },
         {
           "kind": "line",
-          "X1": 20.77,
+          "X1": 22.19,
           "Y1": 11.5,
-          "X2": 20.77,
+          "X2": 22.19,
           "Y2": 12.7,
           "WidthMm": 0.25,
           "DashMm": 0
         },
         {
           "kind": "qr",
-          "Text": "S007|KO|6h|1|20261213",
-          "X": 42.14,
+          "Text": "S007|KO|6h||1|2026-12-13",
+          "X": 44.980000000000004,
           "Y": 0.6,
           "SizeMm": 11.5
         },
         {
           "kind": "text",
           "Text": "S007",
-          "X": 54.44,
+          "X": 57.08,
           "BaselineY": 5.069,
           "FontSizeMm": 3,
           "Bold": true,
@@ -307,7 +307,7 @@
         {
           "kind": "text",
           "Text": "KO 6h",
-          "X": 54.44,
+          "X": 57.08,
           "BaselineY": 7.648,
           "FontSizeMm": 2.308,
           "Bold": false,
@@ -315,42 +315,42 @@
         },
         {
           "kind": "text",
-          "Text": "261213 r1",
-          "X": 54.44,
+          "Text": "26-12-13 r1",
+          "X": 57.08,
           "BaselineY": 9.69,
           "FontSizeMm": 1.846,
           "Bold": false,
-          "WidthMm": 7.273
+          "WidthMm": 8.886
         },
         {
           "kind": "line",
-          "X1": 41.54,
+          "X1": 44.38,
           "Y1": 0,
-          "X2": 41.54,
+          "X2": 44.38,
           "Y2": 1.2,
           "WidthMm": 0.25,
           "DashMm": 0
         },
         {
           "kind": "line",
-          "X1": 41.54,
+          "X1": 44.38,
           "Y1": 11.5,
-          "X2": 41.54,
+          "X2": 44.38,
           "Y2": 12.7,
           "WidthMm": 0.25,
           "DashMm": 0
         },
         {
           "kind": "qr",
-          "Text": "S008|KO|24h|1|20261213",
-          "X": 62.910000000000004,
+          "Text": "S008|KO|24h||1|2026-12-13",
+          "X": 67.16999999999999,
           "Y": 0.6,
           "SizeMm": 11.5
         },
         {
           "kind": "text",
           "Text": "S008",
-          "X": 75.21000000000001,
+          "X": 79.27,
           "BaselineY": 5.069,
           "FontSizeMm": 3,
           "Bold": true,
@@ -359,7 +359,7 @@
         {
           "kind": "text",
           "Text": "KO 24h",
-          "X": 75.21000000000001,
+          "X": 79.27,
           "BaselineY": 7.648,
           "FontSizeMm": 2.308,
           "Bold": false,
@@ -367,27 +367,27 @@
         },
         {
           "kind": "text",
-          "Text": "261213 r1",
-          "X": 75.21000000000001,
+          "Text": "26-12-13 r1",
+          "X": 79.27,
           "BaselineY": 9.69,
           "FontSizeMm": 1.846,
           "Bold": false,
-          "WidthMm": 7.273
+          "WidthMm": 8.886
         },
         {
           "kind": "line",
-          "X1": 62.31,
+          "X1": 66.57,
           "Y1": 0,
-          "X2": 62.31,
+          "X2": 66.57,
           "Y2": 1.2,
           "WidthMm": 0.25,
           "DashMm": 0
         },
         {
           "kind": "line",
-          "X1": 62.31,
+          "X1": 66.57,
           "Y1": 11.5,
-          "X2": 62.31,
+          "X2": 66.57,
           "Y2": 12.7,
           "WidthMm": 0.25,
           "DashMm": 0

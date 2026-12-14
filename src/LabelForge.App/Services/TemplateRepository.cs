@@ -33,6 +33,12 @@ public sealed class TemplateRepository
             RestoreBuiltIns(overwrite: true);
             Preferences.Set("seeded-v5", true);
         }
+        // v6: collection and sectioning dates; optional infection and treatment conditions.
+        if (!Preferences.Get("seeded-v6", false))
+        {
+            RestoreBuiltIns(overwrite: true);
+            Preferences.Set("seeded-v6", true);
+        }
     }
 
     /// <summary>Copies the bundled templates into the store. With overwrite=false, existing files are kept.</summary>

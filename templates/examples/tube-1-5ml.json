@@ -100,7 +100,7 @@
       "ref": "timepoint"
     },
     {
-      "ref": "treatment",
+      "ref": "treatment_simple", "key": "treatment",
       "optional": true,
       "enabled": false
     }

@@ -29,6 +29,22 @@ foreach (var (id, width, qr) in new[] { ("slide-standard", 19.05, false), ("tube
         m.Items("stains")[0].Values["target"] = "MAP2"; m.Items("stains")[0].Values["color"] = "Green";
         sec.Add(m);
     }
+    if (id == "slide-organoid")
+    {
+        // Infection + treatment, to see the extra lines.
+        v.Disabled.Remove("virus_infection"); v.Disabled.Remove("treatment");
+        var inf = v.SetRecords("virus_infection"); inf.Clear();
+        var z = ConditionRecord.New(lib.Find("virus_infection")!, lib);
+        z.Values["virus"] = "Zika virus"; z.Values["moi"] = "0.1"; z.Values["time"] = "3"; z.Values["date"] = "2026-11-27";
+        inf.Add(z);
+        var tr = v.SetRecords("treatment"); tr.Clear();
+        var t = ConditionRecord.New(lib.Find("treatment")!, lib);
+        var ag = t.Items("agents"); ag.Clear();
+        var a1 = ConditionRecord.New(lib.Find("agent")!, lib); a1.Values["name"] = "5BVdU"; a1.Values["conc"] = "10";
+        var a2 = ConditionRecord.New(lib.Find("agent")!, lib); a2.Values["name"] = "IFN-alpha"; a2.Values["conc"] = "100"; a2.Values["conc_unit"] = "U/mL";
+        ag.Add(a1); ag.Add(a2); tr.Add(t);
+        s.Qr!.EdgeMm = 0.3; s.Qr.GapMm = 0.4; s.Qr.SizeMm = null;
+    }
     var exp = JobExpander.Expand(s, v, today, lib);
     if (!exp.Ok) throw new Exception(id + ": " + string.Join("; ", exp.Errors));
     var plan = PrintPlanner.Build(s, exp.Labels, v, width, measurer);
@@ -58,4 +74,10 @@ foreach (var (id, width, qr) in new[] { ("slide-standard", 19.05, false), ("tube
         File.WriteAllBytes(Path.Combine(outDir, $"{id}-strip{i + 1}-as-sent.png"), StripRenderer.ToPng(rot));
         Console.WriteLine($"  strip {i + 1}: {strip.LengthMm:0.0} mm → {rot.Width}x{rot.Height} px sent, B/W ok");
     }
+    // Preview (clipped text red) and the viewer's overflow picture.
+    using (var prev = renderer.Render(plan.Strips[0], Dpi, showLabelOutlines: true))
+        File.WriteAllBytes(Path.Combine(outDir, $"{id}-preview.png"), StripRenderer.ToPng(prev));
+    using (var over = renderer.RenderWithOverflow(plan.Labels[0], 600))
+        File.WriteAllBytes(Path.Combine(outDir, $"{id}-viewer.png"), StripRenderer.ToPng(over));
+    foreach (var t in plan.Labels[0].Ops.OfType<TextOp>()) Console.WriteLine($"    {(t.IsClipped ? "CLIPPED " : "")}{t.Text}");
 }

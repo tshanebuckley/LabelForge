@@ -85,7 +85,7 @@
   ],
   "conditions": [
     {
-      "ref": "treatment"
+      "ref": "treatment_simple", "key": "treatment"
     },
     {
       "ref": "stain",

@@ -217,4 +217,10 @@ public sealed class QrDef
 
     /// <summary>Side of the square in mm (default: the full tape height inside the margins).</summary>
     public double? SizeMm { get; set; }
+
+    /// <summary>Space between the label edges and the QR code (default: the label margin). Smaller = bigger QR possible.</summary>
+    public double? EdgeMm { get; set; }
+
+    /// <summary>Space between the QR code and the text (default: the label margin).</summary>
+    public double? GapMm { get; set; }
 }

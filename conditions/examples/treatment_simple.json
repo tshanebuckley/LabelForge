@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "treatment",
+  "id": "treatment_simple",
   "name": "Treatment",
   "description": "Each treatment gets its own labels. Short forms are used where a template asks for {treatment|short}.",
   "kind": "set",

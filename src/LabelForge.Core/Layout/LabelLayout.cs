@@ -12,7 +12,11 @@ public interface ITextMeasurer
 public abstract record DrawOp;
 
 /// <summary>Text drawn with its baseline at <see cref="BaselineY"/>, em size <see cref="FontSizeMm"/>.</summary>
-public sealed record TextOp(string Text, double X, double BaselineY, double FontSizeMm, bool Bold, string Font, double WidthMm) : DrawOp;
+/// <remarks><see cref="FullWidthMm"/> &gt; <see cref="WidthMm"/> means the text didn't fit and its end is cut off at the label edge.</remarks>
+public sealed record TextOp(string Text, double X, double BaselineY, double FontSizeMm, bool Bold, string Font, double WidthMm, double FullWidthMm = 0) : DrawOp
+{
+    public bool IsClipped => FullWidthMm > WidthMm + 0.08; // under one printer dot doesn't count
+}
 
 /// <summary>A square QR code with its top-left corner at (X, Y).</summary>
 public sealed record QrOp(string Text, double X, double Y, double SizeMm) : DrawOp;

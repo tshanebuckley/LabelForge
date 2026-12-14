@@ -48,8 +48,10 @@ public sealed class LabelLayoutEngine
         {
             if (l.ForEach is null)
             {
+                var text = Clean(TemplateString.Render(l.Text, rec.Vars));
+                if (text.Length == 0) continue; // e.g. an optional condition that's switched off: no empty row
                 lines.Add(l);
-                texts.Add(Clean(TemplateString.Render(l.Text, rec.Vars)));
+                texts.Add(text);
                 continue;
             }
             if (!rec.Lists.TryGetValue(l.ForEach, out var items)) continue;
@@ -101,16 +103,20 @@ public sealed class LabelLayoutEngine
         var (lines, texts) = ExpandLines(templateLines, rec);
 
         // QR block on the left.
-        double qrSize = 0, textX = m;
+        double qrSize = 0, textX = m, qrX = m;
         string? qrText = null;
         if (qr is not null)
         {
             qrText = qr.Content == "all" ? rec.AllData : TemplateString.Render(qr.Text, rec.Vars);
             if (qrText.Length > 0)
             {
-                qrSize = Math.Min(innerH, qr.SizeMm ?? innerH);
+                // Edge → QR and QR → text spacing are adjustable; by default both equal the label margin.
+                var edge = qr.EdgeMm ?? m;
+                var gap = qr.GapMm ?? Math.Max(m, 0.4);
+                qrSize = Math.Min(tapeW - 2 * edge, qr.SizeMm ?? tapeW - 2 * edge);
+                qrX = edge;
                 // Same spacing everywhere: label edge → QR = margin, QR → text = margin (at least 0.4 mm of quiet zone).
-                textX = m + qrSize + (lines.Count > 0 ? Math.Max(m, 0.4) : 0);
+                textX = edge + qrSize + (lines.Count > 0 ? gap : 0);
                 if (LooksLikeLink(qrText))
                     layout.Warnings.Add($"Label {rec.Index}: the QR text starts like a web address (\"{qrText.Split(':')[0]}:\"); phones will try to open it in a browser. Start it with something other than a word followed by a colon.");
                 var module = QrModuleMm(qrText, qrSize);
@@ -143,6 +149,7 @@ public sealed class LabelLayoutEngine
         var limitLen = g.LengthMode == "fixed" ? g.FixedLengthMm : g.MaxLengthMm;
         var maxTextW = Math.Max(0, limitLen - m - textX);
         var widths = new double[lines.Count];
+        var fullWidths = new double[lines.Count];
         for (var i = 0; i < lines.Count; i++)
         {
             var w = _measure.MeasureWidthMm(texts[i], sizes[i], lines[i].Bold, fonts[i]);
@@ -159,6 +166,7 @@ public sealed class LabelLayoutEngine
             }
             if (sizes[i] < g.MinFontMm && texts[i].Length > 0)
                 layout.Warnings.Add($"Label {rec.Index}: line {i + 1} is only {sizes[i]:0.0} mm tall; it may be hard to read.");
+            fullWidths[i] = w;
             widths[i] = Math.Min(w, maxTextW);
         }
 
@@ -169,7 +177,7 @@ public sealed class LabelLayoutEngine
         layout.LengthMm = Math.Round(length, 2);
 
         // Emit ops. Lines are stacked from the top, each centred vertically in its share.
-        if (qrText is not null && qrSize > 0) layout.Ops.Add(new QrOp(qrText, m, Math.Round(m + (innerH - qrSize) / 2, 3), qrSize)); // centred across the tape
+        if (qrText is not null && qrSize > 0) layout.Ops.Add(new QrOp(qrText, qrX, Math.Round((tapeW - qrSize) / 2, 3), qrSize)); // centred across the tape
         var y = m + (innerH - shares.Sum()) / 2;
         for (var i = 0; i < lines.Count; i++)
         {
@@ -180,7 +188,7 @@ public sealed class LabelLayoutEngine
             if (texts[i].Length > 0)
             {
                 layout.TextAligns.Add((layout.Ops.Count, lines[i].Align));
-                layout.Ops.Add(new TextOp(texts[i], textX, Math.Round(baseline, 3), Math.Round(sizes[i], 3), lines[i].Bold, fonts[i], Math.Round(widths[i], 3)));
+                layout.Ops.Add(new TextOp(texts[i], textX, Math.Round(baseline, 3), Math.Round(sizes[i], 3), lines[i].Bold, fonts[i], Math.Round(widths[i], 3), Math.Round(fullWidths[i], 3)));
             }
             y += share;
         }

@@ -16,6 +16,14 @@ public static partial class RecordRenderer
     public static string Render(ConditionDef def, ConditionRecord rec, ConditionLibrary lib, bool detail, int depth = 0)
     {
         var vars = FieldVars(def, rec, lib, detail, depth);
+        if (detail && def.DetailFormat is null && def.HasFields)
+        {
+            // No detail format: every filled-in field as "Label: value", so nothing is lost and empty fields leave no gaps.
+            return string.Join("; ", def.Fields
+                .Select(f => (f, v: vars.TryGetValue(f.Key, out var x) ? TemplateString.FormatValue(x.Value, null) : ""))
+                .Where(p => p.v.Length > 0)
+                .Select(p => $"{p.f.DisplayLabel}: {p.v}"));
+        }
         var fmt = detail ? def.DetailFormat ?? def.Format : def.Format;
         var text = fmt is null
             ? string.Join(" ", def.Fields.Select(f => vars.TryGetValue(f.Key, out var v) ? TemplateString.FormatValue(v.Value, null) : "").Where(s => s.Length > 0))
@@ -48,6 +56,19 @@ public static partial class RecordRenderer
                 if (f.Type == FieldKinds.Number)
                 {
                     var shown = ConditionDef.Prefixed(v, detail ? f.DetailPrefix ?? f.Prefix : f.Prefix);
+                    if (v.Length > 0 && f.Units.Count > 0)
+                    {
+                        var unitValue = rec.Text(f.UnitKey);
+                        var unit = f.Units.FirstOrDefault(u => u.Value == unitValue) ?? f.Units[0];
+                        shown = detail ? $"{shown} {unit.Value}" : shown + f.UnitSeparator + (string.IsNullOrEmpty(unit.Short) ? unit.Value : unit.Short);
+                    }
+                    vars[f.Key] = new VarValue(shown, null, shown);
+                }
+                else if (f.Type == FieldKinds.Date)
+                {
+                    var shown = DateTime.TryParseExact(v, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+                        ? d.ToString(detail ? "yyyy-MM-dd" : f.Format ?? "yy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+                        : v;
                     vars[f.Key] = new VarValue(shown, null, shown);
                 }
                 else vars[f.Key] = new VarValue(v, null, f.ShortFor(v));

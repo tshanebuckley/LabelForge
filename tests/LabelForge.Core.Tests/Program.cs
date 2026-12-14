@@ -106,7 +106,7 @@ Test("text too long for max length shrinks, then warns", () =>
     v["treatment"] = new List<string> { "Medium-long" };
     var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
     True(p.Warnings.Count == 0 && p.Labels.All(l => l.LengthMm <= 24), "fits by shrinking, no warning");
-    var tdef = lib.Find("treatment")!; var oldMax = tdef.MaxLength; tdef.MaxLength = null;
+    var tdef = lib.Find("treatment_simple")!; var oldMax = tdef.MaxLength; tdef.MaxLength = null;
     v["treatment"] = new List<string> { "An extremely long condition name that cannot possibly fit" };
     p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
     tdef.MaxLength = oldMax;
@@ -231,7 +231,7 @@ Test("store: save, list, load, unique id; save-as-template round trip", () =>
 Test("condition library: built-ins valid, options as strings or objects round-trip", () =>
 {
     foreach (var c in lib.All) True(ConditionValidator.Validate(c).IsValid, c.Id + ": " + ConditionValidator.Validate(c));
-    var t = lib.Find("treatment")!;
+    var t = lib.Find("treatment_simple")!;
     Eq("Veh", t.ShortFor("Vehicle")); Eq("Drug A", t.ShortFor("Drug A")); Eq("Custom", t.ShortFor("Custom"));
     var again = ConditionStore.Parse(ConditionStore.Serialize(t));
     Eq(t.Options.Count, again.Options.Count); Eq("Veh", again.ShortFor("Vehicle"));
@@ -334,7 +334,7 @@ Test("switched-off lines disappear; the QR code still has every detail", () =>
     var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
     True(!texts.Contains("H9 Ctx d45"), "sample line hidden");
     var qr = p.Labels[0].Ops.OfType<QrOp>().Single();
-    foreach (var expected in new[] { "cell_line = H9", "organoid_type = Cortical", "SOX2 1:500 Rabbit Red", "PAX6 1:200 Mouse Green", "n = 001", "date = 2026-12-13", "organoid_age = day 45" })
+    foreach (var expected in new[] { "cell_line = H9", "organoid_type = Cortical", "SOX2 1:500 Rabbit Red", "PAX6 1:200 Mouse Green", "n = 001", "date_collected = 2026-12-13", "date_sectioned = 2026-12-13", "organoid_age = day 45" })
         True(qr.Text.Contains(expected), $"QR missing '{expected}':\n{qr.Text}");
     True(!LabelLayoutEngine.LooksLikeLink(qr.Text), "QR text must not start like a link: " + qr.Text.Split('\n')[0]);
     True(LabelLayoutEngine.LooksLikeLink("template: x") && !LabelLayoutEngine.LooksLikeLink("https://x") && !LabelLayoutEngine.LooksLikeLink("S001|WT"), "link detection");
@@ -428,6 +428,93 @@ Test("forEach and dotted placeholders are validated against the library", () =>
     var r = SchemaValidator.Validate(s, lib);
     True(r.Errors.Any(e => e.Contains("panel.nope")), r.ToString());
     True(r.Errors.Any(e => e.Contains("panel.bogus")) && !r.Errors.Any(e => e.Contains("'{panel.name}'")), r.ToString());
+});
+
+
+Test("dates: collection date printed, sectioning date in the QR code and an optional line", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    v["date_collected"] = new DateTime(2026, 10, 30);
+    v["date_sectioned"] = new DateTime(2026, 12, 1);
+    v["qr"] = true;
+    var r = JobExpander.Expand(s, v, today, lib);
+    True(r.Ok, string.Join("; ", r.Errors));
+    var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
+    var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
+    Eq("#001 26-10-30", texts[0]);
+    True(!texts.Any(t => t.StartsWith("Sect")), "sectioned line is off by default");
+    var qr = p.Labels[0].Ops.OfType<QrOp>().Single().Text;
+    True(qr.Contains("date_sectioned = 2026-12-01") && qr.Contains("date_collected = 2026-10-30"), qr);
+    v.HiddenLines.Remove("sectioned");
+    p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
+    True(p.Labels[0].Ops.OfType<TextOp>().Any(t => t.Text == "Sect 26-12-01"), "sectioned line when switched on");
+});
+
+Test("infections and treatments: optional sets that multiply; units and dates", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    var r0 = JobExpander.Expand(s, v, today, lib);
+    True(r0.Ok && r0.Labels.Count == 1, "optional conditions off by default");
+
+    v.Disabled.Remove("virus_infection");
+    v.Disabled.Remove("treatment");
+    var inf = v.SetRecords("virus_infection");
+    inf.Clear();
+    var zika = ConditionRecord.New(lib.Find("virus_infection")!, lib);
+    zika.Values["virus"] = "Zika virus"; zika.Values["strain"] = "PRV"; zika.Values["moi"] = "0.1";
+    zika.Values["time"] = "3"; zika.Values["date"] = "2026-11-27";
+    var mock = ConditionRecord.New(lib.Find("virus_infection")!, lib);
+    mock.Values["virus"] = "Mock"; mock.Values["time"] = "72"; mock.Values["time_unit"] = "hours post infection";
+    inf.Add(zika); inf.Add(mock);
+
+    var tr = v.SetRecords("treatment");
+    tr.Clear();
+    var combo = ConditionRecord.New(lib.Find("treatment")!, lib);
+    var agents = combo.Items("agents");
+    agents.Clear();
+    var a1 = ConditionRecord.New(lib.Find("agent")!, lib); a1.Values["name"] = "5BVdU"; a1.Values["conc"] = "10";
+    var a2 = ConditionRecord.New(lib.Find("agent")!, lib); a2.Values["name"] = "IFN-alpha"; a2.Values["conc"] = "100"; a2.Values["conc_unit"] = "U/mL";
+    agents.Add(a1); agents.Add(a2);
+    combo.Values["applied"] = "2026-11-28"; combo.Values["withdrawn"] = "2026-11-30";
+    combo.Values["withdrawal"] = "1"; combo.Values["withdrawal_unit"] = "days withdrawal";
+    tr.Add(combo);
+    v["qr"] = true;
+
+    var r = JobExpander.Expand(s, v, today, lib);
+    True(r.Ok, string.Join("; ", r.Errors));
+    Eq(2, r.Labels.Count, "2 infections x 1 treatment");
+    var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
+    var first = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
+    True(first.Contains("ZIKV PRV MOI 0.1 3dpi"), string.Join(" | ", first));
+    True(first.Contains("5BVdU 10µM+IFN-alpha 100U/mL 1dw"), string.Join(" | ", first));
+    var second = p.Labels[1].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
+    True(second.Contains("Mock 72hpi"), string.Join(" | ", second));
+    var qr = r.Labels[0].AllData;
+    foreach (var expected in new[] { "3 days post infection", "Date of infection: 2026-11-27", "Date applied: 2026-11-28", "1 days withdrawal", "10 µM" })
+        True(qr.Contains(expected), $"QR missing '{expected}':\n{qr}");
+
+    combo.Values["applied"] = "28/11";
+    True(!JobExpander.Expand(s, v, today, lib).Ok, "bad date rejected");
+});
+
+Test("QR edge and gap spacing; clipped text is flagged", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    v["qr"] = true;
+    s.Qr!.EdgeMm = 0.3; s.Qr.GapMm = 0.5; s.Qr.SizeMm = null;
+    var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
+    var q = p.Labels[0].Ops.OfType<QrOp>().Single();
+    Eq(0.3, q.X, "QR at its own edge space");
+    Eq(Math.Round(19.05 - 0.6, 3), Math.Round(q.SizeMm, 3), "QR fills the tape height minus edge space");
+    Eq(Math.Round(q.X + q.SizeMm + 0.5, 3), Math.Round(p.Labels[0].Ops.OfType<TextOp>().Min(t => t.X), 3), "gap");
+    True(SchemaValidator.Validate(new LabelSchema { Id = "x", Name = "x", Qr = new QrDef { EdgeMm = -1 } }, lib).Errors.Any(), "negative edge rejected");
+
+    s.Label.MinFontMm = 2.5; s.Label.MaxLengthMm = 14; s.Label.LengthMode = "auto";
+    p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
+    True(p.Labels[0].Ops.OfType<TextOp>().Any(t => t.IsClipped && t.FullWidthMm > t.WidthMm), "long text marked as clipped");
 });
 
 // Export display lists for visual inspection (rendered by tools/render_preview.py).

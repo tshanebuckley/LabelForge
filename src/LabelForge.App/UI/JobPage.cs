@@ -154,7 +154,7 @@ public sealed class JobPage : TabView
             {
                 previewHeader, _stats, _errorBox, _warningBox,
                 new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = _strips, Padding = new Thickness(0, 0, 0, Theme.ScrollGutter) },
-                Theme.Secondary("Tap a label to see them one at a time. Blue outlines show each label; black ticks are scissor marks; the printer cuts at the ends of each strip."),
+                Theme.Secondary("Tap a label to see them one at a time. Red text is cut off at the label edge. Blue outlines show each label; black ticks are scissor marks; the printer cuts at the ends of each strip."),
             },
         }));
 
@@ -382,6 +382,9 @@ public sealed class JobPage : TabView
         public double? Margin { get; set; }
         public double? LineSpacing { get; set; }
         public Dictionary<string, LineStyle> Lines { get; set; } = new();
+        public double? QrSize { get; set; }
+        public double? QrEdge { get; set; }
+        public double? QrGap { get; set; }
     }
 
     private sealed class LineStyle
@@ -418,6 +421,12 @@ public sealed class JobPage : TabView
         if (o.MinFont is double mn && mn > 0) g.MinFontMm = Math.Min(mn, g.MaxFontMm);
         if (o.Margin is double m && m >= 0 && m * 2 < g.TapeWidthMm) g.MarginMm = m;
         if (o.LineSpacing is double ls && ls >= 0.8) g.LineSpacing = ls;
+        if (_schema.Qr is { } q)
+        {
+            if (o.QrSize is double qs && qs >= 5) q.SizeMm = qs;
+            if (o.QrEdge is double qe && qe >= 0) q.EdgeMm = qe;
+            if (o.QrGap is double qg && qg >= 0) q.GapMm = qg;
+        }
         for (var i = 0; i < _schema.Lines.Count; i++)
         {
             if (!o.Lines.TryGetValue(FieldValues.LineId(_schema, i), out var st)) continue;
@@ -445,6 +454,10 @@ public sealed class JobPage : TabView
         stored.Label.MinFontMm = g.MinFontMm;
         stored.Label.MarginMm = g.MarginMm;
         stored.Label.LineSpacing = g.LineSpacing;
+        if (stored.Qr is not null && _schema.Qr is { } q)
+        {
+            stored.Qr.SizeMm = q.SizeMm; stored.Qr.EdgeMm = q.EdgeMm; stored.Qr.GapMm = q.GapMm;
+        }
         for (var i = 0; i < Math.Min(stored.Lines.Count, _schema.Lines.Count); i++)
         {
             stored.Lines[i].Scale = _schema.Lines[i].Scale;
@@ -471,14 +484,16 @@ public sealed class JobPage : TabView
         var isFixed = g.LengthMode == "fixed";
         void Changed(Action<LabelOverrides> remember) { remember(o); SaveOverrides(o); QueueReplan(); }
 
+        _lengthHost.Add(Theme.UnitToggle(BuildLengthControl));
+
         // Length
         var minLen = isFixed ? 5 : Math.Max(5, g.MinLengthMm);
-        _lengthHost.Add(Theme.Stepper(isFixed ? "Label length" : "Maximum label length",
+        _lengthHost.Add(Theme.LengthStepper(isFixed ? "Label length" : "Maximum label length",
             isFixed ? "Every label is exactly this long."
                     : $"Labels are only as long as their text needs ({minLen:0.#} mm at least), up to this length. Longer text is set smaller.",
             () => isFixed ? g.FixedLengthMm : g.MaxLengthMm,
             v => { if (isFixed) g.FixedLengthMm = v; else g.MaxLengthMm = v; Changed(x => x.Length = v); },
-            step: 1, min: minLen, max: 150, unit: "mm", format: "0.#"));
+            1, minLen, 150));
 
         // Text & margins (collapsible)
         var panel = new VerticalStackLayout { Spacing = 12, IsVisible = _layoutOpen, Margin = new Thickness(0, 4, 0, 0) };
@@ -503,18 +518,31 @@ public sealed class JobPage : TabView
         panel.Add(Theme.Field("Font", fontPicker, "Condensed fits the most text in the least tape.", out _));
 
         static string Pt(double mm) => $"≈ {mm * 72 / 25.4:0.#} pt";
-        panel.Add(Theme.Stepper("Largest text size", "Text is never bigger than this. Smaller text means shorter labels.",
+        panel.Add(Theme.LengthStepper("Largest text size", "Text is never bigger than this. Smaller text means shorter labels.",
             () => g.MaxFontMm, v => { g.MaxFontMm = v; if (g.MinFontMm > v) g.MinFontMm = v; Changed(x => { x.MaxFont = v; x.MinFont = g.MinFontMm; }); },
-            step: 0.1, min: 0.8, max: 8, unit: "mm", format: "0.0", hint: Pt));
-        panel.Add(Theme.Stepper("Smallest text size", "Text that doesn't fit is shrunk down to this size, then a warning is shown. Below about 1.3 mm it gets hard to read.",
+            0.1, 0.8, 8, hintMm: Pt));
+        panel.Add(Theme.LengthStepper("Smallest text size", "Text that doesn't fit is shrunk down to this size, then a warning is shown. Below about 1.3 mm it gets hard to read.",
             () => g.MinFontMm, v => { g.MinFontMm = Math.Min(v, g.MaxFontMm); Changed(x => x.MinFont = g.MinFontMm); },
-            step: 0.1, min: 0.6, max: 8, unit: "mm", format: "0.0", hint: Pt));
-        panel.Add(Theme.Stepper("Margin", "Blank border on every side of each label.",
+            0.1, 0.6, 8, hintMm: Pt));
+        panel.Add(Theme.LengthStepper("Margin", "Blank border on every side of each label.",
             () => g.MarginMm, v => { g.MarginMm = v; Changed(x => x.Margin = v); },
-            step: 0.1, min: 0, max: Math.Max(0.1, Math.Floor((g.TapeWidthMm / 2 - 1) * 10) / 10), unit: "mm", format: "0.0"));
+            0.1, 0, Math.Max(0.1, Math.Floor((g.TapeWidthMm / 2 - 1) * 10) / 10)));
         panel.Add(Theme.Stepper("Line spacing", "Distance between lines, relative to the text size.",
             () => g.LineSpacing, v => { g.LineSpacing = v; Changed(x => x.LineSpacing = v); },
             step: 0.05, min: 0.8, max: 1.6, unit: "×", format: "0.00"));
+
+        // QR code spacing: the QR may use the full tape height minus its own edge space.
+        if (_schema.Qr is { } qr)
+        {
+            var maxQr = Math.Floor((g.TapeWidthMm - 2 * (qr.EdgeMm ?? g.MarginMm)) * 2) / 2;
+            panel.Add(Theme.SectionTitle("QR code"));
+            panel.Add(Theme.LengthStepper("QR code size", "Bigger scans more reliably but leaves less room for text.",
+                () => Math.Min(qr.SizeMm ?? maxQr, maxQr), v => { qr.SizeMm = v; Changed(x => x.QrSize = v); }, 0.5, 5, Math.Max(5, maxQr)));
+            panel.Add(Theme.LengthStepper("Space around the QR code", "Between the label's edges and the QR code. Less space allows a bigger code; keep about 0.5 mm so phones can find it.",
+                () => qr.EdgeMm ?? g.MarginMm, v => { qr.EdgeMm = v; Changed(x => x.QrEdge = v); }, 0.1, 0, 4));
+            panel.Add(Theme.LengthStepper("Gap between QR code and text", "Space between the QR code and the first letter of each line.",
+                () => qr.GapMm ?? Math.Max(g.MarginMm, 0.4), v => { qr.GapMm = v; Changed(x => x.QrGap = v); }, 0.1, 0, 5));
+        }
 
         var reset = Theme.Outlined("Use template defaults", Theme.Icons.Restore);
         reset.HorizontalOptions = LayoutOptions.Start;

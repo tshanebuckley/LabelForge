@@ -230,6 +230,49 @@ public static class Theme
         return f;
     }
 
+    // ---- units ----
+    /// <summary>"mm" or "in" for every length setting (remembered on this device).</summary>
+    public static string Units
+    {
+        get => Preferences.Get("LengthUnit", "mm");
+        set => Preferences.Set("LengthUnit", value);
+    }
+
+    /// <summary>Like <see cref="Stepper"/>, but the value is a length stored in mm and shown in the chosen unit.</summary>
+    public static View LengthStepper(string label, string helper, Func<double> getMm, Action<double> setMm,
+                                     double stepMm, double minMm, double maxMm, Func<double, string>? hintMm = null)
+    {
+        if (Units != "in")
+            return Stepper(label, helper, getMm, setMm, stepMm, minMm, maxMm, "mm", stepMm < 1 ? "0.0" : "0.#", hintMm);
+        const double mmPerIn = 25.4;
+        var stepIn = stepMm >= 1 ? 0.05 : 0.01;
+        return Stepper(label, helper, () => getMm() / mmPerIn, v => setMm(v * mmPerIn), stepIn,
+                       Math.Round(minMm / mmPerIn, 3), Math.Round(maxMm / mmPerIn, 3), "in", "0.00#",
+                       hintMm is null ? null : v => hintMm(v * mmPerIn));
+    }
+
+    /// <summary>A small "mm | in" switch; calls <paramref name="changed"/> after switching so the caller can rebuild.</summary>
+    public static View UnitToggle(Action changed)
+    {
+        var mm = Chip("mm", icon: null);
+        var inch = Chip("in", icon: null);
+        void Paint()
+        {
+            foreach (var (b, on) in new[] { (mm, Units != "in"), (inch, Units == "in") })
+            {
+                var bg = on ? PrimaryContainer : (Colors.Transparent, Colors.Transparent);
+                b.SetAppThemeColor(Button.BackgroundColorProperty, bg.Item1, bg.Item2);
+                b.FontAttributes = on ? FontAttributes.Bold : FontAttributes.None;
+            }
+        }
+        mm.Clicked += (_, _) => { if (Units == "mm") return; Units = "mm"; Paint(); changed(); };
+        inch.Clicked += (_, _) => { if (Units == "in") return; Units = "in"; Paint(); changed(); };
+        SemanticProperties.SetDescription(mm, "Show lengths in millimetres");
+        SemanticProperties.SetDescription(inch, "Show lengths in inches");
+        Paint();
+        return Wrap(new Label { Text = "Units", VerticalOptions = LayoutOptions.Center, Margin = new Thickness(0, 0, 8, 0) }.Fg(OnSurfaceVariant), mm, inch);
+    }
+
     /// <summary>A fixed prefix shown in front of an input (e.g. "1:" [500], "d" [45]); optional note after it.</summary>
     public static View Prefixed(string? prefix, View input, string? qrPrefix)
     {

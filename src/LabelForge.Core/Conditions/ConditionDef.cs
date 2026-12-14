@@ -146,6 +146,8 @@ public static class FieldKinds
     public const string Dropdown = "dropdown";
     /// <summary>A number typed with a numeric keypad, shown after <see cref="ConditionField.Prefix"/> (e.g. "1:" → 1:500).</summary>
     public const string Number = "number";
+    /// <summary>A date, stored as yyyy-MM-dd; printed with <see cref="ConditionField.Format"/> (default yy-MM-dd).</summary>
+    public const string Date = "date";
     /// <summary>A list of records of another condition (see <see cref="ConditionField.Condition"/>).</summary>
     public const string Items = "items";
 }
@@ -169,6 +171,21 @@ public sealed class ConditionField
 
     /// <summary>Number fields: text before the number in the QR code only (default <see cref="Prefix"/>).</summary>
     public string? DetailPrefix { get; set; }
+
+    /// <summary>
+    /// Number fields: a unit picked next to the number, e.g. [{ "value": "days post infection", "short": "dpi" }].
+    /// The label shows number + short form ("3dpi"); the QR code shows number + full unit ("3 days post infection").
+    /// The chosen unit is stored in the record under "{key}_unit"; the first unit is the default.
+    /// </summary>
+    public List<ConditionOption> Units { get; set; } = new();
+
+    /// <summary>Text between the number and the unit's short form on the label (e.g. " " for "10 µM"); default none.</summary>
+    public string UnitSeparator { get; set; } = "";
+
+    /// <summary>Date fields: how the date prints on the label (default "yy-MM-dd"). The QR code always uses yyyy-MM-dd.</summary>
+    public string? Format { get; set; }
+
+    [JsonIgnore] public string UnitKey => Key + "_unit";
 
     /// <summary>Dropdowns: each item in a list should get a different value (e.g. section position L/M/R).</summary>
     public bool Unique { get; set; }

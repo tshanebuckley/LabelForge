@@ -6,7 +6,8 @@ namespace LabelForge.App.Services;
 public sealed class ConditionRepository
 {
     /// <summary>Built-ins: the organoid slide conditions.</summary>
-    public static readonly string[] BuiltIn = { "antibody_stain", "section", "panel", "cell_line", "organoid_type", "organoid_age" };
+    public static readonly string[] BuiltIn = { "antibody_stain", "section", "panel", "cell_line", "organoid_type", "organoid_age",
+                                                       "virus_infection", "agent", "treatment" };
 
     /// <summary>Earlier built-ins that are no longer defaults; removed once (v3). Examples remain in conditions/examples.</summary>
     private static readonly string[] Retired = { "treatment", "genotype", "timepoint", "sex", "stain", "tissue" };
@@ -31,6 +32,12 @@ public sealed class ConditionRepository
             RestoreOne("antibody_stain", overwrite: true);
             RestoreOne("organoid_age", overwrite: true);
             Preferences.Set("conditions-seeded-v4", true);
+        }
+        // v5: virus infection and treatment (with agents) as optional record sets. Replaces the old one-line treatment.
+        if (!Preferences.Get("conditions-seeded-v5", false))
+        {
+            foreach (var id in new[] { "virus_infection", "agent", "treatment" }) RestoreOne(id, overwrite: true);
+            Preferences.Set("conditions-seeded-v5", true);
         }
     }
 

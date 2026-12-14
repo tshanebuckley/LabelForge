@@ -46,10 +46,8 @@ public sealed class LabelViewerPage : ContentPage
                 var l = label;
                 _items.Add(new Item(++n, l, s + 1, () =>
                 {
-                    // One label as its own little strip, at high resolution.
-                    var single = new Strip { WidthMm = l.WidthMm, LengthMm = l.LengthMm };
-                    single.Labels.Add((l, 0));
-                    using var bmp = renderer.Render(single, ViewerDpi);
+                    // One label at high resolution; any cut-off text is shown in red past the label's end.
+                    using var bmp = renderer.RenderWithOverflow(l, ViewerDpi);
                     return StripRenderer.ToPng(bmp);
                 }));
             }
@@ -147,7 +145,10 @@ public sealed class LabelViewerPage : ContentPage
         var i = Math.Clamp(_carousel.Position, 0, _items.Count - 1);
         var item = _items[i];
         _position.Text = $"Label {item.Number} of {_items.Count}";
-        _details.Text = $"{item.Label.LengthMm:0.#} × {item.Label.WidthMm:0.##} mm · strip {item.Strip}\n{item.Lines}";
+        var cut = item.Label.Ops.OfType<TextOp>().Count(t => t.IsClipped);
+        _details.Text = $"{item.Label.LengthMm:0.#} × {item.Label.WidthMm:0.##} mm · strip {item.Strip}" +
+                        (cut > 0 ? $"\n⚠ {cut} line{(cut == 1 ? "" : "s")} cut off: the red part past the dashed line won't print." : "") +
+                        $"\n{item.Lines}";
         _prev.IsEnabled = i > 0; _prev.Opacity = i > 0 ? 1 : 0.3;
         _next.IsEnabled = i < _items.Count - 1; _next.Opacity = _next.IsEnabled ? 1 : 0.3;
     }
