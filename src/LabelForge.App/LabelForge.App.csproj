@@ -20,6 +20,8 @@
     <ApplicationId>org.labelforge.brady</ApplicationId>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
+    <!-- Normally set by the MAUI workload; the fallback keeps restore working if it isn't. -->
+    <MauiVersion Condition="'$(MauiVersion)' == ''">9.0.120</MauiVersion>
 
   </PropertyGroup>
 

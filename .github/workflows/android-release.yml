@@ -1,7 +1,7 @@
 # Builds a signed LabelForge APK and attaches it to a GitHub Release.
 #
-#   * Publish a release on github.com with a tag like v1.2.0 → LabelForge-1.2.0.apk is attached to it
-#     about 15 minutes later.
+#   * Publish a release on github.com with a new tag like v1.2.0 (or push the tag) → LabelForge-1.2.0.apk is
+#     attached to that release about 15 minutes later (the release is created if it doesn't exist yet).
 #   * "Run workflow" on the Actions tab → a test APK you can download from the run page (no release).
 #
 # Needs four repository secrets (Settings → Secrets and variables → Actions), made by setup-signing.cmd:
@@ -9,8 +9,8 @@
 name: Android release
 
 on:
-  release:
-    types: [ published ]
+  push:
+    tags: [ 'v*' ]   # a release published on github.com with a new v… tag creates the tag, which starts this
   workflow_dispatch:
 
 permissions:
@@ -28,9 +28,13 @@ jobs:
           distribution: microsoft
           java-version: '17'
 
+      # The runner image also has newer SDKs; global.json pins .NET 9 (newer SDKs refuse net9.0-android).
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
+          global-json-file: global.json
+
+      - name: Show SDK
+        run: dotnet --version
 
       - name: MAUI Android workload
         run: dotnet workload install maui-android
