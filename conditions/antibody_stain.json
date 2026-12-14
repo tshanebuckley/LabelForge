@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "antibody_stain",
+  "name": "Antibody stain",
+  "description": "One antibody stain: target protein, dilution, host species and colour. Used inside Section.",
+  "kind": "set",
+  "input": "text",
+  "fields": [
+    { "key": "target", "label": "Target protein", "type": "text", "required": true, "maxLength": 12,
+      "options": [ "SOX2", "PAX6", "NES", "MAP2", "TUJ1", "NeuN", "GFAP", "Ki67", "CTIP2", "SATB2", "TBR1", "TBR2", "FOXG1", "OLIG2", "DCX", "DAPI" ] },
+    { "key": "dilution", "label": "Dilution", "type": "text", "placeholder": "1:500", "maxLength": 8,
+      "options": [ "1:50", "1:100", "1:200", "1:250", "1:500", "1:1000", "1:2000" ] },
+    { "key": "host", "label": "Host species", "type": "dropdown", "allowCustom": true,
+      "options": [ { "value": "Rabbit", "short": "Rb" }, { "value": "Mouse", "short": "Ms" }, { "value": "Goat", "short": "Gt" },
+                   { "value": "Chicken", "short": "Ck" }, { "value": "Rat", "short": "Rt" }, { "value": "Guinea pig", "short": "GP" },
+                   { "value": "Donkey", "short": "Dk" }, { "value": "Sheep", "short": "Sh" } ] },
+    { "key": "color", "label": "Colour", "type": "dropdown", "allowCustom": true, "required": true,
+      "options": [ "Red", "Green", "Blue", "Far red", "Magenta", "Cyan", "Yellow", "White", "DAB" ] }
+  ],
+  "format": "{target}-{color}",
+  "detailFormat": "{target} {dilution} {host} {color}",
+  "joiner": "|"
+}

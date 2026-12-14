@@ -74,6 +74,13 @@ Facts from Brady's package docs that the app relies on: `PrintAsync` sizes are i
 size **across** the tape (at most the supply width); `SupplyWidth` is in **millimetres** (Brady's website says
 inches, so the app accepts either); success is `PrintingStatus.PrintingSucceeded`.
 
+## Test in the Android emulator (Windows)
+
+Double-click **build-android.cmd**. It installs Java 17, the MAUI Android workload, the Android SDK and an
+Android 15 x86_64 emulator (about 3–5 GB the first time), boots the emulator, then builds and installs LabelForge.
+Re-run it after changes; later runs take a minute or two. Output goes to `build-android.log`. The emulator has no
+Bluetooth, so printing needs the real phone; everything else can be tested.
+
 ## Test on a Windows PC first (no phone, no printer)
 
 On Windows the project also builds a desktop version that uses a **simulated M511**, since Brady's SDK only runs
@@ -103,7 +110,7 @@ arguments. The real Android adapter uses the same job-building code (`Services/P
 ### Keyboard shortcuts (docked)
 
 `Ctrl+P` print · `F5`/`Ctrl+R` refresh preview · `Ctrl+S` save the current values as a new template
-(in the editor: save) · `Ctrl+1/2/3/4` Print / Conditions / Templates / Printer tabs · `Tab` moves through form fields in order.
+(in the editor: save) · `Ctrl+1/2/3/4` Print / Conditions / Templates / Printer tabs (instant switching, no animation) · `Tab` moves through form fields in order.
 
 On screens 900 px wide or more, the form and the preview sit side by side.
 
@@ -130,6 +137,28 @@ Built-ins: Treatment, Genotype, Timepoint, Sex, Stain, Tissue. A template lists 
   { "ref": "treatment", "optional": true, "enabled": false } // can be added in the form
 ]
 ```
+
+### Multi-field conditions (stains, sections, panels)
+
+A condition can have **fields**, so each value is a small record, and a field can hold a **list of another
+condition's records**. The built-ins model stained organoid slides:
+
+- **Antibody stain**: target protein, dilution, host species, colour. Prints as `SOX2-Red`; stains on one
+  section are joined with `|`. The QR detail is `SOX2 1:500 Rabbit Red`.
+- **Section**: position (Left/Middle/Right, each used once, printed `L`/`M`/`R`) plus 1–4 stains.
+  Prints as `L: SOX2-Red|PAX6-Green`.
+- **Staining panel**: an optional name plus 1–3 sections. It's a set: one panel when every slide is stained the
+  same way, or several panels, each with its own slides.
+- **Cell line**, **Organoid type** (short forms Ctx, Ret…) and **Organoid age** (D45…): one value per batch.
+
+The **Organoid slide** template prints `#001 261213` / `H9 Ctx D45` / one line per section. Its "On the label"
+card switches each line on or off, and its QR code (`"content": "all"`) holds every value of the slide, including
+dilutions and hosts and any lines that are switched off. On 19 mm tape a QR code next to the text is at most about
+12 mm, so full details make small cells; the preview warns when cells drop below 0.25 mm.
+
+Template features this uses: `"forEach": "panel.sections"` repeats a line per item (item fields as `{position|short}`,
+`{stains}`, plus `{i}`); `{panel.name}` reads a field; lines with `"toggle": true` get a switch;
+`"qr": { "content": "all", "sizeMm": 12 }`.
 
 ## UI conventions
 

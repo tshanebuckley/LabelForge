@@ -31,9 +31,11 @@ public sealed class ConditionSection : ContentView
 
     public string Key => _key;
 
-    public ConditionSection(ConditionDef def, string key, FieldValues values, bool removable, string? titleOverride = null)
+    private readonly ConditionLibrary _lib;
+
+    public ConditionSection(ConditionDef def, string key, FieldValues values, bool removable, string? titleOverride = null, ConditionLibrary? library = null)
     {
-        _def = def; _key = key; _values = values; _removable = removable;
+        _def = def; _key = key; _values = values; _removable = removable; _lib = library ?? ConditionLibrary.Empty;
 
         var title = Theme.SectionTitle(titleOverride ?? def.DisplayName);
         var kind = Theme.Tag(def.IsSet ? "Set" : "Single", accent: def.IsSet);
@@ -46,7 +48,9 @@ public sealed class ConditionSection : ContentView
             Children =
             {
                 titleRow,
-                Theme.Secondary(def.IsSet ? "Each value gets its own labels." : "One value for the whole batch."),
+                Theme.Secondary(def.IsSet
+                    ? (def.HasFields ? $"Each {def.DisplayName.ToLowerInvariant()} gets its own labels." : "Each value gets its own labels.")
+                    : "One value for the whole batch."),
             },
         };
         header.Add(titleBlock, 0, 0);
@@ -58,13 +62,37 @@ public sealed class ConditionSection : ContentView
         }
         if (!string.IsNullOrWhiteSpace(def.Description)) _body.Add(Theme.Secondary(def.Description));
 
-        if (def.IsSet) BuildSetEditor(); else BuildSingleEditor();
+        if (def.HasFields) BuildRecordEditor();
+        else if (def.IsSet) BuildSetEditor();
+        else BuildSingleEditor();
         _body.Add(_error);
 
         Content = Theme.Card(new VerticalStackLayout { Spacing = 10, Children = { header, _body } });
     }
 
     public void ShowError(string? message) => Theme.ShowError(_error, message);
+
+    // --------------------------------------------------------- multi-field
+
+    private void BuildRecordEditor()
+    {
+        if (_def.IsSet)
+        {
+            var list = _values.SetRecords(_key);
+            void Count() => _count.Text = list.Count == 1 ? $"1 {_def.DisplayName.ToLowerInvariant()}" : $"{list.Count} × {_def.DisplayName.ToLowerInvariant()}";
+            var editor = new RecordListEditor(_def, list, _lib, min: 1, max: _def.MaxItems, depth: 0);
+            editor.Changed += () => { Count(); Changed?.Invoke(); };
+            Count();
+            _body.Add(_count);
+            _body.Add(editor);
+        }
+        else
+        {
+            var form = new RecordForm(_def, _values.Record(_key), _lib, depth: 0);
+            form.Changed += () => Changed?.Invoke();
+            _body.Add(form);
+        }
+    }
 
     // ------------------------------------------------------------------ set
 

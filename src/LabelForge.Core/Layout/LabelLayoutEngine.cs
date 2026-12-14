@@ -1,3 +1,4 @@
+using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Schema;
 using LabelForge.Core.Text;
@@ -21,7 +22,9 @@ public sealed class LabelLayoutEngine
     public List<LabelLayout> LayoutAll(LabelSchema schema, IReadOnlyList<LabelRecord> labels, FieldValues values, double tapeWidthMm)
     {
         var g = schema.Label;
-        var activeLines = schema.Lines.Where(l => IsShown(l.ShowIf, values)).ToList();
+        var activeLines = schema.Lines
+            .Where((l, i) => IsShown(l.ShowIf, values) && !(l.Toggle && values.HiddenLines.Contains(FieldValues.LineId(schema, i))))
+            .ToList();
         var qr = schema.Qr is { } q && IsShown(q.ShowIf, values) ? q : null;
 
         var layouts = labels.Select(l => LayoutOne(g, activeLines, qr, l, tapeWidthMm)).ToList();
@@ -36,29 +39,77 @@ public sealed class LabelLayoutEngine
 
     private static bool IsShown(string? showIf, FieldValues values) => showIf is null || values[showIf] is true;
 
-    private LabelLayout LayoutOne(LabelGeometry g, List<LineDef> lines, QrDef? qr, LabelRecord rec, double tapeW)
+    /// <summary>Template lines → this label's lines: "forEach" lines become one line per item (e.g. per section).</summary>
+    private static (List<LineDef> Lines, List<string> Texts) ExpandLines(List<LineDef> templateLines, LabelRecord rec)
+    {
+        var lines = new List<LineDef>();
+        var texts = new List<string>();
+        foreach (var l in templateLines)
+        {
+            if (l.ForEach is null)
+            {
+                lines.Add(l);
+                texts.Add(Clean(TemplateString.Render(l.Text, rec.Vars)));
+                continue;
+            }
+            if (!rec.Lists.TryGetValue(l.ForEach, out var items)) continue;
+            foreach (var item in items)
+            {
+                var vars = new Dictionary<string, VarValue>(rec.Vars);
+                foreach (var (k, v) in item) vars[k] = v;
+                var t = Clean(TemplateString.Render(l.Text, vars));
+                if (t.Length == 0) continue;
+                lines.Add(l);
+                texts.Add(t);
+            }
+        }
+        return (lines, texts);
+    }
+
+    // Trim and collapse runs of spaces (a removed optional condition leaves a gap; length is tape).
+    private static string Clean(string s) => RecordRenderer.Tidy(s);
+
+    /// <summary>Byte capacity of QR versions 1-25 at error correction level M (ISO/IEC 18004).</summary>
+    private static readonly int[] QrCapacityM =
+        { 14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560, 624, 666, 711, 779, 857, 911, 997 };
+
+    /// <summary>Module (cell) size in mm for this text in a square of the given size, or null if it won't fit at all.</summary>
+    public static double? QrModuleMm(string text, double sizeMm)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetByteCount(text);
+        var version = Array.FindIndex(QrCapacityM, c => c >= bytes) + 1;
+        if (version == 0) return null;
+        var modules = 17 + 4 * version + 2; // + a 1-module quiet zone each side, as drawn
+        return sizeMm / modules;
+    }
+
+    private LabelLayout LayoutOne(LabelGeometry g, List<LineDef> templateLines, QrDef? qr, LabelRecord rec, double tapeW)
     {
         var layout = new LabelLayout { Index = rec.Index, WidthMm = tapeW };
         var m = g.MarginMm;
         var innerH = tapeW - 2 * m;
+        var (lines, texts) = ExpandLines(templateLines, rec);
 
-        // QR block on the left uses the full inner height.
+        // QR block on the left.
         double qrSize = 0, textX = m;
         string? qrText = null;
         if (qr is not null)
         {
-            qrText = TemplateString.Render(qr.Text, rec.Vars);
+            qrText = qr.Content == "all" ? rec.AllData : TemplateString.Render(qr.Text, rec.Vars);
             if (qrText.Length > 0)
             {
-                qrSize = innerH;
+                qrSize = Math.Min(innerH, qr.SizeMm ?? innerH);
                 textX = m + qrSize + (lines.Count > 0 ? Math.Max(m, 0.8) : 0);
+                var module = QrModuleMm(qrText, qrSize);
+                if (module is null)
+                    layout.Warnings.Add($"Label {rec.Index}: the QR code holds too much text ({System.Text.Encoding.UTF8.GetByteCount(qrText)} bytes) to fit.");
+                else if (module < 0.25)
+                    layout.Warnings.Add($"Label {rec.Index}: QR cells are only {module:0.00} mm; phones may not scan it. Make the QR code bigger or put less in it.");
             }
         }
 
         // Share the height between lines by weight.
         var totalWeight = lines.Sum(l => l.Size);
-        // Trim and collapse runs of spaces (a removed optional condition leaves a gap; length is tape).
-        var texts = lines.Select(l => System.Text.RegularExpressions.Regex.Replace(TemplateString.Render(l.Text, rec.Vars), " {2,}", " ").Trim()).ToList();
         var sizes = lines.Select(l => totalWeight > 0 ? innerH * l.Size / (totalWeight * g.LineSpacing) : 0).ToList();
         if (sizes.Count > 0 && sizes.Max() > g.MaxFontMm)
         {
@@ -98,7 +149,7 @@ public sealed class LabelLayoutEngine
         layout.LengthMm = Math.Round(length, 2);
 
         // Emit ops. Lines are stacked from the top, each centred vertically in its share.
-        if (qrText is not null && qrSize > 0) layout.Ops.Add(new QrOp(qrText, m, m, qrSize));
+        if (qrText is not null && qrSize > 0) layout.Ops.Add(new QrOp(qrText, m, Math.Round(m + (innerH - qrSize) / 2, 3), qrSize)); // centred across the tape
         var y = m + (innerH - shares.Sum()) / 2;
         for (var i = 0; i < lines.Count; i++)
         {

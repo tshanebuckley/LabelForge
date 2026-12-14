@@ -101,19 +101,67 @@ public static partial class SchemaValidator
             && !setConditionKeys.Contains(s.Label.CutBetween))
             r.Errors.Add($"label.cutBetween '{s.Label.CutBetween}' must be 'none', 'each', a set condition, or a repeat axis name.");
 
+        // Dotted placeholders {panel.name}: the part before the dot is a multi-field condition.
+        var conditionKeys = s.Conditions.Select(c => c.EffectiveKey).ToHashSet(StringComparer.Ordinal);
+        if (library is not null)
+        {
+            foreach (var cref in s.Conditions)
+            {
+                if (library.Find(cref.Ref) is not { HasFields: true } d) continue;
+                foreach (var f in d.Fields) names.Add($"{cref.EffectiveKey}.{f.Key}");
+            }
+        }
+        else
+        {
+            // Without the library the fields can't be checked: accept dotted names on any condition.
+            foreach (var n in s.Lines.SelectMany(l => TemplateString.PlaceholderNames(l.Text)).Concat(TemplateString.PlaceholderNames(s.Qr?.Text ?? "")))
+                if (n.Contains('.') && conditionKeys.Contains(n[..n.IndexOf('.')])) names.Add(n);
+        }
+
         // Lines & placeholders
         if (s.Lines.Count == 0 && s.Qr is null) r.Errors.Add("Template has no lines to print.");
+        var lineIds = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < s.Lines.Count; i++)
         {
             var line = s.Lines[i];
-            CheckTemplate(line.Text, $"line {i + 1}", names, r);
+            if (!lineIds.Add(line.Id ?? $"line{i + 1}")) r.Errors.Add($"Line {i + 1}: id '{line.Id}' is used twice.");
+            var lineNames = names;
+            if (line.ForEach is { } fe)
+            {
+                var dot = fe.IndexOf('.');
+                var baseKey = dot > 0 ? fe[..dot] : "";
+                if (dot <= 0 || !conditionKeys.Contains(baseKey))
+                {
+                    r.Errors.Add($"Line {i + 1}: forEach '{fe}' must look like \"condition.field\" (e.g. panel.sections).");
+                    continue;
+                }
+                lineNames = new HashSet<string>(names) { "i" };
+                var cref = s.Conditions.First(c => c.EffectiveKey == baseKey);
+                var def = library?.Find(cref.Ref);
+                var field = def?.Fields.FirstOrDefault(f => f.Key == fe[(dot + 1)..]);
+                if (library is null)
+                {
+                    // Without the library, item fields can't be checked: accept any simple name.
+                    foreach (var n in TemplateString.PlaceholderNames(line.Text)) lineNames.Add(n);
+                }
+                else if (field is null || field.Type != Conditions.FieldKinds.Items)
+                {
+                    r.Errors.Add($"Line {i + 1}: forEach '{fe}' must name a list field of the condition '{cref.Ref}'.");
+                    continue;
+                }
+                else if (field.Condition is not null && library.Find(field.Condition) is { } itemDef)
+                    foreach (var f in itemDef.Fields) lineNames.Add(f.Key);
+            }
+            CheckTemplate(line.Text, $"line {i + 1}", lineNames, r);
             if (line.Size <= 0) r.Errors.Add($"Line {i + 1}: size must be greater than 0.");
             if (line.Align is not ("left" or "center" or "right")) r.Errors.Add($"Line {i + 1}: align must be left, center or right.");
             CheckShowIf(line.ShowIf, $"line {i + 1}", fields, r);
         }
         if (s.Qr is not null)
         {
-            CheckTemplate(s.Qr.Text, "qr", names, r);
+            if (s.Qr.Content is not ("template" or "all")) r.Errors.Add("qr.content must be 'template' or 'all'.");
+            if (s.Qr.Content == "template") CheckTemplate(s.Qr.Text, "qr", names, r);
+            if (s.Qr.SizeMm is double qs && qs < 5) r.Errors.Add("qr.sizeMm must be at least 5 mm.");
             CheckShowIf(s.Qr.ShowIf, "qr", fields, r);
         }
 

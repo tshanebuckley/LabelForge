@@ -53,6 +53,27 @@ public sealed class ConditionDef
     /// <summary>Sets: at least one value. Singles: a non-empty value.</summary>
     public bool Required { get; set; } = true;
 
+    /// <summary>
+    /// Multi-field conditions: when present, each value is a record with these fields
+    /// (e.g. a stain = target, dilution, host, colour). A field can hold a list of another
+    /// condition's records (e.g. a section holds stains).
+    /// </summary>
+    public List<ConditionField> Fields { get; set; } = new();
+
+    /// <summary>How a record prints on the label, e.g. "{target}-{color}". Default: its field values joined by spaces.</summary>
+    public string? Format { get; set; }
+
+    /// <summary>Full form used in the QR code, e.g. "{target} {dilution} {host} {color}". Default: <see cref="Format"/>.</summary>
+    public string? DetailFormat { get; set; }
+
+    /// <summary>Separator when several records print together, e.g. "|" between stains.</summary>
+    public string Joiner { get; set; } = ", ";
+
+    /// <summary>Most values a set may hold (e.g. 3 sections per slide).</summary>
+    public int? MaxItems { get; set; }
+
+    [JsonIgnore] public bool HasFields => Fields.Count > 0;
+
     [JsonIgnore] public bool IsSet => Kind == ConditionKinds.Set;
     [JsonIgnore] public string DisplayName => string.IsNullOrWhiteSpace(Name) ? Id : Name;
 
@@ -99,6 +120,111 @@ internal sealed class ConditionOptionConverter : JsonConverter<ConditionOption>
         writer.WriteString("value", value.Value);
         writer.WriteString("short", value.Short);
         writer.WriteEndObject();
+    }
+}
+
+public static class FieldKinds
+{
+    public const string Text = "text";
+    public const string Dropdown = "dropdown";
+    /// <summary>A list of records of another condition (see <see cref="ConditionField.Condition"/>).</summary>
+    public const string Items = "items";
+}
+
+/// <summary>One field of a multi-field condition.</summary>
+public sealed class ConditionField
+{
+    public string Key { get; set; } = "";
+    public string? Label { get; set; }
+    public string Type { get; set; } = FieldKinds.Text;
+    public string? Placeholder { get; set; }
+
+    /// <summary>Dropdown choices, or suggestions for a text field. Same "value"/"short" form as condition options.</summary>
+    public List<ConditionOption> Options { get; set; } = new();
+    public bool AllowCustom { get; set; } = true;
+    public bool Required { get; set; }
+    public int? MaxLength { get; set; }
+
+    /// <summary>Dropdowns: each item in a list should get a different value (e.g. section position L/M/R).</summary>
+    public bool Unique { get; set; }
+
+    /// <summary>Items fields: id of the condition whose records this field holds.</summary>
+    public string? Condition { get; set; }
+    public int MinItems { get; set; }
+    public int? MaxItems { get; set; }
+
+    [JsonIgnore] public string DisplayLabel => string.IsNullOrWhiteSpace(Label) ? Key : Label!;
+
+    public string ShortFor(string value) =>
+        Options.FirstOrDefault(o => o.Value == value)?.Short is { Length: > 0 } s ? s : value;
+}
+
+/// <summary>A value of a multi-field condition: field key → string, or → List&lt;ConditionRecord&gt; for items fields.</summary>
+public sealed class ConditionRecord
+{
+    public Dictionary<string, object?> Values { get; } = new(StringComparer.Ordinal);
+
+    public string Text(string key) => Values.TryGetValue(key, out var v) && v is string s ? s : "";
+
+    public List<ConditionRecord> Items(string key)
+    {
+        if (Values.TryGetValue(key, out var v) && v is List<ConditionRecord> l) return l;
+        var created = new List<ConditionRecord>();
+        Values[key] = created;
+        return created;
+    }
+
+    /// <summary>A new, empty record with field defaults (and, for unique dropdowns, the first value not used by its siblings).</summary>
+    public static ConditionRecord New(ConditionDef def, ConditionLibrary library, IReadOnlyList<ConditionRecord>? siblings = null, int depth = 0)
+    {
+        var r = new ConditionRecord();
+        foreach (var f in def.Fields)
+        {
+            if (f.Type == FieldKinds.Items)
+            {
+                var list = r.Items(f.Key);
+                if (depth < 4 && f.Condition is not null && library.Find(f.Condition) is { } child)
+                    for (var i = 0; i < f.MinItems; i++) list.Add(New(child, library, list, depth + 1));
+            }
+            else if (f.Unique && f.Options.Count > 0)
+            {
+                var used = siblings?.Select(s => s.Text(f.Key)).ToHashSet() ?? new HashSet<string>();
+                r.Values[f.Key] = f.Options.Select(o => o.Value).FirstOrDefault(v => !used.Contains(v)) ?? "";
+            }
+            else r.Values[f.Key] = "";
+        }
+        return r;
+    }
+
+    public ConditionRecord Clone()
+    {
+        var c = new ConditionRecord();
+        foreach (var (k, v) in Values)
+            c.Values[k] = v is List<ConditionRecord> l ? l.Select(x => x.Clone()).ToList() : v;
+        return c;
+    }
+
+    // ---- JSON (defaults, saving a filled form as a template) ----
+
+    public static ConditionRecord FromJson(JsonObject o)
+    {
+        var r = new ConditionRecord();
+        foreach (var (k, v) in o)
+            r.Values[k] = v switch
+            {
+                JsonArray a => a.OfType<JsonObject>().Select(FromJson).ToList(),
+                null => "",
+                _ => v.ToString(),
+            };
+        return r;
+    }
+
+    public JsonObject ToJson()
+    {
+        var o = new JsonObject();
+        foreach (var (k, v) in Values)
+            o[k] = v is List<ConditionRecord> l ? new JsonArray(l.Select(x => (JsonNode?)x.ToJson()).ToArray()) : JsonValue.Create(v as string ?? "");
+        return o;
     }
 }
 

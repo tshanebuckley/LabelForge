@@ -64,6 +64,16 @@ public sealed class ConditionEditorPage : ContentPage
         var cancel = Theme.TextButton("Cancel");
         cancel.Clicked += async (_, _) => await Navigation.PopAsync();
 
+        var fieldsNote = new VerticalStackLayout { Spacing = 4, IsVisible = def.HasFields };
+        if (def.HasFields)
+        {
+            fieldsNote.Add(Theme.SectionTitle("Fields"));
+            fieldsNote.Add(Theme.Secondary("This condition has several fields per value. They are kept as they are when you save here. " +
+                                           "To change them, edit conditions/" + def.Id + ".json (field types: text, dropdown, items)."));
+            foreach (var f in def.Fields)
+                fieldsNote.Add(Theme.Body($"• {f.DisplayLabel} — {f.Type}" + (f.Type == FieldKinds.Items ? $" of {f.Condition}" : f.Options.Count > 0 ? $" ({f.Options.Count} values)" : ""), 14));
+        }
+
         var form = new VerticalStackLayout
         {
             Padding = new Thickness(20, 16, 20 + Theme.ScrollGutter, 16), Spacing = 16, MaximumWidthRequest = 820,
@@ -71,6 +81,7 @@ public sealed class ConditionEditorPage : ContentPage
             {
                 Theme.Title(Title),
                 _errorBox,
+                FieldsCard(fieldsNote),
                 Theme.Card(new VerticalStackLayout
                 {
                     Spacing = 16,
@@ -125,6 +136,13 @@ public sealed class ConditionEditorPage : ContentPage
 
         UpdateIdLine();
         RebuildOptions();
+    }
+
+    private static View FieldsCard(VerticalStackLayout note)
+    {
+        var card = Theme.Card(note);
+        card.IsVisible = note.IsVisible;
+        return card;
     }
 
     private void UpdateIdLine()
@@ -234,8 +252,11 @@ public sealed class ConditionEditorPage : ContentPage
             Options = _options.Where(o => !string.IsNullOrWhiteSpace(o.Value))
                               .Select(o => new ConditionOption(o.Value.Trim(), string.IsNullOrWhiteSpace(o.Short) ? null : o.Short.Trim())).ToList(),
         };
+        // Multi-field structure isn't edited on this form: carry it over unchanged.
+        c.Fields = _def.Fields; c.Format = _def.Format; c.DetailFormat = _def.DetailFormat; c.Joiner = _def.Joiner; c.MaxItems = _def.MaxItems;
         var ordered = c.Options.Select(o => o.Value).Where(_defaults.Contains).ToList();
-        c.Default = c.IsSet
+        if (c.HasFields) c.Default = _def.Default;
+        else c.Default = c.IsSet
             ? new JsonArray(ordered.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray())
             : JsonValue.Create(ordered.FirstOrDefault() ?? "");
 

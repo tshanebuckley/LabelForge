@@ -27,6 +27,29 @@ public sealed class FieldValues
 
     public bool IsEnabled(string key) => !Disabled.Contains(key);
 
+    /// <summary>Ids of toggleable template lines the user switched off.</summary>
+    public HashSet<string> HiddenLines { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Records of a multi-field set condition (a live list the UI edits).</summary>
+    public List<ConditionRecord> SetRecords(string key)
+    {
+        if (this[key] is List<ConditionRecord> l) return l;
+        var created = new List<ConditionRecord>();
+        this[key] = created;
+        return created;
+    }
+
+    /// <summary>The record of a multi-field single condition.</summary>
+    public ConditionRecord Record(string key)
+    {
+        if (this[key] is ConditionRecord r) return r;
+        var created = new ConditionRecord();
+        this[key] = created;
+        return created;
+    }
+
+    public static string LineId(LabelSchema s, int index) => s.Lines[index].Id ?? $"line{index + 1}";
+
     /// <summary>Values of a set condition (a live list the UI edits).</summary>
     public List<string> SetValues(string key)
     {
@@ -45,10 +68,27 @@ public sealed class FieldValues
         foreach (var r in schema.Conditions)
         {
             var def = library.Find(r.Ref);
-            var defaults = r.Default is not null ? new ConditionDef { Default = r.Default }.DefaultValues() : def?.DefaultValues() ?? new();
-            fv[r.EffectiveKey] = def is { IsSet: false } ? defaults.FirstOrDefault() ?? "" : defaults;
+            if (def is { HasFields: true })
+            {
+                var node = r.Default ?? def.Default;
+                var records = node switch
+                {
+                    JsonArray a => a.OfType<JsonObject>().Select(ConditionRecord.FromJson).ToList(),
+                    JsonObject o => new List<ConditionRecord> { ConditionRecord.FromJson(o) },
+                    _ => new List<ConditionRecord>(),
+                };
+                if (records.Count == 0) records.Add(ConditionRecord.New(def, library));
+                if (def.IsSet) fv[r.EffectiveKey] = records; else fv[r.EffectiveKey] = records[0];
+            }
+            else
+            {
+                var defaults = r.Default is not null ? new ConditionDef { Default = r.Default }.DefaultValues() : def?.DefaultValues() ?? new();
+                fv[r.EffectiveKey] = def is { IsSet: false } ? defaults.FirstOrDefault() ?? "" : defaults;
+            }
             if (r.Optional && !r.Enabled) fv.Disabled.Add(r.EffectiveKey);
         }
+        for (var i = 0; i < schema.Lines.Count; i++)
+            if (schema.Lines[i].Toggle && !schema.Lines[i].Visible) fv.HiddenLines.Add(LineId(schema, i));
         return fv;
     }
 
@@ -59,12 +99,16 @@ public sealed class FieldValues
         {
             r.Default = this[r.EffectiveKey] switch
             {
+                List<ConditionRecord> recs => new JsonArray(recs.Select(x => (JsonNode?)x.ToJson()).ToArray()),
+                ConditionRecord rec => rec.ToJson(),
                 List<string> l => new JsonArray(l.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()),
                 string s => JsonValue.Create(s),
                 _ => r.Default,
             };
             if (r.Optional) r.Enabled = IsEnabled(r.EffectiveKey);
         }
+        for (var i = 0; i < schema.Lines.Count; i++)
+            if (schema.Lines[i].Toggle) schema.Lines[i].Visible = !HiddenLines.Contains(LineId(schema, i));
     }
 
     public static object? DefaultFor(FieldDef f, DateTime today)

@@ -8,6 +8,33 @@ namespace LabelForge.Core.Conditions;
 /// <summary>Conditions by id. Templates look their condition refs up here.</summary>
 public sealed class ConditionLibrary
 {
+    /// <summary>Problems that span conditions: items fields pointing at missing conditions, or nesting loops.</summary>
+    public List<string> ReferenceProblems()
+    {
+        var problems = new List<string>();
+        foreach (var c in _byId.Values)
+            foreach (var f in c.Fields.Where(f => f.Type == FieldKinds.Items && f.Condition is not null))
+                if (Find(f.Condition!) is null) problems.Add($"{c.DisplayName}: field '{f.DisplayLabel}' refers to the missing condition '{f.Condition}'.");
+        foreach (var c in _byId.Values)
+            if (Depth(c, 0, new HashSet<string>()) < 0) problems.Add($"{c.DisplayName}: its fields nest back into themselves.");
+        return problems;
+    }
+
+    private int Depth(ConditionDef c, int d, HashSet<string> path)
+    {
+        if (!path.Add(c.Id) || d > 4) return -1;
+        var max = d;
+        foreach (var f in c.Fields.Where(f => f.Type == FieldKinds.Items && f.Condition is not null))
+            if (Find(f.Condition!) is { } child)
+            {
+                var cd = Depth(child, d + 1, path);
+                if (cd < 0) return -1;
+                max = Math.Max(max, cd);
+            }
+        path.Remove(c.Id);
+        return max;
+    }
+
     private readonly Dictionary<string, ConditionDef> _byId;
 
     public ConditionLibrary(IEnumerable<ConditionDef> conditions) =>
@@ -131,6 +158,26 @@ public static partial class ConditionValidator
             else if (!seen.Add(o.Value)) r.Errors.Add($"Option '{o.Value}' is listed twice.");
             if (c.MaxLength is int ml && (o.Short ?? o.Value).Length > ml && o.Value.Length > ml)
                 r.Warnings.Add($"Option '{o.Value}' is longer than the {ml}-character limit.");
+        }
+
+        if (c.MaxItems is int mi && mi < 1) r.Errors.Add("Max items must be at least 1.");
+        var keys = new HashSet<string>();
+        foreach (var f in c.Fields)
+        {
+            if (!IdRegex().IsMatch(f.Key ?? "")) r.Errors.Add($"Field key '{f.Key}' must be lowercase letters, digits or _.");
+            else if (!keys.Add(f.Key)) r.Errors.Add($"Field '{f.Key}' is listed twice.");
+            if (f.Type is not (FieldKinds.Text or FieldKinds.Dropdown or FieldKinds.Items)) r.Errors.Add($"Field '{f.Key}': type must be text, dropdown or items.");
+            if (f.Type == FieldKinds.Dropdown && f.Options.Count == 0 && !f.AllowCustom) r.Errors.Add($"Field '{f.Key}': a dropdown needs options (or allow custom values).");
+            if (f.Type == FieldKinds.Items && string.IsNullOrWhiteSpace(f.Condition)) r.Errors.Add($"Field '{f.Key}': items fields need a 'condition' (whose records they hold).");
+            if (f.Type == FieldKinds.Items && f.Condition == c.Id) r.Errors.Add($"Field '{f.Key}': a condition can't contain itself.");
+            if (f.MaxItems is int fm && fm < Math.Max(1, f.MinItems)) r.Errors.Add($"Field '{f.Key}': maxItems must be at least minItems (and 1).");
+        }
+        if (c.HasFields)
+        {
+            foreach (var n in new[] { c.Format, c.DetailFormat }.Where(n => n is not null))
+                foreach (var ph in LabelForge.Core.Text.TemplateString.PlaceholderNames(n!))
+                    if (!keys.Contains(ph)) r.Errors.Add($"Format uses '{{{ph}}}', which isn't one of this condition's fields.");
+            return r; // defaults of multi-field conditions are records, checked when used
         }
 
         var defaults = c.DefaultValues();

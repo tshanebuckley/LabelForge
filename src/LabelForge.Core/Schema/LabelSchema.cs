@@ -165,10 +165,34 @@ public sealed class LineDef
 
     /// <summary>Name of a bool field; the line is omitted when that field is false.</summary>
     public string? ShowIf { get; set; }
+
+    /// <summary>
+    /// Repeat this line once per item of a multi-field condition's list, e.g. "panel.sections" gives one line per
+    /// section. Inside, placeholders name the item's fields ({position|short}, {stains}) plus {i} (1, 2, 3…).
+    /// </summary>
+    public string? ForEach { get; set; }
+
+    /// <summary>Stable id for this line (used to remember whether it is shown). Defaults to "line1", "line2"…</summary>
+    public string? Id { get; set; }
+
+    /// <summary>Name shown next to this line's on/off switch in the form, e.g. "Sections &amp; stains".</summary>
+    public string? Label { get; set; }
+
+    /// <summary>Let the user switch this line off in the form (its data still goes into an "all data" QR code).</summary>
+    public bool Toggle { get; set; }
+
+    /// <summary>For toggleable lines: shown when a new batch starts?</summary>
+    public bool Visible { get; set; } = true;
 }
 
 public sealed class QrDef
 {
+    /// <summary>"template" (default): encode <see cref="Text"/>. "all": encode every value of the label, including
+    /// lines that are switched off and full multi-field details (each condition's detail format).</summary>
+    public string Content { get; set; } = "template";
     public string Text { get; set; } = "";
     public string? ShowIf { get; set; }
+
+    /// <summary>Side of the square in mm (default: the full tape height inside the margins).</summary>
+    public double? SizeMm { get; set; }
 }

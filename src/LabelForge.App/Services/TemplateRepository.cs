@@ -5,7 +5,7 @@ namespace LabelForge.App.Services;
 /// <summary>Templates live as JSON files in the app's data folder; built-ins are copied there on first start.</summary>
 public sealed class TemplateRepository
 {
-    public static readonly string[] BuiltIn = { "slide-standard", "tube-1-5ml", "calibration" };
+    public static readonly string[] BuiltIn = { "slide-standard", "slide-organoid", "tube-1-5ml", "calibration" };
 
     public SchemaStore Store { get; } = new(Path.Combine(FileSystem.AppDataDirectory, "templates"));
 
@@ -24,6 +24,12 @@ public sealed class TemplateRepository
         {
             RestoreBuiltIns(overwrite: true);
             Preferences.Set("seeded-v2", true);
+        }
+        // v3: adds the organoid slide template (sections & stains); existing templates are kept.
+        if (!Preferences.Get("seeded-v3", false))
+        {
+            RestoreBuiltIns(overwrite: false);
+            Preferences.Set("seeded-v3", true);
         }
     }
 

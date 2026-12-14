@@ -22,7 +22,7 @@ public sealed class ConditionsPage : TabView
         restore.Clicked += async (_, _) =>
         {
             if (!await DisplayAlert("Restore built-in conditions?",
-                    "Resets Treatment, Genotype, Timepoint, Sex, Stain and Tissue to their original values. Your other conditions are kept.",
+                    "Resets the built-in conditions (Treatment, Genotype, Timepoint, Sex, Stain, Antibody stain, Section, Staining panel, Tissue, Cell line, Organoid type, Organoid age) to their original values. Your other conditions are kept.",
                     "Restore", "Cancel")) return;
             _repo.RestoreBuiltIns(overwrite: true);
         };
@@ -91,11 +91,15 @@ public sealed class ConditionsPage : TabView
 
             var tags = Theme.Wrap(
                 Theme.Tag(c.IsSet ? "Set" : "Single", accent: c.IsSet),
-                Theme.Tag(c.Input == ConditionInputs.Dropdown ? (c.AllowCustom ? "Dropdown + custom" : "Dropdown only") : "Free text"),
+                Theme.Tag(c.HasFields ? $"{c.Fields.Count} fields" : c.Input == ConditionInputs.Dropdown ? (c.AllowCustom ? "Dropdown + custom" : "Dropdown only") : "Free text"),
                 Theme.Tag("{" + c.Id + "}"));
             foreach (var t in tags.Children.OfType<View>()) t.Margin = new Thickness(0, 0, 6, 0);
 
-            var options = c.Options.Count == 0 ? "No preset values"
+            var options = c.HasFields
+                ? "Fields: " + string.Join(", ", c.Fields.Select(f => f.Type == FieldKinds.Items
+                    ? $"{f.DisplayLabel} (list of {(_repo.Library.Find(f.Condition ?? "")?.DisplayName ?? f.Condition)})"
+                    : f.DisplayLabel))
+                : c.Options.Count == 0 ? "No preset values"
                 : string.Join(", ", c.Options.Take(6).Select(o => string.IsNullOrEmpty(o.Short) ? o.Value : $"{o.Value} ({o.Short})"))
                   + (c.Options.Count > 6 ? $", +{c.Options.Count - 6} more" : "");
 

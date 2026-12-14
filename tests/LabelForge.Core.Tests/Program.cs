@@ -283,6 +283,119 @@ Test("template referring to a missing condition fails clearly", () =>
     True(r.FieldErrors.ContainsKey("nonexistent"), "expander");
 });
 
+// ---------- multi-field conditions (organoid slides) ----------
+FieldValues Organoid(LabelSchema s)
+{
+    var v = FieldValues.FromDefaults(s, lib, today);
+    v["cell_line"] = "H9"; v["organoid_type"] = "Cortical"; v["organoid_age"] = "D45";
+    var panel = v.SetRecords("panel")[0];
+    var sections = panel.Items("sections");
+    var left = sections[0];
+    left.Values["position"] = "Left";
+    var stains = left.Items("stains");
+    stains[0].Values["target"] = "SOX2"; stains[0].Values["dilution"] = "1:500"; stains[0].Values["host"] = "Rabbit"; stains[0].Values["color"] = "Red";
+    var pax6 = ConditionRecord.New(lib.Find("antibody_stain")!, lib);
+    pax6.Values["target"] = "PAX6"; pax6.Values["dilution"] = "1:200"; pax6.Values["host"] = "Mouse"; pax6.Values["color"] = "Green";
+    stains.Add(pax6);
+    var mid = ConditionRecord.New(lib.Find("section")!, lib, sections);
+    Eq("Middle", mid.Text("position"), "next free position");
+    mid.Items("stains")[0].Values["target"] = "MAP2"; mid.Items("stains")[0].Values["color"] = "Far red";
+    sections.Add(mid);
+    return v;
+}
+
+Test("condition library references resolve and nest without loops", () =>
+{
+    Eq(0, lib.ReferenceProblems().Count, string.Join("; ", lib.ReferenceProblems()));
+    Eq("SOX2-Red", RecordRenderer.Tidy("SOX2-Red"));
+    Eq("SOX2", RecordRenderer.Tidy("SOX2-"), "dangling separator dropped");
+});
+
+Test("organoid slide: one line per section, stains joined with |", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    var r = JobExpander.Expand(s, v, today, lib);
+    True(r.Ok, string.Join("; ", r.Errors));
+    Eq(1, r.Labels.Count);
+    var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
+    var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
+    Eq("#001 261213 | H9 Ctx D45 | L: SOX2-Red|PAX6-Green | M: MAP2-Far red", string.Join(" | ", texts));
+});
+
+Test("switched-off lines disappear; the QR code still has every detail", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    v.HiddenLines.Add("sample");
+    v["qr"] = true;
+    var r = JobExpander.Expand(s, v, today, lib);
+    var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
+    var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
+    True(!texts.Contains("H9 Ctx D45"), "sample line hidden");
+    var qr = p.Labels[0].Ops.OfType<QrOp>().Single();
+    foreach (var expected in new[] { "cell_line: H9", "organoid_type: Cortical", "SOX2 1:500 Rabbit Red", "PAX6 1:200 Mouse Green", "n: 001" })
+        True(qr.Text.Contains(expected), $"QR missing '{expected}':\n{qr.Text}");
+    Eq(12.0, qr.SizeMm, "QR size from template");
+});
+
+Test("two panels x 2 slides: panels multiply, numbering runs on", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    v["slides"] = 2;
+    var p2 = v.SetRecords("panel")[0].Clone();
+    p2.Values["name"] = "Ctrl";
+    p2.Items("sections").RemoveAt(1);
+    p2.Items("sections")[0].Items("stains").RemoveAt(1);
+    v.SetRecords("panel").Add(p2);
+    var r = JobExpander.Expand(s, v, today, lib);
+    True(r.Ok, string.Join("; ", r.Errors));
+    Eq(4, r.Labels.Count);
+    var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
+    var last = p.Labels[3].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
+    Eq("#004 261213 | H9 Ctx D45 | L: SOX2-Red", string.Join(" | ", last));
+});
+
+Test("record rules: required fields, unique positions, max sections", () =>
+{
+    var s = Load("slide-organoid");
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var r = JobExpander.Expand(s, v, today, lib);
+    True(r.FieldErrors.TryGetValue("panel", out var m) && m.Contains("Target protein"), "empty default stain flagged: " + string.Join("; ", r.Errors));
+    var v2 = Organoid(s);
+    v2.SetRecords("panel")[0].Items("sections")[1].Values["position"] = "Left";
+    True(JobExpander.Expand(s, v2, today, lib).Errors.Any(e => e.Contains("same position")), "duplicate L");
+    var v3 = Organoid(s);
+    var secs = v3.SetRecords("panel")[0].Items("sections");
+    secs.Add(secs[0].Clone()); secs.Add(secs[0].Clone());
+    True(JobExpander.Expand(s, v3, today, lib).Errors.Any(e => e.Contains("at most 3")), "4 sections rejected");
+});
+
+Test("multi-field values survive save-as-template", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    v.HiddenLines.Add("sample");
+    var copy = SchemaJson.Clone(s);
+    v.ApplyToConditionRefs(copy);
+    var reloaded = SchemaJson.Parse(SchemaJson.Serialize(copy));
+    var v2 = FieldValues.FromDefaults(reloaded, lib, today);
+    Eq("PAX6", v2.SetRecords("panel")[0].Items("sections")[0].Items("stains")[1].Text("target"));
+    True(v2.HiddenLines.Contains("sample"), "hidden line remembered");
+    True(SchemaValidator.Validate(reloaded, lib).IsValid, SchemaValidator.Validate(reloaded, lib).ToString());
+});
+
+Test("forEach and dotted placeholders are validated against the library", () =>
+{
+    var s = Load("slide-organoid");
+    s.Lines.Add(new LineDef { ForEach = "panel.nope", Text = "{x}" });
+    s.Lines.Add(new LineDef { Text = "{panel.name} {panel.bogus}" });
+    var r = SchemaValidator.Validate(s, lib);
+    True(r.Errors.Any(e => e.Contains("panel.nope")), r.ToString());
+    True(r.Errors.Any(e => e.Contains("panel.bogus")) && !r.Errors.Any(e => e.Contains("'{panel.name}'")), r.ToString());
+});
+
 // Export display lists for visual inspection (rendered by tools/render_preview.py).
 var outDir = Path.Combine(Directory.GetCurrentDirectory(), "preview-out");
 Directory.CreateDirectory(outDir);
@@ -292,6 +405,7 @@ foreach (var (id, w, tweak) in new (string, double, Action<FieldValues>?)[]
     ("tube-1-5ml", 12.7, null),
     ("tube-1-5ml", 12.7, v => v["qr"] = true),
     ("calibration", 19.05, null),
+    ("slide-organoid", 19.05, v => { var o = Organoid(Load("slide-organoid")); foreach (var (k, x) in o.All) v[k] = x; v["qr"] = true; }),
 })
 {
     var s = Load(id);

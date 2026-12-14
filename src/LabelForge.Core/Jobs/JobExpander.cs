@@ -12,6 +12,13 @@ public sealed class LabelRecord
     public int Index { get; init; }                       // 1-based position in the job
     public required IReadOnlyDictionary<string, VarValue> Vars { get; init; }
     public required IReadOnlyDictionary<string, string> AxisValues { get; init; } // for cut grouping
+
+    /// <summary>Per-item variables for "forEach" lines, keyed by path such as "panel.sections".</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, VarValue>>> Lists { get; init; }
+        = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, VarValue>>>();
+
+    /// <summary>Every value of this label in one compact text, for an "all data" QR code.</summary>
+    public string AllData { get; init; } = "";
 }
 
 public sealed class ExpansionResult
@@ -55,17 +62,37 @@ public static class JobExpander
         foreach (var f in schema.Fields) baseVars[f.Key] = new VarValue(values[f.Key], f.Format);
 
         // Conditions: singles are fixed values; sets become the outermost axes, in template order.
-        var axes = new List<(string Name, List<VarValue> Values)>();
+        var axes = new List<(string Name, List<VarValue> Values, ConditionDef? Def, List<ConditionRecord>? Records)>();
+        var baseLists = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, VarValue>>>(StringComparer.Ordinal);
+        var allData = new List<(string Key, Func<Dictionary<string, VarValue>, string> Value)>();
         foreach (var (key, def, enabled) in conditions)
         {
             if (!enabled) { baseVars[key] = new VarValue(""); continue; }
-            if (def.IsSet)
+            if (def.HasFields && def.IsSet)
+            {
+                var recs = values.SetRecords(key);
+                axes.Add((key, recs.Select(r => new VarValue(RecordRenderer.Render(def, r, library, false))).ToList(), def, recs));
+                allData.Add((key, v => v.TryGetValue("\u0001" + key, out var d) ? TemplateString.FormatValue(d.Value, null) : ""));
+            }
+            else if (def.HasFields)
+            {
+                var rec = values.Record(key);
+                baseVars[key] = new VarValue(RecordRenderer.Render(def, rec, library, false));
+                RecordRenderer.Flatten(key, def, rec, library, baseVars, baseLists);
+                var detail = RecordRenderer.Render(def, rec, library, true);
+                allData.Add((key, _ => detail));
+            }
+            else if (def.IsSet)
+            {
                 axes.Add((key, values.SetValues(key).Select(v => v.Trim()).Where(v => v.Length > 0)
-                                     .Select(v => new VarValue(v, null, def.ShortFor(v))).ToList()));
+                                     .Select(v => new VarValue(v, null, def.ShortFor(v))).ToList(), null, null));
+                allData.Add((key, v => TemplateString.FormatValue(v[key].Value, null)));
+            }
             else
             {
                 var v = (values[key] as string ?? "").Trim();
                 baseVars[key] = new VarValue(v, null, def.ShortFor(v));
+                allData.Add((key, _ => v));
             }
         }
 
@@ -75,7 +102,9 @@ public static class JobExpander
             var list = ResolveAxis(a, schema, values, res);
             if (list is null) return res;
             if (list.Count == 0) { res.Errors.Add($"'{a.Name}' has no values, so there is nothing to print."); return res; }
-            axes.Add((a.Name, list));
+            axes.Add((a.Name, list, null, null));
+            var axisName = a.Name;
+            allData.Add((axisName, v => TemplateString.FormatValue(v[axisName].Value, v[axisName].DefaultFormat)));
         }
 
         var copies = 1;
@@ -83,7 +112,7 @@ public static class JobExpander
         if (copies < 1) { res.Errors.Add("Copies must be at least 1."); return res; }
 
         long total = copies;
-        foreach (var (_, v) in axes) total *= v.Count;
+        foreach (var ax in axes) total *= ax.Values.Count;
         if (total > MaxLabels) { res.Errors.Add($"This would print {total:N0} labels; the limit is {MaxLabels:N0}. Check your ranges."); return res; }
 
         var counterStart = 1;
@@ -100,19 +129,30 @@ public static class JobExpander
             for (var copy = 1; copy <= copies; copy++)
             {
                 var vars = new Dictionary<string, VarValue>(baseVars);
+                var lists = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, VarValue>>>(baseLists);
                 var axisVals = new Dictionary<string, string>(StringComparer.Ordinal);
                 for (var k = 0; k < axes.Count; k++)
                 {
                     var v = axes[k].Values[idx[k]];
                     vars[axes[k].Name] = v;
                     axisVals[axes[k].Name] = TemplateString.FormatValue(v.Value, null);
+                    if (axes[k].Def is { } rdef && axes[k].Records is { } recs)
+                    {
+                        var rec = recs[idx[k]];
+                        RecordRenderer.Flatten(axes[k].Name, rdef, rec, library, vars, lists);
+                        vars["\u0001" + axes[k].Name] = new VarValue(RecordRenderer.Render(rdef, rec, library, true)); // detail, QR only
+                    }
                 }
                 if (schema.Repeat.Counter is { } c) vars[c.Name] = new VarValue(counterStart + n * counterStep, counterFmt);
                 n++;
                 vars["index"] = new VarValue(n);
                 vars["total"] = new VarValue((int)total);
                 vars["copy"] = new VarValue(copy);
-                res.Labels.Add(new LabelRecord { Index = n, Vars = vars, AxisValues = axisVals });
+                res.Labels.Add(new LabelRecord
+                {
+                    Index = n, Vars = vars, AxisValues = axisVals, Lists = lists,
+                    AllData = BuildAllData(schema, values, vars, allData),
+                });
             }
 
             var pos = axes.Count - 1;
@@ -165,6 +205,61 @@ public static class JobExpander
         }
     }
 
+    /// <summary>
+    /// One "key: value" line per value, for an "all data" QR code: template, running number, date and fields,
+    /// then every condition in full detail, then the template's own axes. Empty values are left out.
+    /// </summary>
+    private static string BuildAllData(LabelSchema schema, FieldValues values, Dictionary<string, VarValue> vars,
+                                       List<(string Key, Func<Dictionary<string, VarValue>, string> Value)> conditionData)
+    {
+        var lines = new List<string> { $"template: {schema.Id}" };
+        if (schema.Repeat.Counter is { } c && vars.TryGetValue(c.Name, out var n))
+            lines.Add($"{c.Name}: {TemplateString.FormatValue(n.Value, n.DefaultFormat)}");
+        foreach (var f in schema.Fields)
+        {
+            if (f.Type == FieldTypes.Bool) continue;
+            var v = vars.TryGetValue(f.Key, out var vv) ? TemplateString.FormatValue(vv.Value, vv.DefaultFormat) : "";
+            if (v.Length > 0) lines.Add($"{f.Key}: {v}");
+        }
+        foreach (var (key, get) in conditionData)
+        {
+            var v = get(vars);
+            if (v.Length > 0) lines.Add($"{key}: {v}");
+        }
+        return string.Join("\n", lines);
+    }
+
+    private static void ValidateRecord(string key, ConditionDef def, ConditionRecord rec, ConditionLibrary library,
+                                       string path, ExpansionResult res, int depth)
+    {
+        if (depth > 4) return;
+        foreach (var f in def.Fields)
+        {
+            var where = $"{path} › {f.DisplayLabel}";
+            if (f.Type == FieldKinds.Items)
+            {
+                var child = f.Condition is null ? null : library.Find(f.Condition);
+                if (child is null) { res.AddError(key, $"{where}: uses the condition '{f.Condition}', which isn't in the library."); continue; }
+                var items = rec.Items(f.Key);
+                if (items.Count < f.MinItems) res.AddError(key, $"{where}: add at least {f.MinItems}.");
+                if (f.MaxItems is int max && items.Count > max) res.AddError(key, $"{where}: at most {max}.");
+                for (var i = 0; i < items.Count; i++)
+                    ValidateRecord(key, child, items[i], library, $"{path} › {child.DisplayName} {i + 1}", res, depth + 1);
+                foreach (var dup in child.Fields.Where(cf => cf.Unique))
+                {
+                    var taken = items.Select(it => it.Text(dup.Key)).Where(t => t.Length > 0).GroupBy(t => t).FirstOrDefault(g => g.Count() > 1);
+                    if (taken is not null) res.AddError(key, $"{where}: two have the same {dup.DisplayLabel.ToLowerInvariant()} ({taken.Key}).");
+                }
+                continue;
+            }
+            var v = rec.Text(f.Key).Trim();
+            if (f.Required && v.Length == 0) res.AddError(key, $"{where} is required.");
+            if (v.Length > 0 && f.MaxLength is int ml && v.Length > ml && f.ShortFor(v).Length > ml) res.AddError(key, $"{where}: '{v}' is longer than {ml} characters.");
+            if (v.Length > 0 && f.Type == FieldKinds.Dropdown && !f.AllowCustom && f.Options.All(o => o.Value != v))
+                res.AddError(key, $"{where}: '{v}' isn't one of the allowed values.");
+        }
+    }
+
     private static List<(string Key, ConditionDef Def, bool Enabled)> ResolveConditions(
         LabelSchema schema, FieldValues values, ConditionLibrary library, ExpansionResult res)
     {
@@ -183,6 +278,15 @@ public static class JobExpander
             if (!enabled) continue;
 
             var name = def.DisplayName;
+            if (def.HasFields)
+            {
+                var recs = def.IsSet ? values.SetRecords(key) : new List<ConditionRecord> { values.Record(key) };
+                if (def.IsSet && recs.Count == 0) res.AddError(key, $"{name}: add at least one.");
+                if (def.MaxItems is int mx && recs.Count > mx) res.AddError(key, $"{name}: at most {mx}.");
+                for (var i = 0; i < recs.Count; i++)
+                    ValidateRecord(key, def, recs[i], library, def.IsSet ? $"{name} {i + 1}" : name, res, 0);
+                continue;
+            }
             var entries = def.IsSet ? values.SetValues(key).Select(v => v.Trim()).ToList()
                                     : new List<string> { (values[key] as string ?? "").Trim() };
             if (def.IsSet)

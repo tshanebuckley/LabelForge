@@ -36,6 +36,8 @@ public sealed class JobPage : TabView
     private readonly VerticalStackLayout _detailsHost = new();
     private readonly VerticalStackLayout _conditionsHost = new() { Spacing = 12 };
     private readonly Label _templateInfo = Theme.Secondary("");
+    private readonly VerticalStackLayout _onLabelHost = new() { Spacing = 4 };
+    private readonly Border _onLabelCard;
     // right column
     private readonly VerticalStackLayout _right = new() { Spacing = 12, Padding = new Thickness(0, 0, Theme.ScrollGutter, 24) };
     private readonly FlexLayout _stats = Theme.Wrap();
@@ -104,6 +106,17 @@ public sealed class JobPage : TabView
             Spacing = 12,
             Children = { Theme.SectionTitle("Label details"), _templateInfo, _detailsHost },
         }));
+        _onLabelCard = Theme.Card(new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                Theme.SectionTitle("On the label"),
+                Theme.Secondary("Choose what's printed. Lines you switch off are still saved in the QR code when it's on."),
+                _onLabelHost,
+            },
+        });
+        _left.Add(_onLabelCard);
         _left.Add(new Grid
         {
             ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
@@ -269,14 +282,56 @@ public sealed class JobPage : TabView
         _templateInfo.Text = (string.IsNullOrWhiteSpace(_schema.Description) ? "" : _schema.Description + "\n") +
                              $"{g.TapeWidthMm:0.##} mm tape · {length}";
 
-        _form = new DynamicForm(_schema, _values);
+        _form = new DynamicForm(_schema, _values, skipKeys: _schema.Qr?.ShowIf is { } qk ? new[] { qk } : null);
         _form.Changed += QueueReplan;
         _detailsHost.Children.Clear();
         if (_schema.Fields.Count > 0) _detailsHost.Add(_form);
         else _detailsHost.Add(Theme.Secondary("This template has no other inputs."));
 
         BuildConditionSections();
+        BuildOnLabel();
         Replan();
+    }
+
+    /// <summary>Switches for toggleable lines and the QR code.</summary>
+    private void BuildOnLabel()
+    {
+        _onLabelHost.Children.Clear();
+        if (_schema is null || _values is null) return;
+        var any = false;
+        for (var i = 0; i < _schema.Lines.Count; i++)
+        {
+            var line = _schema.Lines[i];
+            if (!line.Toggle) continue;
+            var id = FieldValues.LineId(_schema, i);
+            any = true;
+            _onLabelHost.Add(SwitchRow(line.Label ?? line.Text, !_values.HiddenLines.Contains(id), on =>
+            {
+                if (on) _values.HiddenLines.Remove(id); else _values.HiddenLines.Add(id);
+                QueueReplan();
+            }));
+        }
+        if (_schema.Qr?.ShowIf is { } qrKey && _schema.Fields.FirstOrDefault(f => f.Key == qrKey) is { } qrField)
+        {
+            any = true;
+            var note = _schema.Qr.Content == "all" ? " (all details)" : "";
+            _onLabelHost.Add(SwitchRow(qrField.DisplayLabel + note, _values[qrKey] is true, on => { _values[qrKey] = on; QueueReplan(); }));
+        }
+        _onLabelCard.IsVisible = any;
+    }
+
+    private static Grid SwitchRow(string text, bool on, Action<bool> changed)
+    {
+        var sw = new Switch { IsToggled = on, VerticalOptions = LayoutOptions.Center };
+        sw.SetAppThemeColor(Switch.OnColorProperty, Theme.Primary.L, Theme.Primary.D);
+        SemanticProperties.SetDescription(sw, text);
+        sw.Toggled += (_, e) => changed(e.Value);
+        var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, MinimumHeightRequest = Theme.Touch };
+        var label = Theme.Body(text);
+        label.VerticalOptions = LayoutOptions.Center;
+        g.Add(label, 0, 0);
+        g.Add(sw, 1, 0);
+        return g;
     }
 
     private void BuildConditionSections()
@@ -304,7 +359,7 @@ public sealed class JobPage : TabView
                 }));
                 continue;
             }
-            var section = new ConditionSection(def, key, _values, removable: r.Optional);
+            var section = new ConditionSection(def, key, _values, removable: r.Optional, library: library);
             section.Changed += QueueReplan;
             section.RemoveRequested += k =>
             {

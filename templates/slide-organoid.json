@@ -1,0 +1,44 @@
+// Organoid slide: shared info + up to three sections (L/M/R), each with its stains.
+{
+  "schemaVersion": 1,
+  "id": "slide-organoid",
+  "name": "Organoid slide (sections & stains)",
+  "description": "Slide number, cell line, organoid type and age, then one line per section, e.g. \"L: SOX2-Red|PAX6-Green\". Optional QR code with every detail (dilutions, hosts).",
+  "label": {
+    "tapeWidthMm": 19.05,
+    "usePrinterTapeWidth": true,
+    "lengthMode": "auto",
+    "minLengthMm": 12,
+    "maxLengthMm": 25,
+    "marginMm": 0.7,
+    "lineSpacing": 1.05,
+    "condensed": true,
+    "minFontMm": 1.4,
+    "maxFontMm": 2.8,
+    "cutGuides": "ticks",
+    "cutBetween": "none",
+    "maxStripMm": 400
+  },
+  "conditions": [
+    { "ref": "cell_line" },
+    { "ref": "organoid_type" },
+    { "ref": "organoid_age" },
+    { "ref": "panel" }
+  ],
+  "fields": [
+    { "key": "slides", "type": "integer", "label": "Slides per panel", "default": 1, "min": 1, "max": 50 },
+    { "key": "start", "type": "integer", "label": "First slide number", "default": 1, "min": 0, "max": 99999, "format": "000" },
+    { "key": "date", "type": "date", "label": "Date", "default": "today", "format": "yyMMdd" },
+    { "key": "qr", "type": "bool", "label": "Add QR code with all details", "default": false }
+  ],
+  "repeat": {
+    "axes": [ { "name": "rep", "from": 1, "to": "slides" } ],
+    "counter": { "name": "n", "start": "start", "step": 1 }
+  },
+  "lines": [
+    { "id": "number", "label": "Slide number & date", "toggle": true, "text": "#{n} {date}", "size": 1.1, "bold": true },
+    { "id": "sample", "label": "Cell line, type & age", "toggle": true, "text": "{cell_line} {organoid_type|short} {organoid_age}", "size": 1.0 },
+    { "id": "sections", "label": "Sections & stains", "toggle": true, "forEach": "panel.sections", "text": "{position|short}: {stains}", "size": 1.0 }
+  ],
+  "qr": { "content": "all", "showIf": "qr", "sizeMm": 12 }
+}

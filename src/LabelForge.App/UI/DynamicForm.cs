@@ -17,13 +17,15 @@ public sealed class DynamicForm : VerticalStackLayout
     public FieldValues Values { get; }
     public event Action? Changed;
 
-    public DynamicForm(LabelSchema schema, FieldValues values)
+    public DynamicForm(LabelSchema schema, FieldValues values, IEnumerable<string>? skipKeys = null)
     {
         Values = values;
         Spacing = 16;
+        var skip = new HashSet<string>(skipKeys ?? Array.Empty<string>());
 
         foreach (var f in schema.Fields)
         {
+            if (skip.Contains(f.Key)) continue; // shown elsewhere (e.g. the QR switch in "On the label")
             if (f.Type == FieldTypes.List)
             {
                 // Legacy list fields get the same row editor as set conditions (no free-text blocks).
