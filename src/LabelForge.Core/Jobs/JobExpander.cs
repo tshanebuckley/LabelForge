@@ -329,10 +329,11 @@ public static class JobExpander
     }
 
     /// <summary>"45", "2.5" (or already prefixed, "d45") count as numbers.</summary>
-    private static bool IsNumber(string v, string? prefix)
+    public static bool IsNumber(string v, string? prefix)
     {
         if (!string.IsNullOrEmpty(prefix) && v.StartsWith(prefix, StringComparison.Ordinal)) v = v[prefix.Length..];
-        return double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && d >= 0;
+        // "0.1" and "0,1" both count (phones in comma-decimal regions); the value prints as typed.
+        return double.TryParse(v.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && d >= 0;
     }
 
     private static bool IsReferenced(LabelSchema s, string key) =>

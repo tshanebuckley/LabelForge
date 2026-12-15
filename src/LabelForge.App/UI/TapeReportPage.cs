@@ -97,14 +97,15 @@ public sealed class TapeReportPage : ContentPage
             var entry = new Entry
             {
                 Keyboard = Keyboard.Numeric, Placeholder = inches ? "e.g. 25" : "e.g. 7.62",
-                Text = stats.EnteredLengthMm is { } en ? (inches ? (en / 304.8).ToString("0.##", CultureInfo.CurrentCulture) : (en / 1000).ToString("0.##", CultureInfo.CurrentCulture)) : "",
+                Text = stats.EnteredLengthMm is { } en ? (inches ? (en / 304.8).ToString("0.##", CultureInfo.InvariantCulture) : (en / 1000).ToString("0.##", CultureInfo.InvariantCulture)) : "",
             };
             var status = Theme.Secondary("");
             var save = Theme.Tonal("Use this length", Theme.Icons.Save);
             save.Clicked += (_, _) =>
             {
                 if (string.IsNullOrWhiteSpace(entry.Text)) { _tape.SetEnteredLength(null); Build(); return; }
-                if (!double.TryParse(entry.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var v) || v <= 0 || v > (inches ? 500 : 150))
+                // Accept "7.62" and "7,62" whatever the phone's region.
+                if (!double.TryParse(entry.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || v <= 0 || v > (inches ? 500 : 150))
                 {
                     status.Text = inches ? "Enter the roll length in feet, e.g. 25." : "Enter the roll length in metres, e.g. 7.62.";
                     status.Fg(Theme.Error);

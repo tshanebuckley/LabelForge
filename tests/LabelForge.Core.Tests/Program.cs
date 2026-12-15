@@ -721,6 +721,14 @@ Test("saved templates contain only real settings", () =>
     Eq("auto", back.Qr!.Placement); True(back.Qr.Omit!.Contains("rep"), "omit kept"); Eq<double?>(null, back.Qr.SizeMm, "automatic size kept");
 });
 
+
+Test("numbers typed with a decimal comma are accepted", () =>
+{
+    True(JobExpander.IsNumber("0,1", "MOI "), "0,1");
+    True(JobExpander.IsNumber("MOI 0.5", "MOI "), "prefix typed too");
+    True(!JobExpander.IsNumber("abc", null), "text rejected");
+});
+
 // Export display lists for visual inspection (rendered by tools/render_preview.py).
 var outDir = Path.Combine(Directory.GetCurrentDirectory(), "preview-out");
 Directory.CreateDirectory(outDir);

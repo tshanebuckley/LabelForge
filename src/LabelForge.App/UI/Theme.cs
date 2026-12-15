@@ -322,10 +322,14 @@ public static class Theme
         ShowHint();
         entry.TextChanged += (_, a) =>
         {
-            if (!double.TryParse(a.NewTextValue, System.Globalization.NumberStyles.Float, inv, out var v) || v < min || v > max) return;
+            // Accept "0.5" and "0,5" whatever the phone's region.
+            var t = (a.NewTextValue ?? "").Trim().Replace(',', '.');
+            if (!double.TryParse(t, System.Globalization.NumberStyles.Float, inv, out var v) || v < min || v > max) return;
             set(Math.Round(v, 2));
             ShowHint();
         };
+        // A value that was out of range or unreadable isn't used; show the value that is.
+        entry.Unfocused += (_, _) => entry.Text = get().ToString(format, inv);
         string Next(int dir) => Math.Clamp(Math.Round(get() + dir * step, 2), min, max).ToString(format, inv);
         var minus = Icon("\ue15b", $"Decrease {label.ToLowerInvariant()}");
         var plus = Icon(Icons.Add, $"Increase {label.ToLowerInvariant()}");

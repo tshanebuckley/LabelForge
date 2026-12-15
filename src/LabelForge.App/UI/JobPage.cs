@@ -333,6 +333,7 @@ public sealed class JobPage : TabView
         _suppressPicker = true;
         try { _templatePicker.SelectedIndex = idx; }
         finally { _suppressPicker = false; }
+        _currentRunId = _currentRunName = null; // fresh values for a template = a new run, never an update of the last one
         LoadTemplate(_entries[idx].Id);
     }
 

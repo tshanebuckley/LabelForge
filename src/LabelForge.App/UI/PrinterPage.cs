@@ -266,7 +266,7 @@ public sealed class PrinterPage : TabView
         var e = new Entry { Text = initial.ToString(CultureInfo.InvariantCulture), Keyboard = Keyboard.Numeric, WidthRequest = 120, HorizontalOptions = LayoutOptions.Start };
         e.TextChanged += (_, a) =>
         {
-            if (double.TryParse(a.NewTextValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v >= 0) set(v);
+            if (double.TryParse((a.NewTextValue ?? "").Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v >= 0) set(v);
         };
         return e;
     }
