@@ -932,6 +932,7 @@ public sealed class JobPage : TabView
                     if (_busy) continue;
                     png = await BradyPreviewAsync(strip);
                     if (generation != _previewGeneration) return; // the plan changed meanwhile
+                    if (_busy) { host.Content = PreviewNote("Printing… Brady's preview is available afterwards.", w, h); continue; } // refused during the job: ask again after it
                     _bradyPreviews[strip] = png;
                     if (!_bradyView) { host.Content = ours; return; }
                 }
@@ -1137,6 +1138,7 @@ public sealed class JobPage : TabView
         PrintResult result;
         try { result = await _printer.PrintAsync(plan, progress); }
         finally { _busy = false; UpdatePrintButton(); }
+        if (_bradyView) ShowPreviewMode(); // previews skipped while printing
         _printer.RefreshStatus();
         _tape.EndPrint(result.Success ? est : 0); // count this job's tape, then read the new percentage
         if (!result.Success) { UpdateStatus(); await DisplayAlert("Print failed", result.Message, "OK"); }
@@ -1217,7 +1219,11 @@ public sealed class JobPage : TabView
             _busy = false; UpdatePrintButton(); UpdateStatus();
             return await OfferDetails("Couldn't save the label pages", ex.Message);
         }
-        finally { _busy = false; UpdatePrintButton(); }
+        finally
+        {
+            _busy = false; UpdatePrintButton();
+            if (_bradyView) ShowPreviewMode(); // previews skipped while saving
+        }
         return Build();
     }
 

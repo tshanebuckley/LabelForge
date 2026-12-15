@@ -139,7 +139,13 @@ public sealed class GitHubLibraryService
             var list = await SendAsync(HttpMethod.Get, url, null, ct) as JsonArray;
             return LabelPages.NextCount((list ?? new JsonArray()).OfType<JsonObject>().Select(o => o["name"]?.ToString() ?? ""));
         }
-        catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict) { return 1; } // first print of the day (or an empty repository)
+        catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict)
+        {
+            // No folder for today yet (or an empty repository) — unless the repository itself can't be seen, in
+            // which case the count is unknown, not 1. (That call throws with an explanation.)
+            if (e.StatusCode == HttpStatusCode.NotFound) await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Repo}", null, ct);
+            return 1;
+        }
     }
 
     /// <summary>True if the library repository is private (scanned links then need a GitHub sign-in to open).</summary>
