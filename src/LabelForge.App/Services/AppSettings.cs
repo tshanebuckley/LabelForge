@@ -10,8 +10,11 @@ public sealed class AppSettings
     /// </summary>
     public int RotationDegrees
     {
-        get => Preferences.Get(nameof(RotationDegrees), 90);
-        set => Preferences.Set(nameof(RotationDegrees), value);
+        // v1.0.9: new key with 0° default. Brady's SDK lays a bitmap's width along the tape and its height across it
+        // (page length = width / height × printable width), so the readable picture goes unturned. Earlier versions
+        // turned it 90°, which the SDK squeezed into a tiny block; the old setting is deliberately not carried over.
+        get => Preferences.Get("RotationDegrees.v2", 0);
+        set => Preferences.Set("RotationDegrees.v2", value);
     }
 
     /// <summary>Tape the printer feeds or cuts off per job (lead-in/trailer). Only used for the estimate; measure yours.</summary>
@@ -68,8 +71,10 @@ public sealed class AppSettings
     /// <summary>Send explicit sizes (mm) to PrintAsync. Turn off to let the SDK size the label from the printer's settings.</summary>
     public bool SendExplicitSize
     {
-        get => Preferences.Get(nameof(SendExplicitSize), true);
-        set => Preferences.Set(nameof(SendExplicitSize), value);
+        // v1.0.9: off by default (new key). Brady's own sizing derives the label length from the picture's shape, which
+        // is exact once the picture is cropped to the printable band; the explicit-size call's meaning is unclear.
+        get => Preferences.Get("SendExplicitSize.v2", false);
+        set => Preferences.Set("SendExplicitSize.v2", value);
     }
 
     /// <summary>Tape width of the desktop simulated printer (mm). 12.7 = 1/2 in, 19.05 = 3/4 in, 25.4 = 1 in.</summary>

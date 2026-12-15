@@ -890,13 +890,8 @@ public sealed class JobPage : TabView
             var dpi = _printer.Dpi;
             var rotation = _settings.RotationDegrees;
             var style = _settings.PrintImageStyle;
-            var png = await Task.Run(() =>
-            {
-                using var bmp = _renderer.Render(strip, dpi);
-                using var turned = StripRenderer.Rotate(bmp, rotation is 0 or 270 ? rotation : 90);
-                using var finished = StripRenderer.Finish(turned, style);
-                return StripRenderer.ToPng(finished);
-            });
+            var band = _printer.PrintableWidthMm;
+            var png = await Task.Run(() => PrintJobBuilder.StripPng(strip, _renderer, dpi, rotation, style, band, out _, out _));
             return await _printer.PrinterPreviewAsync(png);
         }
         catch { return null; }

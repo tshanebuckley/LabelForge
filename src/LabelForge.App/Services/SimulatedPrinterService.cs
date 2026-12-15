@@ -110,7 +110,7 @@ public sealed class SimulatedPrinterService : IPrinterService
         try
         {
             progress?.Report("Rendering (simulated print)…");
-            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle));
+            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle, PrintableWidthMm));
             var dir = Path.Combine(OutputRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
             Directory.CreateDirectory(dir);
 

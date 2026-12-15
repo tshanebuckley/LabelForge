@@ -123,10 +123,10 @@ foreach (var (name, setup) in new (string, Action<LabelSchema>)[]
     v3["cell_line"] = "H9"; v3["organoid_type"] = "Cortical"; v3["organoid_age"] = "45";
     var st3 = v3.SetRecords("panel")[0].Items("sections")[0].Items("stains")[0];
     st3.Values["target"] = "SOX2"; st3.Values["color"] = "Red"; st3.Values["dilution"] = "500"; st3.Values["host"] = "Rabbit";
-    var p3 = PrintPlanner.Build(sc, JobExpander.Expand(sc, v3, today, lib).Labels, v3, 19.05, measurer, 12, new PrinterLimits(15.75, 203));
+    var p3 = PrintPlanner.Build(sc, JobExpander.Expand(sc, v3, today, lib).Labels, v3, 19.05, measurer, 12, new PrinterLimits(16.0, 203));
     foreach (var (style, _) in StripRenderer.ImageStyles.All)
     {
-        var job = PrintJobBuilder.Build(p3, renderer, 203, 90, style)[0];
+        var job = PrintJobBuilder.Build(p3, renderer, 203, 0, style, 16.0)[0];
         var png = job.PngImages[0];
         using var codec = SkiaSharp.SKCodec.Create(new SkiaSharp.SKMemoryStream(png));
         var info = new SkiaSharp.SKImageInfo(codec.Info.Width, codec.Info.Height, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Unpremul);
@@ -136,7 +136,12 @@ foreach (var (name, setup) in new (string, Action<LabelSchema>)[]
         double ink = px.Count(c => c.Alpha > 127 && c.Red < 128) / (double)px.Length;
         double clear = px.Count(c => c.Alpha < 128) / (double)px.Length;
         double grey = px.Count(c => c.Red is > 20 and < 235) / (double)px.Length;
-        Console.WriteLine($"image {style}: {job.ImageWidthPx}x{job.ImageHeightPx}, ink {ink:P1}, transparent {clear:P1}, grey {grey:P2}, PNG alpha {codec.Info.AlphaType}");
+        Console.WriteLine($"image {style}: {job.ImageWidthPx}x{job.ImageHeightPx} (SDK length = {job.ImageWidthPx / (double)job.ImageHeightPx * 16.0:0.0} mm for {job.LabelLengthInches * 25.4:0.0} mm), ink {ink:P1}, transparent {clear:P1}, grey {grey:P2}, PNG alpha {codec.Info.AlphaType}");
         File.WriteAllBytes(Path.Combine(outDir, $"sent-{style}.png"), png);
+        if (style == StripRenderer.ImageStyles.Standard)
+        {
+            var old = PrintJobBuilder.Build(p3, renderer, 203, 90, style)[0];
+            Console.WriteLine($"    old 90° image {old.ImageWidthPx}x{old.ImageHeightPx}: SDK would print {old.ImageWidthPx / (double)old.ImageHeightPx * 16.0:0.0} mm long with the label squeezed to {16.0 / old.ImageHeightPx * old.ImageWidthPx:0.0}×16 mm");
+        }
     }
 }

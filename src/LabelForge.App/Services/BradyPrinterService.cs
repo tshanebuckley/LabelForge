@@ -331,7 +331,7 @@ public sealed class BradyPrinterService : IPrinterService
         _printing = true;
         try
         {
-            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle));
+            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle, PrintableWidthMm));
             for (var g = 0; g < jobs.Count; g++)
             {
                 var job = jobs[g];

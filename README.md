@@ -100,9 +100,11 @@ arguments. The real Android adapter uses the same job-building code (`Services/P
 
 1. **Printer tab → Find printer → Connect.** The status line shows the loaded tape (e.g. "19.05 mm tape").
 2. **Print calibration label.** It should read upright, with TOP EDGE at the top of the tape, and be 30 mm long.
-   - Upside down: switch **Rotation** between 90° and 270° and print again. Brady sizes the image's width across
-     the tape, so strips are always turned a quarter turn; which way depends on how the M511 feeds.
-   - Wrong length: turn off **Send explicit size**.
+   - LabelForge sends the label as you read it (Rotation 0°, the default since 1.0.9): Brady's SDK lays a
+     picture's width along the tape and fits its height to the printable width, working out the length from the
+     picture's shape. On the M211 the picture is cut to the 16 mm the printer can print, so nothing is rescaled.
+   - Upside down: Rotation 180°. Sideways, squashed or tiny: try 90° or 270° (Compare shows Brady's preview of each).
+   - Wrong length: try switching **Send explicit size** on (off by default since 1.0.9).
    - Measure the total tape that came out, subtract 30 mm, and enter the result as **Lead-in per job** so the
      estimates are accurate.
 3. **Print tab:** pick a template, fill in the form, check the preview, press **Ctrl+P**.
@@ -244,9 +246,9 @@ If it isn't found or won't connect:
 - Don't pair the printer in Android's Bluetooth settings (Brady advises against it); if it's listed there, Forget it.
 - Still stuck: Printer tab → **Connection log** → *Copy log*, and send it along with what you tried.
 
-**Prints come out black, blank, small or garbled (Brady Printer Preview).** Brady's printer software sizes and turns LabelForge's picture of each label by its own rules. A print that is only a small black block usually means the picture was turned the wrong way and shrunk to fit. Printer tab → *Brady Printer Preview* → **Compare with the printer's preview** shows Brady's own preview of the calibration label for each way of turning it (90°, 270°, 0°), without using tape: tap **Use this** under the one that reads TOP EDGE along the label, then print the calibration label. If the print still differs from the preview, try switching *Send explicit size* off. If every preview is black, try another *image coding* (pure black and white, black on transparent).
+**Prints come out black, blank, small or garbled (Brady Printer Preview).** Brady's printer software sizes and turns LabelForge's picture of each label by its own rules. A print that is only a small black block usually means the picture was turned the wrong way and shrunk to fit. Printer tab → *Brady Printer Preview* → **Compare with the printer's preview** shows Brady's own preview of the calibration label for each way of turning it (0°, 180°, 90°, 270°), without using tape: tap **Use this** under the one that reads TOP EDGE along the label, then print the calibration label. If the print still differs from the preview, try switching *Send explicit size* off. If every preview is black, try another *image coding* (pure black and white, black on transparent).
 
-**M211 limits.** It prints at 203 dpi and covers only the middle 15.75 mm of 19 mm tape. LabelForge keeps text and QR codes inside that band and sizes QR cells in whole printer dots; an all-details QR code is too dense for it (the preview warns), so use a QR link (below) or the short QR text.
+**M211 limits.** It prints at 203 dpi and covers only the middle 16 mm (0.63 in, Brady's SDK limit) of 19 mm tape. LabelForge keeps text and QR codes inside that band and sizes QR cells in whole printer dots; an all-details QR code is too dense for it (the preview warns), so use a QR link (below) or the short QR text.
 
 ## QR codes on small labels
 

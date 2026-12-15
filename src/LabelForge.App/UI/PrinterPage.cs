@@ -16,7 +16,7 @@ public sealed class PrinterPage : TabView
     private readonly StripRenderer _renderer;
     private readonly VerticalStackLayout _compareHost = new() { Spacing = 8 };
     private readonly Picker _rotation = new() { Title = "Rotation" };
-    private static readonly int[] Rotations = { 90, 270, 0 };
+    private static readonly int[] Rotations = { 0, 180, 90, 270 };
 
     private readonly VerticalStackLayout _connection = new() { Spacing = 10 };
     private readonly Label _logText = new() { FontFamily = "monospace", FontSize = 12, LineBreakMode = LineBreakMode.WordWrap };
@@ -36,7 +36,7 @@ public sealed class PrinterPage : TabView
 
         // Settings
         var rotation = _rotation;
-        rotation.ItemsSource = Rotations.Select(r => r == 0 ? "0° (as read)" : $"{r}°").ToList();
+        rotation.ItemsSource = Rotations.Select(r => r == 0 ? "0° (as read, recommended)" : $"{r}°").ToList();
         rotation.SelectedIndex = Math.Max(0, Array.IndexOf(Rotations, _settings.RotationDegrees));
         rotation.SelectedIndexChanged += (_, _) => { if (rotation.SelectedIndex >= 0) _settings.RotationDegrees = Rotations[rotation.SelectedIndex]; };
 
@@ -63,14 +63,14 @@ public sealed class PrinterPage : TabView
                     SimulatorSettings(),
 
                     Header("Calibration"),
-                    Note("Print this once after setup. It should read upright with TOP EDGE at the top of the tape and measure 30 mm. If it's upside down, switch Rotation between 90° and 270° and print again. If it's small, squashed or sideways, use Compare below. If it isn't 30 mm long, try turning off \"Send explicit size\"."),
+                    Note("Print this once after setup. It should read upright with TOP EDGE at the top of the tape and measure 30 mm. If it's upside down, switch Rotation between 0° and 180° and print again. If it's small, squashed or sideways, use Compare below. If it isn't 30 mm long, try switching \"Send explicit size\" on."),
                     calibrate,
-                    Labeled("Turn the image before sending (if the print is small, squashed or sideways, try another: Compare below shows all three)", rotation),
+                    Labeled("Turn the image before sending (0° = as read; Brady lays the picture's width along the tape)", rotation),
                     Labeled("Send explicit size (mm) with each job", new HorizontalStackLayout { Children = { explicitSize, new Label { Text = "On", VerticalOptions = LayoutOptions.Center } } }),
                     Labeled("Resolution override (dpi, 0 = printer's own: M211 203, M511 300)", NumberEntry(_settings.DpiOverride, v => _settings.DpiOverride = (int)v)),
 
                     Header("Brady Printer Preview"),
-                    Note("Brady's printer software sizes and turns LabelForge's picture of the label by its own rules. A print that is only a small black block usually means the picture was turned the wrong way and shrunk to fit. \"Compare\" shows Brady's own preview of the calibration label for each way of turning it, without printing: tap \"Use this\" under the one that reads TOP EDGE along the label and fills it, then print the calibration label. If every preview is black, try another image coding. Copy the connection log above if nothing works."),
+                    Note("Brady's printer software sizes and turns LabelForge's picture of the label by its own rules. A print that is only a small black block means the picture was turned a quarter turn and shrunk to fit (Brady works out the label length from the picture's width ÷ height): use 0° or 180°. \"Compare\" shows Brady's own preview of the calibration label for each way of turning it, without printing: tap \"Use this\" under the one that reads TOP EDGE along the label and fills it, then print the calibration label. If every preview is black, try another image coding. Copy the connection log above if nothing works."),
                     Labeled("Image coding", style),
                     compare,
                     _compareHost,
@@ -272,7 +272,7 @@ public sealed class PrinterPage : TabView
             var style = _settings.PrintImageStyle;
             foreach (var rot in Rotations)
             {
-                var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, _printer.Dpi, rot, style));
+                var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, _printer.Dpi, rot, style, _printer.PrintableWidthMm));
                 var png = jobs[0].PngImages[0];
                 var preview = await _printer.PrinterPreviewAsync(png);
                 var use = Theme.Outlined(_settings.RotationDegrees == rot ? "In use" : "Use this", Theme.Icons.Check);

@@ -24,11 +24,12 @@ public static class PrinterModels
 
     /// <summary>
     /// Width the print head covers across the tape, in mm (Brady spec sheets). On 19 mm tape the M211 prints only the
-    /// middle 15.75 mm (0.62 in), so text and QR codes must stay inside it. Null = no known limit (the whole tape).
+    /// middle 16 mm (Brady's SDK caps the M211's print width at 0.63 in), so text and QR codes must stay inside it.
+    /// Images are cropped to this band before sending, so the SDK prints them 1:1. Null = no known limit.
     /// </summary>
     public static double? MaxPrintWidthMm(string? model) => model switch
     {
-        { } m when m.StartsWith("M211", StringComparison.OrdinalIgnoreCase) || m.StartsWith("M210", StringComparison.OrdinalIgnoreCase) => 15.75,
+        { } m when m.StartsWith("M211", StringComparison.OrdinalIgnoreCase) || m.StartsWith("M210", StringComparison.OrdinalIgnoreCase) => 16.0,
         _ => null,
     };
 }
