@@ -32,6 +32,7 @@ public sealed class SimulatedPrinterService : IPrinterService
     public string? Model => IsConnected ? "M511" : null;
     public double? PrintableWidthMm => null;
     public string? PrintableWidthSource => null;
+    public string? SupplyColors => null;
     public string? Alert => null;
     public string? LastPrinterName => null;
     public IReadOnlyList<string> Log { get; } = new List<string> { "Simulated printer: no Bluetooth on this build." };

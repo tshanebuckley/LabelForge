@@ -122,6 +122,7 @@ public sealed class PrinterPage : TabView
             card.Add(Heading(Theme.Icons.Check, $"Connected to {_printer.PrinterName ?? "the printer"}", Theme.Primary));
             var facts = new List<string>();
             if (_printer.TapeWidthMm is { } w) facts.Add($"Tape: {_printer.SupplyName ?? "loaded"}, {w:0.##} mm wide");
+            if (_printer.SupplyColors is { } colors) facts.Add($"Reported {colors}");
             if (_printer.PrintableWidthMm is { } pw) facts.Add($"Prints the middle {pw:0.##} mm ({_printer.PrintableWidthSource}); labels are sized to fit it.");
             else if (_printer.TapeWidthMm is null) facts.Add("The printer didn't report the tape width: labels use the template's tape width.");
             if (_printer.IsDieCut == true) facts.Add("Die-cut labels are loaded: their size is set by the label, not this app.");

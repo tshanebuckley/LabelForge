@@ -74,6 +74,8 @@ public interface IPrinterService : INotifyPropertyChanged
     double? PrintableWidthMm { get; }
     /// <summary>Where the printable width comes from ("reported by the printer", "M211 limit"), if there is one.</summary>
     string? PrintableWidthSource { get; }
+    /// <summary>The tape and print colours the printer reports (ARGB), for diagnosing solid-black prints.</summary>
+    string? SupplyColors { get; }
 
     Task StartDiscoveryAsync();
     void StopDiscovery();

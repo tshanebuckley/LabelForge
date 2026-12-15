@@ -61,6 +61,7 @@ public sealed class BradyPrinterService : IPrinterService
     public bool IsConnecting { get; private set; }
     private bool _printing; // a job is being sent: previews must not load other images into the SDK
     private string? _lastSupplyFacts; // logged when they change
+    public string? SupplyColors { get; private set; }
     public string? Model { get; private set; }
     /// <summary>
     /// The width the printer prints across the tape. From the printer's own report (tape width minus its offset to
@@ -321,6 +322,13 @@ public sealed class BradyPrinterService : IPrinterService
             ReportedPrintableMm = TapeWidthMm is { } tw && left is { } l && l > 0 && l < tw / 3 ? Math.Round(tw - 2 * l, 2) : null;
             var supplyFacts = FormattableString.Invariant(
                 $"Supply: width {rawWidth?.ToString("0.###") ?? "?"} (→ {TapeWidthMm?.ToString("0.##") ?? "?"} mm), height {height?.ToString("0.###") ?? "?"}, left offset {left?.ToString("0.###") ?? "?"}, vertical offset {vertical?.ToString("0.###") ?? "?"}, pre-sized {_sdk.IsSupplyPreSized?.ToString() ?? "?"}, dimensions \"{_sdk.SupplyDimensions ?? "?"}\" → printing {PrintableWidthMm?.ToString("0.##") ?? "the whole"} mm across ({PrintableWidthSource ?? "whole tape"}).");
+            // Brady's raster step inks every pixel that differs from the tape colour it reports (exact ARGB match), so
+            // an odd tape colour (e.g. not fully opaque) prints the whole label black. Logged for diagnosis.
+            string Argb(System.Drawing.Color? c) => c is { } v ? $"#{v.A:X2}{v.R:X2}{v.G:X2}{v.B:X2}" : "none";
+            string tapeColor = "?", inkColor = "?", ribbon = "?", thermal = "?";
+            try { tapeColor = Argb(_sdk.SupplyColor); inkColor = Argb(_sdk.RibbonColor); ribbon = _sdk.RibbonName ?? "none"; thermal = _sdk.IsSupplyDirectThermal?.ToString() ?? "?"; } catch { }
+            SupplyColors = $"tape colour {tapeColor}, print colour {inkColor}";
+            supplyFacts += $" Colours: tape {tapeColor}, ink/ribbon {inkColor} ({ribbon}), direct thermal {thermal}.";
             if (supplyFacts != _lastSupplyFacts) { _lastSupplyFacts = supplyFacts; Note(supplyFacts); }
             IsDieCut = _sdk.IsSupplyPreSized;
             BatteryPercent = _sdk.BatteryLevelPercentage;
