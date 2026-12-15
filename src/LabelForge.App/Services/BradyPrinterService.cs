@@ -51,91 +51,186 @@ public sealed class BradyPrinterService : IPrinterService
     public int Dpi { get; private set; } = 300;
     public IReadOnlyList<PrinterInfo> Discovered => _discovered;
 
+    // ---- connection log (Printer tab → Connection log), so problems can be reported exactly ----
+    private readonly List<string> _log = new();
+    public IReadOnlyList<string> Log => _log;
+    public bool IsConnecting { get; private set; }
+    public string? LastPrinterName { get { try { return _sdk.LastConnectedPrinterName; } catch { return null; } } }
+
+    private void Note(string text)
+    {
+        _log.Add($"{DateTime.Now:HH:mm:ss} {text}");
+        if (_log.Count > 300) _log.RemoveRange(0, _log.Count - 300);
+        Changed(nameof(Log));
+    }
+
+    private static string Describe(Exception ex)
+    {
+        var parts = new List<string>();
+        for (var e = ex; e is not null; e = e.InnerException) parts.Add($"{e.GetType().Name}: {e.Message}");
+        return string.Join(" ← ", parts);
+    }
+
+    // Printers come from the "discovered" event (as in Brady's own sample) and from the SDK's list, keyed by name + type.
+    private readonly Dictionary<string, DiscoveredPrinterInformation> _seen = new();
+    private static string Key(DiscoveredPrinterInformation p) => $"{p.Name}|{p.ConnectionType}";
+    private static string Friendly(object type) => type.ToString()?.ToLowerInvariant() switch
+    {
+        { } t when t.Contains("ble") || t.Contains("blue") => "Bluetooth",
+        { } t when t.Contains("wifi") || t.Contains("wi-fi") => "Wi-Fi",
+        { } t => t,
+        _ => "?",
+    };
+    private CancellationTokenSource? _scanTimeout;
+
     public async Task StartDiscoveryAsync()
     {
-        if (!await EnsurePermissionsAsync()) return; // the status says what's missing
+        Note($"Search started. Android {Android.OS.Build.VERSION.Release} (API {(int)Android.OS.Build.VERSION.SdkInt}), {Android.OS.Build.Manufacturer} {Android.OS.Build.Model}.");
+        if (!await EnsurePermissionsAsync()) { Note("Stopped: " + StatusText); return; }
         HookEvents();
         try
         {
+            _seen.Clear();
+            _discovered = new();
+            Changed(nameof(Discovered));
             _sdk.StartDiscovery(); // Bluetooth LE + Wi-Fi
             IsDiscovering = true;
-            SetStatus("Searching… make sure the M511 is on and nearby.");
+            Note("Scanning (Bluetooth and Wi-Fi).");
+            SetStatus("Searching… switch the M511 on and keep it within a few metres.");
             _poll ??= Application.Current!.Dispatcher.CreateTimer();
             _poll.Interval = TimeSpan.FromSeconds(1);
             _poll.Tick -= OnPoll;
             _poll.Tick += OnPoll;
             _poll.Start();
+
+            // Stop on our own after a minute so the radio isn't left scanning, and say what to check.
+            _scanTimeout?.Cancel();
+            _scanTimeout = new CancellationTokenSource();
+            var token = _scanTimeout.Token;
+            _ = Task.Delay(TimeSpan.FromSeconds(60), token).ContinueWith(t =>
+            {
+                if (t.IsCanceled) return;
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    if (!IsDiscovering) return;
+                    StopDiscovery();
+                    if (_discovered.Count == 0)
+                    {
+                        Note("No printer found in 60 s.");
+                        SetStatus("No printer found. Check the list below and search again.");
+                    }
+                    else SetStatus("Search stopped. Tap Connect next to your printer, or search again.");
+                });
+            }, TaskScheduler.Default);
         }
         catch (Exception ex)
         {
-            SetStatus("Discovery failed: " + ex.Message);
+            Note("StartDiscovery failed: " + Describe(ex));
+            SetStatus("Couldn't start searching: " + ex.Message);
         }
         Changed(nameof(IsDiscovering));
     }
 
     public void StopDiscovery()
     {
+        _scanTimeout?.Cancel();
         try { _sdk.StopPrinterDiscovery(); } catch { /* already stopped */ }
         _poll?.Stop();
+        if (IsDiscovering) Note("Scanning stopped.");
         IsDiscovering = false;
         Changed(nameof(IsDiscovering));
     }
 
     private void OnPoll(object? sender, EventArgs e) => RefreshDiscovered();
 
+    private void OnFound(DiscoveredPrinterInformation? p)
+    {
+        if (p is null) return;
+        if (!_seen.ContainsKey(Key(p))) Note($"Found {p.Name} ({Friendly(p.ConnectionType)}).");
+        _seen[Key(p)] = p;
+        RefreshDiscovered();
+    }
+
+    private void OnRemoved(DiscoveredPrinterInformation? p)
+    {
+        if (p is null) return;
+        if (_seen.Remove(Key(p))) Note($"Lost {p.Name} ({Friendly(p.ConnectionType)}).");
+        RefreshDiscovered();
+    }
+
     private void RefreshDiscovered()
     {
-        var list = new List<PrinterInfo>();
         try
         {
             foreach (var p in _sdk.Printers)
-                if (p is not null)
-                    list.Add(new PrinterInfo(p.Name ?? "(unnamed)", p.ConnectionType.ToString(), p));
+                if (p is not null && !_seen.ContainsKey(Key(p))) { _seen[Key(p)] = p; Note($"Listed {p.Name} ({Friendly(p.ConnectionType)})."); }
         }
-        catch (Exception ex)
-        {
-            SetStatus("Couldn't read printer list: " + ex.Message);
-        }
-        if (list.Select(p => p.Name).SequenceEqual(_discovered.Select(p => p.Name))) return;
+        catch (Exception ex) { Note("Reading the printer list failed: " + Describe(ex)); }
+        var list = _seen.Values
+            .OrderBy(p => Friendly(p.ConnectionType) == "Bluetooth" ? 0 : 1).ThenBy(p => p.Name)
+            .Select(p => new PrinterInfo(p.Name ?? "(unnamed)", Friendly(p.ConnectionType), p))
+            .ToList();
+        if (list.Select(p => p.Name + p.Connection).SequenceEqual(_discovered.Select(p => p.Name + p.Connection))) return;
         _discovered = list;
         Changed(nameof(Discovered));
     }
 
     public async Task<bool> ConnectAsync(PrinterInfo printer)
     {
-        // Look the SDK's own printer object up again (typed), before discovery stops.
-        var native = _sdk.Printers.FirstOrDefault(p => p is not null && p.Name == printer.Name);
-        StopDiscovery();
-        if (native is null) { SetStatus($"{printer.Name} is no longer visible. Search again."); return false; }
-        SetStatus($"Connecting to {printer.Name}…");
+        if (printer.Native is not DiscoveredPrinterInformation native) return false;
+        IsConnecting = true;
+        Changed(nameof(IsConnecting));
+        SetStatus($"Connecting to {printer.Name}… (can take up to 30 s)");
+        Note($"Connecting to {printer.Name} ({printer.Connection}).");
         try
         {
+            // Brady's sample connects while discovery is still running; stopping first can drop the BLE handle.
             var ok = await _sdk.ConnectToPrinterAsync(native);
-            AfterConnect(ok, printer.Name);
+            Note(ok ? $"Connected: {Safe(() => _sdk.PrinterName)} via {Safe(() => _sdk.ConnectionType.ToString())}." : "Connect returned false (the printer refused or didn't answer).");
+            if (ok) StopDiscovery();
+            AfterConnect(ok, printer.Name, ok ? null : "the printer didn't accept the connection. Is it connected to another phone or Brady's app?");
             return ok;
         }
         catch (Exception ex)
         {
+            Note("Connect failed: " + Describe(ex));
             AfterConnect(false, printer.Name, ex.Message);
             return false;
         }
+        finally
+        {
+            IsConnecting = false;
+            Changed(nameof(IsConnecting));
+        }
     }
+
+    private static string Safe(Func<string?> f) { try { return f() ?? "?"; } catch { return "?"; } }
 
     public async Task<bool> ReconnectLastAsync()
     {
-        if (!await EnsurePermissionsAsync()) return false;
+        Note($"Reconnecting to the last printer ({LastPrinterName ?? "none saved"}).");
+        if (!await EnsurePermissionsAsync()) { Note("Stopped: " + StatusText); return false; }
         HookEvents();
-        SetStatus("Reconnecting to the last printer…");
+        IsConnecting = true;
+        Changed(nameof(IsConnecting));
+        SetStatus($"Reconnecting to {LastPrinterName ?? "the last printer"}…");
         try
         {
             var ok = await _sdk.ConnectToPrinterAsync(null!); // null = last printer (documented)
-            AfterConnect(ok, null);
+            Note(ok ? $"Reconnected: {Safe(() => _sdk.PrinterName)}." : "Reconnect returned false.");
+            AfterConnect(ok, LastPrinterName, ok ? null : "the printer didn't answer. Is it on and nearby? Otherwise use Find printer.");
             return ok;
         }
         catch (Exception ex)
         {
-            AfterConnect(false, null, ex.Message);
+            Note("Reconnect failed: " + Describe(ex));
+            AfterConnect(false, LastPrinterName, ex.Message);
             return false;
+        }
+        finally
+        {
+            IsConnecting = false;
+            Changed(nameof(IsConnecting));
         }
     }
 
@@ -149,7 +244,8 @@ public sealed class BradyPrinterService : IPrinterService
 
     public async Task DisconnectAsync()
     {
-        try { await _sdk.DisconnectAsync(); } catch { /* ignore */ }
+        Note("Disconnecting.");
+        try { await _sdk.DisconnectAsync(); } catch (Exception ex) { Note("Disconnect: " + Describe(ex)); }
         IsConnected = false;
         TapeWidthMm = null; IsDieCut = null; SupplyName = null; BatteryPercent = null;
         SetStatus("Disconnected");
@@ -230,8 +326,8 @@ public sealed class BradyPrinterService : IPrinterService
         if (_hooked) return;
         _hooked = true;
         // Brady raises these on background threads.
-        _sdk.PrinterDiscoveredEvent += (_, _) => MainThread.BeginInvokeOnMainThread(RefreshDiscovered);
-        _sdk.PrinterRemovedEvent += (_, _) => MainThread.BeginInvokeOnMainThread(RefreshDiscovered);
+        _sdk.PrinterDiscoveredEvent += (_, p) => MainThread.BeginInvokeOnMainThread(() => OnFound(p));
+        _sdk.PrinterRemovedEvent += (_, p) => MainThread.BeginInvokeOnMainThread(() => OnRemoved(p));
         _sdk.PrinterUpdateEvent += (_, _) => MainThread.BeginInvokeOnMainThread(() => { if (IsConnected) RefreshStatus(); });
     }
 
@@ -262,6 +358,7 @@ public sealed class BradyPrinterService : IPrinterService
         {
             var bt = await Permissions.CheckStatusAsync<BleScanConnect>();
             if (bt != PermissionStatus.Granted) bt = await Permissions.RequestAsync<BleScanConnect>();
+            Note($"Nearby devices / Bluetooth permission: {bt}.");
             if (bt != PermissionStatus.Granted)
             {
                 SetStatus("LabelForge needs the \"Nearby devices\" permission to find the printer. Allow it in Settings → Apps → LabelForge → Permissions.");
@@ -270,6 +367,7 @@ public sealed class BradyPrinterService : IPrinterService
             // Brady scans without the "never for location" flag, so Android also wants location for BLE results.
             var loc = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
             if (loc != PermissionStatus.Granted) loc = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
+            Note($"Location permission: {loc}.");
             if (loc != PermissionStatus.Granted)
             {
                 SetStatus("LabelForge needs location permission to scan for Bluetooth printers (Android rule; your location isn't used).");
@@ -278,9 +376,11 @@ public sealed class BradyPrinterService : IPrinterService
 
             var ctx = Android.App.Application.Context;
             var adapter = (ctx.GetSystemService(Android.Content.Context.BluetoothService) as Android.Bluetooth.BluetoothManager)?.Adapter;
+            Note($"Bluetooth adapter: {(adapter is null ? "none" : adapter.IsEnabled ? "on" : "off")}.");
             if (adapter is null) { SetStatus("This device has no Bluetooth."); return false; }
             if (!adapter.IsEnabled) { SetStatus("Bluetooth is off. Turn it on and try again."); return false; }
             var lm = ctx.GetSystemService(Android.Content.Context.LocationService) as Android.Locations.LocationManager;
+            if (lm is not null && OperatingSystem.IsAndroidVersionAtLeast(28)) Note($"Location services: {(lm.IsLocationEnabled ? "on" : "off")}.");
             if (lm is not null && OperatingSystem.IsAndroidVersionAtLeast(28) && !lm.IsLocationEnabled)
             {
                 SetStatus("Location is off. Many phones only report Bluetooth printers with Location on: turn it on in quick settings and try again.");
@@ -291,6 +391,7 @@ public sealed class BradyPrinterService : IPrinterService
         catch (Exception ex)
         {
             CrashLog.Write("Bluetooth permission check", ex);
+            Note("Permission check failed: " + Describe(ex));
             SetStatus("Couldn't check Bluetooth permissions: " + ex.Message);
             return false;
         }

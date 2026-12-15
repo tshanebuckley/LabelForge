@@ -230,6 +230,17 @@ No Google account or Play Store needed: the app is a signed APK attached to a Gi
 
 The APK contains Brady's SDK; check Brady's SDK licence before making the repository or its releases public.
 
+## Connecting the printer
+
+Printer tab → **Find printer**. Printers appear as they're found (the M511's name starts with M511); tap **Connect** next to yours. Next time, **Reconnect to …** skips the search.
+
+If it isn't found or won't connect:
+
+- Turn the M511 on and keep it within a few metres.
+- Close Brady's own app and any other phone using the printer: it accepts one connection at a time.
+- Turn on Bluetooth **and** Location, and allow "Nearby devices" and "Location" when LabelForge asks. Don't pair the printer in Android's Bluetooth settings (if you did, "Forget" it there).
+- Still stuck: Printer tab → **Connection log** → *Copy log*, and send it along with what you tried.
+
 ## Saved runs
 
 The clock icon at the top of the Print screen (Ctrl+O) opens **Saved runs**:

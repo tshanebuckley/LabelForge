@@ -14,9 +14,8 @@ public sealed class PrinterPage : TabView
     private readonly TemplateRepository _repo;
     private readonly ITextMeasurer _measurer;
 
-    private readonly Label _status = Theme.Body("");
-    private readonly Button _search = new() { Text = "Search for printers" };
-    private readonly VerticalStackLayout _found = new() { Spacing = 6 };
+    private readonly VerticalStackLayout _connection = new() { Spacing = 10 };
+    private readonly Label _logText = new() { FontFamily = "monospace", FontSize = 12, LineBreakMode = LineBreakMode.WordWrap };
 
     public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer,
                        CloudConfig cloud, GitHubLibraryService github)
@@ -25,21 +24,6 @@ public sealed class PrinterPage : TabView
         Title = "Printer";
         this.Bg(Theme.Background);
 
-        _search.Clicked += async (_, _) =>
-        {
-            if (_printer.IsDiscovering) _printer.StopDiscovery();
-            else await _printer.StartDiscoveryAsync();
-        };
-        var reconnect = Theme.Outlined("Reconnect last");
-        reconnect.Clicked += async (_, _) => await _printer.ReconnectLastAsync();
-        var disconnect = Theme.Outlined("Disconnect");
-        disconnect.Clicked += async (_, _) => await _printer.DisconnectAsync();
-        var refresh = Theme.Outlined("Refresh status");
-        refresh.Clicked += (_, _) => _printer.RefreshStatus();
-        var feed = Theme.Outlined("Feed");
-        feed.Clicked += async (_, _) => await _printer.FeedAsync();
-        var cut = Theme.Outlined("Cut");
-        cut.Clicked += async (_, _) => await _printer.CutAsync();
         var calibrate = Theme.Outlined("Print calibration label (30 mm)");
         calibrate.Clicked += async (_, _) => await PrintCalibrationAsync();
 
@@ -59,10 +43,8 @@ public sealed class PrinterPage : TabView
                 Padding = new Thickness(20, 16, 20 + Theme.ScrollGutter, 16), Spacing = 10, MaximumWidthRequest = 900,
                 Children =
                 {
-                    Theme.Card(_status),
-                    Row(_search, reconnect, disconnect, refresh),
-                    _found,
-                    Row(feed, cut),
+                    _connection,
+                    ConnectionLog(),
 
                     SimulatorSettings(),
 
@@ -90,23 +72,120 @@ public sealed class PrinterPage : TabView
 
     private void OnPrinterChanged(object? sender, PropertyChangedEventArgs e) => Update();
 
+    /// <summary>
+    /// The connection card shows one state at a time: not connected (Find / Reconnect + checklist), searching
+    /// (printers as they're found, each with Connect), connecting, or connected (details + Disconnect, Feed, Cut).
+    /// </summary>
     private void Update()
     {
-        _status.Text = _printer.StatusText;
-        _search.Text = _printer.IsDiscovering ? "Stop searching" : "Search for printers";
-        _found.Children.Clear();
-        foreach (var p in _printer.Discovered)
+        _logText.Text = string.Join("\n", _printer.Log.TakeLast(80));
+        _connection.Children.Clear();
+        var card = new VerticalStackLayout { Spacing = 10 };
+        var status = Theme.Body(_printer.StatusText);
+
+        if (_printer.IsConnected)
         {
-            var connect = Theme.Tonal("Connect", Theme.Icons.Bluetooth);
-            connect.Clicked += async (_, _) => await _printer.ConnectAsync(p);
-            _found.Add(new HorizontalStackLayout
-            {
-                Spacing = 10,
-                Children = { connect, new Label { Text = $"{p.Name}  ({p.Connection})", VerticalOptions = LayoutOptions.Center } },
-            });
+            card.Add(Heading(Theme.Icons.Check, $"Connected to {_printer.PrinterName ?? "the printer"}", Theme.Primary));
+            var facts = new List<string>();
+            if (_printer.TapeWidthMm is { } w) facts.Add($"Tape: {_printer.SupplyName ?? "loaded"}, {w:0.##} mm wide");
+            if (_printer.IsDieCut == true) facts.Add("Die-cut labels are loaded: their size is set by the label, not this app.");
+            if (_printer.BatteryPercent is { } b) facts.Add($"Battery: {b}%");
+            foreach (var f in facts) card.Add(Theme.Body(f));
+            var disconnect = Theme.Outlined("Disconnect", Theme.Icons.LinkOff);
+            disconnect.Clicked += async (_, _) => await _printer.DisconnectAsync();
+            var refresh = Theme.TextButton("Refresh", Theme.Icons.Refresh);
+            refresh.Clicked += (_, _) => _printer.RefreshStatus();
+            var feed = Theme.TextButton("Feed tape");
+            feed.Clicked += async (_, _) => await _printer.FeedAsync();
+            var cut = Theme.TextButton("Cut");
+            cut.Clicked += async (_, _) => await _printer.CutAsync();
+            card.Add(Theme.Wrap(disconnect, refresh, feed, cut));
         }
-        if (_printer.IsDiscovering && _printer.Discovered.Count == 0)
-            _found.Add(Theme.Secondary("No printers found yet…"));
+        else if (_printer.IsConnecting)
+        {
+            card.Add(Heading(Theme.Icons.Bluetooth, "Connecting…", Theme.OnSurface));
+            card.Add(new ActivityIndicator { IsRunning = true, HorizontalOptions = LayoutOptions.Start });
+            card.Add(status);
+        }
+        else if (_printer.IsDiscovering || _printer.Discovered.Count > 0)
+        {
+            card.Add(Heading(Theme.Icons.Search, _printer.IsDiscovering ? "Searching for printers…" : "Printers found", Theme.OnSurface));
+            if (_printer.IsDiscovering) card.Add(new ActivityIndicator { IsRunning = true, HorizontalOptions = LayoutOptions.Start });
+            card.Add(status);
+            foreach (var p in _printer.Discovered)
+            {
+                var connect = Theme.FilledButton("Connect", Theme.Icons.Bluetooth);
+                connect.Clicked += async (_, _) => await _printer.ConnectAsync(p);
+                var row = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
+                row.Add(new VerticalStackLayout
+                {
+                    Spacing = 0, VerticalOptions = LayoutOptions.Center,
+                    Children = { new Label { Text = p.Name, FontSize = 16, FontAttributes = FontAttributes.Bold }.Fg(Theme.OnSurface), Theme.Secondary(p.Connection) },
+                }, 0, 0);
+                row.Add(connect, 1, 0);
+                card.Add(Theme.Card(row, 10));
+            }
+            if (_printer.IsDiscovering && _printer.Discovered.Count == 0)
+                card.Add(Theme.Secondary("Nothing yet. The M511 usually appears within 10 seconds; its name starts with M511."));
+            var stop = _printer.IsDiscovering ? Theme.Outlined("Stop searching", Theme.Icons.Close) : Theme.Outlined("Search again", Theme.Icons.Search);
+            stop.Clicked += async (_, _) => { if (_printer.IsDiscovering) _printer.StopDiscovery(); else await _printer.StartDiscoveryAsync(); };
+            card.Add(stop);
+        }
+        else
+        {
+            card.Add(Heading(Theme.Icons.LinkOff, "No printer connected", Theme.OnSurface));
+            card.Add(status);
+            var find = Theme.FilledButton("Find printer", Theme.Icons.Search);
+            find.Clicked += async (_, _) => await _printer.StartDiscoveryAsync();
+            var buttons = new List<View> { find };
+            if (_printer.LastPrinterName is { Length: > 0 } last)
+            {
+                var again = Theme.Tonal($"Reconnect to {last}", Theme.Icons.Bluetooth);
+                again.Clicked += async (_, _) => await _printer.ReconnectLastAsync();
+                buttons.Add(again);
+            }
+            card.Add(Theme.Wrap(buttons.ToArray()));
+            card.Add(Checklist());
+        }
+        _connection.Add(Theme.Card(card));
+    }
+
+    private static View Heading(string icon, string text, (Color L, Color D) color)
+    {
+        var glyph = new Label { Text = icon, FontFamily = Theme.IconFont, FontSize = 22, VerticalOptions = LayoutOptions.Center, FontAutoScalingEnabled = false }.Fg(color);
+        var label = new Label { Text = text, FontSize = 18, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.WordWrap }.Fg(Theme.OnSurface);
+        return new HorizontalStackLayout { Spacing = 8, Children = { glyph, label } };
+    }
+
+    private static View Checklist() => new VerticalStackLayout
+    {
+        Spacing = 2,
+        Children =
+        {
+            Theme.Secondary("Before searching:"),
+            Theme.Secondary("•  Turn the M511 on (hold the power button until the light comes on) and keep it within a few metres."),
+            Theme.Secondary("•  Close Brady's own app (Express Labels) and any other phone using the printer: it takes one connection at a time."),
+            Theme.Secondary("•  Bluetooth and Location on. You don't need to pair it in Android's Bluetooth settings; if you did, \"Forget\" it there."),
+            Theme.Secondary("•  Allow \"Nearby devices\" and \"Location\" when LabelForge asks."),
+        },
+    };
+
+    private View ConnectionLog()
+    {
+        var body = new VerticalStackLayout { Spacing = 8, IsVisible = false };
+        var toggle = Theme.TextButton("Connection log (for troubleshooting)", Theme.Icons.List);
+        toggle.Clicked += (_, _) => body.IsVisible = !body.IsVisible;
+        var copy = Theme.Outlined("Copy log", Theme.Icons.Copy);
+        copy.Clicked += async (_, _) =>
+        {
+            await Microsoft.Maui.ApplicationModel.DataTransfer.Clipboard.Default.SetTextAsync(string.Join("\n", _printer.Log));
+            copy.Text = "Copied";
+        };
+        _logText.Fg(Theme.OnSurfaceVariant);
+        body.Add(Theme.Secondary("Every step of searching and connecting. If the printer won't connect, copy this and send it."));
+        body.Add(Theme.Card(_logText, 10));
+        body.Add(copy);
+        return new VerticalStackLayout { Spacing = 4, Children = { toggle, body } };
     }
 
     private async Task PrintCalibrationAsync()

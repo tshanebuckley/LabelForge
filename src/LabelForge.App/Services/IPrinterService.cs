@@ -11,6 +11,11 @@ public interface IPrinterService : INotifyPropertyChanged
 {
     bool IsDiscovering { get; }
     bool IsConnected { get; }
+    bool IsConnecting { get; }
+    /// <summary>Name of the printer used last time, if any (for "Reconnect").</summary>
+    string? LastPrinterName { get; }
+    /// <summary>Step-by-step connection log, newest last (Printer tab → Connection log).</summary>
+    IReadOnlyList<string> Log { get; }
     string StatusText { get; }
     string? PrinterName { get; }
     string? SupplyName { get; }

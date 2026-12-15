@@ -17,7 +17,7 @@ public sealed class RunsPage : ContentPage
     private readonly VerticalStackLayout _list = new() { Spacing = 8 };
     private readonly Label _listStatus = Theme.Secondary("");
     private readonly Entry _filter = new() { Placeholder = "Search saved runs" };
-    private readonly Button _import = Theme.Outlined("Open from Drive or a file…", Theme.Icons.FolderOpen);
+    private readonly Button _import = Theme.Tonal("Open from Google Drive or a file…", Theme.Icons.CloudDownload);
     private List<RunRepository.Entry> _entries = new();
 
     /// <param name="capture">Makes a run from the Print screen with the given name (null if nothing to save).</param>
@@ -80,7 +80,7 @@ public sealed class RunsPage : ContentPage
         var saveNew = Theme.FilledButton(_currentRunId is null ? "Save" : "Save as new", Theme.Icons.Save);
         var update = Theme.Tonal("Update this run", Theme.Icons.Save);
         update.IsVisible = _currentRunId is not null;
-        var copy = Theme.Outlined("Save a copy to Drive or a file…", Theme.Icons.CloudUpload);
+        var copy = Theme.Tonal("Save to Google Drive or a file…", Theme.Icons.CloudUpload);
         ToolTipProperties.SetText(copy, "Opens Android's Save screen: pick Google Drive, OneDrive, Downloads…");
 
         async Task Save(bool asNew, bool newCopy)
@@ -111,7 +111,7 @@ public sealed class RunsPage : ContentPage
                 Theme.Secondary("Keeps the template, every value, the on/off switches and the label settings, so you can print the same labels again or start the next run from them."),
                 Theme.Field("Name", name, null, out _, required: true),
                 Theme.Wrap(update, saveNew, copy),
-                Theme.Secondary("A copy goes wherever you pick in Android's Save screen: Google Drive (with the Drive app installed), OneDrive, Downloads… Saving the run again updates that copy too."),
+                Theme.Secondary("\"Save to Google Drive\" keeps the run on this phone and puts a copy where you choose. In the screen that opens, tap ☰ (top left) → Drive the first time. Saving the run again updates that copy too."),
                 status,
             },
         });

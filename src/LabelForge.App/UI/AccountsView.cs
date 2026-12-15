@@ -19,9 +19,61 @@ public sealed class AccountsView : VerticalStackLayout
         Build();
     }
 
+    private static bool? DriveAppInstalled()
+    {
+#if ANDROID
+        try { Android.App.Application.Context.PackageManager!.GetPackageInfo("com.google.android.apps.docs", 0); return true; }
+        catch { return false; }
+#else
+        return null;
+#endif
+    }
+
+    /// <summary>Google Drive: nothing to sign in to here; Drive appears in Android's Save/Open screens via the Drive app.</summary>
+    private View DriveCard()
+    {
+        var installed = DriveAppInstalled();
+        var card = new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                Theme.SectionTitle("Google Drive (saved runs)"),
+                Theme.Secondary("LabelForge doesn't sign in to Google itself. It uses Android's Save and Open screens, where Google Drive appears when the Drive app is installed and signed in."),
+                Theme.Body(installed switch
+                {
+                    true => "✓ Google Drive app installed: ready to use.",
+                    false => "Google Drive app not found. Install it (and sign in) to save runs to Drive. Downloads and other storage work without it.",
+                    _ => "On Android, Drive appears in the Save and Open screens when its app is installed.",
+                }),
+                Theme.Secondary("To use: Print tab → Runs → \"Save to Google Drive…\". In the screen that opens, tap ☰ (top left) and choose Drive the first time; Android remembers it after that."),
+            },
+        };
+        var open = Theme.Tonal("Open saved runs", Theme.Icons.History);
+        open.Clicked += (_, _) =>
+        {
+            Shortcuts.Raise(Shortcuts.TabPrint);
+            Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(300), () => Shortcuts.Raise(Shortcuts.Open));
+        };
+        var buttons = new List<View> { open };
+        if (installed == false)
+        {
+            var get = Theme.TextButton("Get Google Drive", Theme.Icons.OpenInNew);
+            get.Clicked += async (_, _) =>
+            {
+                try { await Launcher.Default.OpenAsync(new Uri("market://details?id=com.google.android.apps.docs")); }
+                catch { await Launcher.Default.OpenAsync(new Uri("https://play.google.com/store/apps/details?id=com.google.android.apps.docs")); }
+            };
+            buttons.Add(get);
+        }
+        card.Add(Theme.Wrap(buttons.ToArray()));
+        return Theme.Card(card);
+    }
+
     private void Build()
     {
         Children.Clear();
+        Children.Add(DriveCard());
         var repo = new Entry { Text = _config.LibraryRepo, Placeholder = "owner/labelforge-library", Keyboard = Keyboard.Url, IsSpellCheckEnabled = false };
         void SaveRepo() => _config.LibraryRepo = repo.Text ?? "";
         repo.Unfocused += (_, _) => SaveRepo();

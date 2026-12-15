@@ -28,6 +28,9 @@ public sealed class SimulatedPrinterService : IPrinterService
 
     public bool IsDiscovering { get; private set; }
     public bool IsConnected { get; private set; }
+    public bool IsConnecting => false;
+    public string? LastPrinterName => null;
+    public IReadOnlyList<string> Log { get; } = new List<string> { "Simulated printer: no Bluetooth on this build." };
     public string StatusText { get; private set; } = "Simulated printer. Search, then Connect.";
     public string? PrinterName => IsConnected ? SimName : null;
     public string? SupplyName => IsConnected ? $"Simulated continuous tape {TapeWidthMm:0.##} mm" : null;

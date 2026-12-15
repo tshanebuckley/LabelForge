@@ -56,8 +56,8 @@ public sealed class JobPage : TabView
     private readonly Label _templateCaption = new Label { Text = "Template", VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurfaceVariant);
     private readonly Button _saveWide = Theme.Outlined("Save as template", Theme.Icons.Save);
     private readonly Button _saveIcon = Theme.Icon(Theme.Icons.Save, "Save as template (Ctrl+S)");
-    private readonly Button _runsWide = Theme.Outlined("Saved runs", Theme.Icons.History);
-    private readonly Button _runsIcon = Theme.Icon(Theme.Icons.History, "Saved runs: save, open or delete (Ctrl+O)");
+    private readonly Button _runsWide = Theme.Outlined("Saved runs & Drive", Theme.Icons.History);
+    private readonly Button _runsIcon = Theme.TextButton("Runs", Theme.Icons.History);
     private readonly RunRepository _runs;
     private string? _currentRunId;   // the saved run this screen was opened from, if any
     private string? _currentRunName;
@@ -106,7 +106,8 @@ public sealed class JobPage : TabView
         _saveIcon.Clicked += async (_, _) => await SaveAsTemplateAsync();
         _runsWide.Clicked += async (_, _) => await OpenRunsAsync();
         _runsIcon.Clicked += async (_, _) => await OpenRunsAsync();
-        ToolTipProperties.SetText(_runsWide, "Save this run, or open an earlier one (Ctrl+O)");
+        ToolTipProperties.SetText(_runsWide, "Save this run, or open an earlier one, also from Google Drive (Ctrl+O)");
+        SemanticProperties.SetDescription(_runsIcon, "Saved runs: save, open or delete, also with Google Drive (Ctrl+O)");
         ToolTipProperties.SetText(_saveWide, "Keep this layout with the values you entered (Ctrl+S)");
         _topBar.Padding = new Thickness(16, 10);
         _topBar.Bg(Theme.Surface);
