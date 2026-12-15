@@ -49,15 +49,6 @@ public sealed class JobPage : TabView
     private readonly Border _warningBox;
     private readonly VerticalStackLayout _warningLines;
     private readonly VerticalStackLayout _strips = new() { Spacing = 8 };
-    // Preview mode: LabelForge's drawing (with outlines and cut-off text in red) or Brady's own preview of what it
-    // will print. Tapping the strips switches between them.
-    private bool _bradyView;
-    private readonly Label _previewMode = Theme.Secondary("", 12);
-    private readonly List<(Strip Strip, ContentView Host, View Ours, string Caption, double W, double H)> _stripViews = new();
-    private bool _previewLoading;
-    private const int MaxBradyPreviews = 5;
-    private readonly Dictionary<Strip, byte[]?> _bradyPreviews = new();
-    private int _previewGeneration;
     // bottom bar
     private readonly Label _status = Theme.Secondary("");
     private readonly Button _printButton = Theme.FilledButton("Print", Theme.Icons.Print);
@@ -174,20 +165,16 @@ public sealed class JobPage : TabView
         var refresh = Theme.Icon(Theme.Icons.Refresh, "Refresh preview (F5)");
         refresh.Clicked += (_, _) => Replan();
         var previewHeader = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
-        var oneByOne = Theme.Icon(Theme.Icons.Search, "View the labels one at a time");
-        oneByOne.Clicked += async (_, _) => await OpenViewerAsync();
-        previewHeader.ColumnDefinitions.Add(new(GridLength.Auto));
         previewHeader.Add(Theme.SectionTitle("Preview"), 0, 0);
-        previewHeader.Add(oneByOne, 1, 0);
-        previewHeader.Add(refresh, 2, 0);
+        previewHeader.Add(refresh, 1, 0);
         _right.Add(Theme.Card(new VerticalStackLayout
         {
             Spacing = 12,
             Children =
             {
-                previewHeader, _stats, _errorBox, _warningBox, _notes, _previewMode,
+                previewHeader, _stats, _errorBox, _warningBox, _notes,
                 new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = _strips, Padding = new Thickness(0, 0, 0, Theme.ScrollGutter) },
-                Theme.Secondary("LabelForge preview: red text is cut off at the label edge, blue outlines show each label, black ticks are scissor marks; the printer cuts at the ends of each strip. The magnifier views the labels one at a time."),
+                Theme.Secondary("Tap a label to look through them one at a time, with the Brady Printer Preview (what Brady's software will print) and LabelForge's preview. Here: red text is cut off at the label edge, blue outlines show each label, black ticks are scissor marks; the printer cuts at the ends of each strip."),
             },
         }));
 
@@ -813,9 +800,6 @@ public sealed class JobPage : TabView
         _plan = null;
         _notes.IsVisible = false;
         _strips.Children.Clear();
-        _stripViews.Clear();
-        _bradyPreviews.Clear();
-        _previewGeneration++;
         _stats.Children.Clear();
         if (_schema is null || _values is null || _form is null) { UpdatePrintButton(); return; }
 
@@ -872,91 +856,30 @@ public sealed class JobPage : TabView
                 HeightRequest = strip.WidthMm * scale,
                 Aspect = Aspect.Fill,
             };
-            SemanticProperties.SetDescription(image, $"Strip {i + 1}. Tap to switch between LabelForge's and Brady's preview.");
-            ToolTipProperties.SetText(image, "Click to switch to Brady's preview");
-            var ours = new Border
+            // Tap a label to look through all labels one at a time (Brady Printer Preview first).
+            var tap = new TapGestureRecognizer();
+            var thisStrip = strip;
+            tap.Tapped += async (_, e) =>
+            {
+                var xMm = (e.GetPosition(image)?.X ?? 0) / scale;
+                var hit = thisStrip.Labels.FirstOrDefault(l => xMm >= l.OffsetMm && xMm < l.OffsetMm + l.Label.LengthMm).Label
+                          ?? thisStrip.Labels[0].Label;
+                await OpenViewerAsync(hit);
+            };
+            image.GestureRecognizers.Add(tap);
+            SemanticProperties.SetDescription(image, $"Strip {i + 1}. Tap to view labels one by one.");
+            ToolTipProperties.SetText(image, "Click to view labels one at a time");
+            _strips.Add(new Border
             {
                 StrokeThickness = 1, HorizontalOptions = LayoutOptions.Start, BackgroundColor = Colors.White,
                 Content = image,
-            }.WithStroke(Theme.OutlineVariant);
-            var host = new ContentView { Content = ours, HorizontalOptions = LayoutOptions.Start };
-            var tap = new TapGestureRecognizer();
-            tap.Tapped += (_, _) => { _bradyView = !_bradyView; ShowPreviewMode(); };
-            host.GestureRecognizers.Add(tap);
-            _strips.Add(host);
-            _stripViews.Add((strip, host, ours, $"Strip {i + 1}", strip.LengthMm * scale + 2, strip.WidthMm * scale + 2));
+            }.WithStroke(Theme.OutlineVariant));
         }
         if (_plan.Strips.Count > MaxPreviewStrips)
             _strips.Add(Theme.Secondary($"…{_plan.Strips.Count - MaxPreviewStrips} more strips not shown."));
 
-        ShowPreviewMode();
         UpdatePrintButton();
         UpdateStatus();
-    }
-
-    /// <summary>
-    /// Shows every strip in the current mode. Brady's previews are fetched once per plan, strip by strip, for the
-    /// first few strips; one fetch runs at a time.
-    /// </summary>
-    private async void ShowPreviewMode()
-    {
-        _previewMode.Text = _bradyView
-            ? "Brady Printer Preview: what Brady's printer software will print (tape colour included). Tap a strip to go back to LabelForge's preview."
-            : "LabelForge preview. Tap a strip for the Brady Printer Preview.";
-        if (!_bradyView)
-        {
-            foreach (var v in _stripViews) { v.Host.Content = v.Ours; SemanticProperties.SetDescription(v.Host, v.Caption); }
-            return;
-        }
-        if (_previewLoading) return; // the running fetch shows them as they come
-        _previewLoading = true;
-        var generation = _previewGeneration;
-        try
-        {
-            foreach (var (strip, host, ours, caption, w, h) in _stripViews.ToList())
-            {
-                if (!_bradyView || generation != _previewGeneration) return;
-                if (!_printer.IsConnected || _printer is SimulatedPrinterService)
-                {
-                    host.Content = PreviewNote("Connect to the Brady printer to see its preview.", w, h);
-                    continue;
-                }
-                if (_stripViews.FindIndex(v => v.Strip == strip) >= MaxBradyPreviews)
-                {
-                    host.Content = PreviewNote($"Brady's preview is shown for the first {MaxBradyPreviews} strips only.", w, h);
-                    continue;
-                }
-                if (!_bradyPreviews.TryGetValue(strip, out var png))
-                {
-                    host.Content = PreviewNote(_busy ? "Printing… Brady's preview is available afterwards." : "Asking Brady's software…", w, h);
-                    if (_busy) continue;
-                    png = await BradyPreviewAsync(strip);
-                    if (generation != _previewGeneration) return; // the plan changed meanwhile
-                    if (_busy) { host.Content = PreviewNote("Printing… Brady's preview is available afterwards.", w, h); continue; } // refused during the job: ask again after it
-                    _bradyPreviews[strip] = png;
-                    if (!_bradyView) { host.Content = ours; return; }
-                }
-                host.Content = png is null
-                    ? PreviewNote("Brady's software gave no preview (see Printer → Connection log).", w, h)
-                    : new Border
-                    {
-                        StrokeThickness = 1, HorizontalOptions = LayoutOptions.Start, BackgroundColor = Colors.LightGray, Padding = 2,
-                        Content = new Image
-                        {
-                            Source = ImageSource.FromStream(() => new MemoryStream(png)),
-                            WidthRequest = w, HeightRequest = Math.Max(h, 120), Aspect = Aspect.AspectFit,
-                        },
-                    }.WithStroke(Theme.Primary);
-                SemanticProperties.SetDescription(host, $"{caption}: Brady's preview. Tap to switch back.");
-            }
-        }
-        finally
-        {
-            _previewLoading = false;
-            // A new plan arrived while fetching (its own call found a fetch running): show its strips now.
-            if (generation != _previewGeneration && _bradyView) ShowPreviewMode();
-            else if (!_bradyView) ShowPreviewMode();
-        }
     }
 
     /// <summary>This strip exactly as it would be sent (printer dpi, turn, image coding), previewed by Brady's software.</summary>
@@ -979,21 +902,14 @@ public sealed class JobPage : TabView
         catch { return null; }
     }
 
-    /// <summary>A placeholder the size of the strip, with a message.</summary>
-    private static View PreviewNote(string text, double w, double h) =>
-        new Border
-        {
-            StrokeThickness = 1, HorizontalOptions = LayoutOptions.Start, Padding = 8,
-            WidthRequest = Math.Max(w, 200), MinimumHeightRequest = Math.Max(h, 60),
-            Content = Theme.Secondary(text),
-        }.WithStroke(Theme.OutlineVariant);
-
     private async Task OpenViewerAsync(LabelLayout? start = null)
     {
         if (_plan is null || _plan.Labels.Count == 0) return;
         var ordered = _plan.Strips.SelectMany(s => s.Labels.Select(l => l.Label)).ToList();
         var index = start is null ? 0 : Math.Max(0, ordered.IndexOf(start));
-        await Navigation.PushModalAsync(new LabelViewerPage(_plan, _renderer, index), animated: false);
+        // Brady's preview needs the real printer; never while this screen is sending a job.
+        Func<Strip, Task<byte[]?>>? brady = _printer.IsConnected && _printer is not SimulatedPrinterService && !_busy ? BradyPreviewAsync : null;
+        await Navigation.PushModalAsync(new LabelViewerPage(_plan, _renderer, index, brady), animated: false);
     }
 
     private static View Stat(string value, string caption) =>
@@ -1138,7 +1054,6 @@ public sealed class JobPage : TabView
         PrintResult result;
         try { result = await _printer.PrintAsync(plan, progress); }
         finally { _busy = false; UpdatePrintButton(); }
-        if (_bradyView) ShowPreviewMode(); // previews skipped while printing
         _printer.RefreshStatus();
         _tape.EndPrint(result.Success ? est : 0); // count this job's tape, then read the new percentage
         if (!result.Success) { UpdateStatus(); await DisplayAlert("Print failed", result.Message, "OK"); }
@@ -1219,11 +1134,7 @@ public sealed class JobPage : TabView
             _busy = false; UpdatePrintButton(); UpdateStatus();
             return await OfferDetails("Couldn't save the label pages", ex.Message);
         }
-        finally
-        {
-            _busy = false; UpdatePrintButton();
-            if (_bradyView) ShowPreviewMode(); // previews skipped while saving
-        }
+        finally { _busy = false; UpdatePrintButton(); }
         return Build();
     }
 

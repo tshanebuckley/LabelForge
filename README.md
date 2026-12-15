@@ -195,7 +195,8 @@ label and `day 45` in the QR code (`"prefix": "d", "detailPrefix": "day "`).
 ## Looking through the labels
 
 Tap (or click) a label in the preview to open it full screen. Swipe left and right, use the ‹ › buttons or the
-arrow keys to step through every label in the job; Esc closes.
+arrow keys to step through every label in the job; Esc closes. With the printer connected it opens on the Brady Printer
+Preview; the button at the top switches to LabelForge's preview (see below).
 
 ## Dates, infections and treatments (organoid template)
 
@@ -266,7 +267,7 @@ Instead of all the details, a QR code can hold a short link: *Print → Text & m
 
 ## Brady Printer Preview on the Print screen
 
-Tap the strips in the Print screen's preview to switch between LabelForge's preview (label outlines, cut-off text in red) and the **Brady Printer Preview**: what Brady's printer software says it will print, made from exactly the image that would be sent (printer resolution, turn, image coding). Tap again to switch back. It needs the printer connected and covers the first 5 strips. The magnifier next to *Preview* views the labels one at a time.
+Tap a label in the Print screen's preview to look through the labels one at a time. With the printer connected, the viewer opens on the **Brady Printer Preview**: what Brady's printer software says it will print, made from exactly the image that would be sent (printer resolution, turn, image coding) for the strip the label is on. The button at the top switches to **LabelForge's preview** (cut-off text in red) and back. Without a printer, the viewer shows LabelForge's preview.
 
 ## About tab
 
