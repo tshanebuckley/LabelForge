@@ -145,3 +145,13 @@ foreach (var (name, setup) in new (string, Action<LabelSchema>)[]
         }
     }
 }
+
+// The calibration label as the M211 receives it now (0°, cut to 16 mm).
+{
+    var cal = SchemaJson.Parse(File.ReadAllText(Path.Combine(tpl, "calibration.json")));
+    var cv = FieldValues.FromDefaults(cal, lib, today);
+    var cp = PrintPlanner.Build(cal, JobExpander.Expand(cal, cv, today, lib).Labels, cv, 19.05, measurer, 12, new PrinterLimits(16.0, 203));
+    var cj = PrintJobBuilder.Build(cp, renderer, 203, 0, null, 16.0)[0];
+    Console.WriteLine($"calibration M211: {cj.ImageWidthPx}x{cj.ImageHeightPx} px → SDK length {cj.ImageWidthPx / (double)cj.ImageHeightPx * 16.0:0.0} mm (label {cj.LabelLengthInches * 25.4:0.0} mm)");
+    File.WriteAllBytes(Path.Combine(outDir, "sent-calibration-m211.png"), cj.PngImages[0]);
+}
