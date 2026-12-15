@@ -323,6 +323,9 @@ public sealed class JobPage : TabView
             _templatePicker.SelectedIndex = current is null ? -1 : _entries.FindIndex(e => e.Id == current);
         }
         finally { _suppressPicker = false; }
+        // The open template was deleted (Templates tab): don't keep printing from it; open the first one instead.
+        if (current is not null && _entries.Count > 0 && _templatePicker.SelectedIndex < 0)
+            MainThread.BeginInvokeOnMainThread(() => SelectInPicker(_entries[0].Id));
     }
 
     private void SelectInPicker(string id)
@@ -1113,13 +1116,14 @@ public sealed class JobPage : TabView
         else Preferences.Remove($"label:{schema.Id}");
 
         _values = values;
-        _currentRunId = run.Id;
-        _currentRunName = run.Name;
         var idx = _entries.FindIndex(e => e.Id == schema.Id);
         _suppressPicker = true;
         try { if (idx >= 0) _templatePicker.SelectedIndex = idx; }
         finally { _suppressPicker = false; }
         LoadTemplate(schema.Id, keepValues: true);
+        // Only now is the screen showing this run; if the template didn't load, it isn't "the open run".
+        if (_schema?.Id == schema.Id) { _currentRunId = run.Id; _currentRunName = run.Name; }
+        else { _currentRunId = _currentRunName = null; return; }
 
         if (notes.Count > 0) await DisplayAlert($"Opened \"{run.Name}\"", string.Join("\n", notes), "OK");
     }

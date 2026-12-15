@@ -69,7 +69,12 @@ public sealed class PrinterPage : TabView
         Update();
     }
 
-    private void OnPrinterChanged(object? sender, PropertyChangedEventArgs e) => Update();
+    private void OnPrinterChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // A new log line only changes the log; rebuilding the card for it could swallow a tap on "Connect".
+        if (e.PropertyName == nameof(IPrinterService.Log)) { _logText.Text = string.Join("\n", _printer.Log.TakeLast(80)); return; }
+        Update();
+    }
 
     /// <summary>
     /// The connection card shows one state at a time: not connected (Find / Reconnect + checklist), searching
