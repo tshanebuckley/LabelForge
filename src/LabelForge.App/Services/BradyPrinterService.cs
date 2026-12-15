@@ -60,9 +60,32 @@ public sealed class BradyPrinterService : IPrinterService
     public IReadOnlyList<string> Log => _log;
     public bool IsConnecting { get; private set; }
     private bool _printing; // a job is being sent: previews must not load other images into the SDK
+    private string? _lastSupplyFacts; // logged when they change
     public string? Model { get; private set; }
-    public double? PrintableWidthMm => Model is null ? null
-        : PrinterModels.MaxPrintWidthMm(Model) is { } w && TapeWidthMm is { } tape && w < tape ? w : null;
+    /// <summary>
+    /// The width the printer prints across the tape. From the printer's own report (tape width minus its offset to
+    /// the printable area on each side) when it gives one, never more than the model's limit (M211: 16 mm, Brady's
+    /// SDK cap); otherwise the model's limit. Null = the whole tape.
+    /// </summary>
+    public double? PrintableWidthMm
+    {
+        get
+        {
+            var modelMax = PrinterModels.MaxPrintWidthMm(Model);
+            if (TapeWidthMm is not { } tape) return modelMax; // tape not reported: at least keep within the model's limit
+            double? band = ReportedPrintableMm is { } r ? Math.Min(r, modelMax ?? r) : modelMax;
+            return band is { } b && b < tape - 0.01 ? b : null;
+        }
+    }
+
+    /// <summary>Where <see cref="PrintableWidthMm"/> comes from, for display.</summary>
+    public string? PrintableWidthSource =>
+        PrintableWidthMm is null ? null
+        : ReportedPrintableMm is { } r && (PrinterModels.MaxPrintWidthMm(Model) is not { } m || r <= m) ? "reported by the printer"
+        : $"{Model} limit";
+
+    /// <summary>Tape width minus the printer's reported edge offset on both sides, if that's plausible.</summary>
+    private double? ReportedPrintableMm { get; set; }
     public string? Alert { get; private set; }
     public string? LastPrinterName { get { try { return _sdk.LastConnectedPrinterName; } catch { return null; } } }
 
@@ -291,7 +314,14 @@ public sealed class BradyPrinterService : IPrinterService
             PrinterName = _sdk.PrinterName;
             Model = _sdk.PrinterModel?.ToString();
             SupplyName = _sdk.SupplyName;
-            TapeWidthMm = SupplyWidthToMm(_sdk.SupplyWidth);
+            var rawWidth = _sdk.SupplyWidth;
+            TapeWidthMm = SupplyWidthToMm(rawWidth);
+            double? left = null, vertical = null, height = null;
+            try { left = _sdk.SupplyLeftOffset; vertical = _sdk.SupplyVerticalOffset; height = _sdk.SupplyHeight; } catch { /* older firmware */ }
+            ReportedPrintableMm = TapeWidthMm is { } tw && left is { } l && l > 0 && l < tw / 3 ? Math.Round(tw - 2 * l, 2) : null;
+            var supplyFacts = FormattableString.Invariant(
+                $"Supply: width {rawWidth?.ToString("0.###") ?? "?"} (→ {TapeWidthMm?.ToString("0.##") ?? "?"} mm), height {height?.ToString("0.###") ?? "?"}, left offset {left?.ToString("0.###") ?? "?"}, vertical offset {vertical?.ToString("0.###") ?? "?"}, pre-sized {_sdk.IsSupplyPreSized?.ToString() ?? "?"}, dimensions \"{_sdk.SupplyDimensions ?? "?"}\" → printing {PrintableWidthMm?.ToString("0.##") ?? "the whole"} mm across ({PrintableWidthSource ?? "whole tape"}).");
+            if (supplyFacts != _lastSupplyFacts) { _lastSupplyFacts = supplyFacts; Note(supplyFacts); }
             IsDieCut = _sdk.IsSupplyPreSized;
             BatteryPercent = _sdk.BatteryLevelPercentage;
             IsCharging = _sdk.IsAcConnected;

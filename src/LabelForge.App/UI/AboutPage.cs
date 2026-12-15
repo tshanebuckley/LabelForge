@@ -75,7 +75,7 @@ public sealed class AboutPage : TabView
             printer.Add(Row("Connected to", _printer.PrinterName ?? "printer"));
             if (_printer.Model is { } m) printer.Add(Row("Model", m));
             printer.Add(Row("Resolution", $"{_printer.Dpi} dpi"));
-            if (_printer.TapeWidthMm is { } w) printer.Add(Row("Tape", $"{_printer.SupplyName ?? "loaded"}, {w:0.##} mm" + (_printer.PrintableWidthMm is { } b ? $" (prints the middle {b:0.##} mm)" : "")));
+            if (_printer.TapeWidthMm is { } w) printer.Add(Row("Tape", $"{_printer.SupplyName ?? "loaded"}, {w:0.##} mm" + (_printer.PrintableWidthMm is { } b ? $" (prints the middle {b:0.##} mm, {_printer.PrintableWidthSource})" : "")));
             if (_printer.TapePercent is { } p) printer.Add(Row("Tape left", $"{p}%"));
             if (_printer.BatteryPercent is { } bat) printer.Add(Row("Battery", $"{bat}%"));
         }

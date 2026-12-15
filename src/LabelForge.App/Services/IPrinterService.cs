@@ -72,6 +72,8 @@ public interface IPrinterService : INotifyPropertyChanged
     string? Model { get; }
     /// <summary>How much of the tape's width the printer can print (mm), if it can't print all of it.</summary>
     double? PrintableWidthMm { get; }
+    /// <summary>Where the printable width comes from ("reported by the printer", "M211 limit"), if there is one.</summary>
+    string? PrintableWidthSource { get; }
 
     Task StartDiscoveryAsync();
     void StopDiscovery();
