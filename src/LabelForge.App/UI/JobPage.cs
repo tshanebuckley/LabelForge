@@ -1095,10 +1095,10 @@ public sealed class JobPage : TabView
             var files = new List<(string Path, string Text)>();
             for (var i = 0; i < recs.Count; i++)
             {
-                var id = LabelPages.PageName(printed, next + i, LabelPages.NewId());
-                recs[i].Link = _github.LinkFor(id);
+                var page = LabelPages.PageName(printed, next + i, LabelPages.NewId());
+                recs[i].Link = _github.LinkFor(page);
                 var heading = i < preview.Labels.Count ? preview.Labels[i].Ops.OfType<TextOp>().FirstOrDefault()?.Text ?? "" : "";
-                files.Add((LabelPages.PathFor(id), LabelPages.Markdown(recs[i], heading, schema.Name, printed, k => DetailName(schema, k))));
+                files.Add((LabelPages.PathFor(page), LabelPages.Markdown(recs[i], heading, schema.Name, printed, k => DetailName(schema, k))));
             }
             await _github.SaveFilesAsync(files, $"Label pages: {schema.Name}, {recs.Count} label{S(recs.Count)}");
         }
