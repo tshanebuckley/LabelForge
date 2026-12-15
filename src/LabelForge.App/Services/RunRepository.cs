@@ -32,7 +32,9 @@ public sealed class RunRepository
         public string? CopyDescription { get; set; }
     }
 
-    public List<Entry> List()
+    /// <param name="describeCopies">Ask Android where each copy is ("Google Drive · name.json"). Can be slow for
+    /// cloud places, so call it off the main thread.</param>
+    public List<Entry> List(bool describeCopies = false)
     {
         var list = new List<Entry>();
         foreach (var path in Directory.EnumerateFiles(_dir, "*.json"))
@@ -44,7 +46,8 @@ public sealed class RunRepository
                 list.Add(new Entry
                 {
                     RunId = r.Id, Name = r.Name, TemplateName = r.TemplateName, Summary = r.Summary, SavedAtUtc = r.SavedAtUtc,
-                    LocalPath = path, CopyLink = link, CopyDescription = link is null ? null : _files.Describe(link),
+                    LocalPath = path, CopyLink = link,
+                    CopyDescription = link is null ? null : describeCopies ? _files.Describe(link) ?? "saved elsewhere (can't be reached right now)" : "saved elsewhere",
                 });
             }
             catch { /* not a run file: ignore */ }
@@ -72,16 +75,13 @@ public sealed class RunRepository
                 if (created is not null) Preferences.Set(CopyKey(run.Id), created);
                 return null;
             }
-            if (link is not null)
-            {
-                if (_files.Describe(link) is null)
-                {
-                    Preferences.Remove(CopyKey(run.Id));
-                    return "the copy saved elsewhere can't be reached any more (deleted or moved), so only this phone was updated.";
-                }
-                await _files.WriteAsync(link, json);
-            }
+            // Keep the link even if the copy can't be reached now (e.g. Drive offline); the next save tries again.
+            if (link is not null) await _files.WriteAsync(link, json);
             return null;
+        }
+        catch (Exception ex) when (link is not null)
+        {
+            return $"its copy couldn't be updated ({ex.Message}). If you deleted or moved it, use \"Save to Google Drive or a file…\" to make a new one.";
         }
         catch (Exception ex) { return ex.Message; }
     }

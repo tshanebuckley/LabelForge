@@ -154,9 +154,15 @@ public sealed class RunsPage : ContentPage
 
     private void Refresh()
     {
+        // Phone files first (fast), then where each copy lives (may ask Drive) in the background.
         _entries = _runs.List();
         Say(_listStatus, _entries.Count == 0 ? "No saved runs on this phone yet." : "Saved on this phone.");
         Render();
+        if (_entries.All(e => e.CopyLink is null)) return;
+        _ = Task.Run(() => _runs.List(describeCopies: true)).ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully) MainThread.BeginInvokeOnMainThread(() => { _entries = t.Result; Render(); });
+        }, TaskScheduler.Default);
     }
 
     private async Task ImportAsync()

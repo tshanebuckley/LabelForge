@@ -907,10 +907,16 @@ public sealed class JobPage : TabView
         _printButton.Opacity = _printButton.IsEnabled ? 1 : 0.5;
     }
 
+    private (bool Connected, double? TapeWidth, bool? DieCut) _layoutInputs;
+
     private void OnPrinterChanged(object? sender, PropertyChangedEventArgs e)
     {
         UpdateStatus();
-        if (e.PropertyName is "" or nameof(IPrinterService.TapeWidthMm) or nameof(IPrinterService.IsConnected)) Replan();
+        // Re-plan only when something the layout depends on changed (not for battery or tape-left updates).
+        var now = (_printer.IsConnected, _printer.TapeWidthMm, _printer.IsDieCut);
+        if (now == _layoutInputs || _busy) return; // while printing, the status refresh after the job catches up
+        _layoutInputs = now;
+        Replan();
     }
 
     private void UpdateStatus()
@@ -934,9 +940,13 @@ public sealed class JobPage : TabView
         }
 
         // Tape check: never start a job that can't fit; offer to print the labels that do.
+        // Work on this job's own plan and labels: the screen may re-plan while a dialog is open.
         _printer.RefreshStatus();
-        var plan = _plan;
-        var check = _tape.Check(plan, _settings.LeaderMm, PartialTape);
+        var full = _plan;
+        var records = _records;
+        if (full is null || records is null) return;
+        var plan = full;
+        var check = _tape.Check(plan, _settings.LeaderMm, n => PartialTape(full, n));
         string? tapeNote = null;
         if (check.Blocks)
         {
@@ -959,8 +969,8 @@ public sealed class JobPage : TabView
                 if (options.Count == 0) { await DisplayAlert("Not enough tape", detail, "OK"); return; }
                 if (choice == printFit && printFit is not null)
                 {
-                    plan = PartialPlan(fit);
-                    tapeNote = $"Printing {fit} of {_plan.Labels.Count}: the rest won't fit on this cartridge.";
+                    plan = PartialPlan(records, fit);
+                    tapeNote = $"Printing {fit} of {full.Labels.Count}: the rest won't fit on this cartridge.";
                 }
                 else if (choice == printAll) tapeNote = "The tape estimate says this job won't fit; printing anyway.";
                 else return;
@@ -996,18 +1006,18 @@ public sealed class JobPage : TabView
     }
 
     /// <summary>The same job with only its first <paramref name="n"/> labels.</summary>
-    private PrintPlan PartialPlan(int n) =>
-        PrintPlanner.Build(_schema!, _records!.Take(n).ToList(), _values!, _planTapeWidth, _measurer, _settings.LeaderMm);
+    private PrintPlan PartialPlan(IReadOnlyList<LabelRecord> records, int n) =>
+        PrintPlanner.Build(_schema!, records.Take(n).ToList(), _values!, _planTapeWidth, _measurer, _settings.LeaderMm);
 
     /// <summary>
     /// Tape for the first n labels, quickly and on the safe side: their own lengths plus ALL of the full job's
     /// overhead (lead-ins, gaps), so the count it allows always fits.
     /// </summary>
-    private double PartialTape(int n)
+    private double PartialTape(PrintPlan plan, int n)
     {
-        if (n <= 0 || _plan is null) return 0;
-        var labels = _plan.Labels;
-        var overhead = Math.Max(0, _plan.EstimatedTapeMm(_settings.LeaderMm) - labels.Sum(l => l.LengthMm));
+        if (n <= 0) return 0;
+        var labels = plan.Labels;
+        var overhead = Math.Max(0, plan.EstimatedTapeMm(_settings.LeaderMm) - labels.Sum(l => l.LengthMm));
         return labels.Take(n).Sum(l => l.LengthMm) + overhead;
     }
 

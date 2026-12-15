@@ -117,7 +117,7 @@ public sealed class BradyPrinterService : IPrinterService
                 if (t.IsCanceled) return;
                 MainThread.BeginInvokeOnMainThread(() =>
                 {
-                    if (!IsDiscovering) return;
+                    if (!IsDiscovering || IsConnecting) return; // never stop scanning in the middle of a connection
                     StopDiscovery();
                     if (_discovered.Count == 0)
                     {
