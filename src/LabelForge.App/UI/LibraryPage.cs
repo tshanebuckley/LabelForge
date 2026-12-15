@@ -140,17 +140,18 @@ public sealed class LibraryPage : ContentPage
 
         var schema = SchemaJson.Parse(json);
         var notes = new List<string>();
-        // Conditions it needs that this phone doesn't have: fetch them from the library too.
-        var shared = await _github.ListAsync("conditions");
-        foreach (var r in schema.Conditions)
-            await ImportMissingConditionAsync(r.Ref, shared, notes, depth: 0);
-
+        // Decide about a template with the same id first, so "Cancel" leaves nothing behind.
         if (_templates.List().Any(e => e.Id == schema.Id))
         {
             var choice = await DisplayActionSheet($"\"{schema.Name}\" is already on this phone", "Cancel", null, "Replace mine", "Keep both");
             if (choice == "Keep both") { schema.Id = _templates.Store.UniqueId(schema.Id); schema.Name += " (shared)"; }
             else if (choice != "Replace mine") return "Not imported.";
         }
+        // Conditions it needs that this phone doesn't have: fetch them from the library too.
+        var shared = await _github.ListAsync("conditions");
+        foreach (var r in schema.Conditions)
+            await ImportMissingConditionAsync(r.Ref, shared, notes, depth: 0);
+
         var saved = _templates.Save(schema);
         _state.NotifyTemplatesChanged();
         if (!saved.IsValid) notes.Add("Problems: " + string.Join("; ", saved.Errors));

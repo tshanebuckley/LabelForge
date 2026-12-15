@@ -148,7 +148,10 @@ public sealed class GitHubLibraryService
         var text = await res.Content.ReadAsStringAsync(ct);
         if (!res.IsSuccessStatusCode)
         {
-            var msg = (JsonNode.Parse(text.Length > 0 ? text : "{}") as JsonObject)?["message"]?.ToString() ?? res.ReasonPhrase;
+            string? msg;
+            try { msg = (JsonNode.Parse(text.Length > 0 ? text : "{}") as JsonObject)?["message"]?.ToString(); }
+            catch { msg = null; } // GitHub sometimes answers errors with a web page
+            msg ??= $"HTTP {(int)res.StatusCode} {res.ReasonPhrase}";
             var friendly = res.StatusCode switch
             {
                 HttpStatusCode.NotFound when !string.IsNullOrEmpty(token) => "GitHub can't find the library repository with this token. When making the token, choose \"Only select repositories\" and pick the library.",

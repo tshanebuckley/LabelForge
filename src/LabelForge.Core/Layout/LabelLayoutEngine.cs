@@ -113,6 +113,8 @@ public sealed class LabelLayoutEngine
             if (qrText.Length == 0) qrText = null;
         }
         if (qrText is null || qr is null) return LayoutWith(g, lines, texts, null, null, rec, tapeW, separate: false);
+        // Nothing to print beside the code: a separate piece would only add a blank label.
+        if (lines.Count == 0) return LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: false);
 
         switch (placementOverride ?? qr.EffectivePlacement)
         {
@@ -122,9 +124,10 @@ public sealed class LabelLayoutEngine
                     sep.Notes.Add("The text doesn't fit beside the QR code, so the QR code is printed on its own piece: cut at the dashed line and stick it on the other side of the slide.");
                 return sep;
             case QrDef.Placements.Auto:
-                // Beside the text if every line fits at the smallest text size; otherwise on its own piece.
+                // Beside the text unless a line gets cut off there: the own piece only adds width, so text that's
+                // small for lack of height (many lines) stays beside the code.
                 var inline = LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: false);
-                if (!inline.Ops.OfType<TextOp>().Any(t => t.IsClipped) && !inline.TextTooSmall) return inline;
+                if (!inline.Ops.OfType<TextOp>().Any(t => t.IsClipped)) return inline;
                 var split = LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: true);
                 split.Notes.Add("The text doesn't fit beside the QR code, so the QR code is printed on its own piece: cut at the dashed line and stick it on the other side of the slide.");
                 return split;

@@ -1066,12 +1066,24 @@ public sealed class JobPage : TabView
     private async Task OpenRunAsync(SavedRun run)
     {
         var notes = new List<string>();
-        // Conditions the run needs but this phone doesn't have: add them from the run's copies.
-        var library = _conditions.Library;
+
+        // The template: this phone's copy if it has one, otherwise (after asking) the copy in the run.
+        LabelSchema? schema = null;
+        try { schema = _repo.Load(run.TemplateId); }
+        catch
+        {
+            if (run.TemplateCopy is null) { await DisplayAlert("Template missing", $"This run uses the template \"{run.TemplateName}\", which isn't on this phone.", "OK"); return; }
+            var install = await DisplayAlert("Template missing",
+                $"This run uses \"{run.TemplateName}\", which isn't on this phone. Add it from the copy saved with the run?", "Add template", "Cancel");
+            if (!install) return;
+        }
+
+        // Conditions the run needs but this phone doesn't have: add them from the run's copies (after the decision
+        // above, so cancelling leaves nothing behind).
         foreach (var copy in run.ConditionCopies)
         {
             var id = copy["id"]?.ToString();
-            if (id is null || library.Find(id) is not null) continue;
+            if (id is null || _conditions.Library.Find(id) is not null) continue;
             try
             {
                 var r = _conditions.Save(ConditionStore.Parse(copy.ToJsonString()));
@@ -1080,16 +1092,9 @@ public sealed class JobPage : TabView
             catch (Exception ex) { notes.Add($"Couldn't add condition \"{id}\": {ex.Message}"); }
         }
 
-        // The template: this phone's copy if it has one, otherwise the copy in the run.
-        LabelSchema schema;
-        try { schema = _repo.Load(run.TemplateId); }
-        catch
+        if (schema is null)
         {
-            if (run.TemplateCopy is null) { await DisplayAlert("Template missing", $"This run uses the template \"{run.TemplateName}\", which isn't on this phone.", "OK"); return; }
-            var install = await DisplayAlert("Template missing",
-                $"This run uses \"{run.TemplateName}\", which isn't on this phone. Add it from the copy saved with the run?", "Add template", "Cancel");
-            if (!install) return;
-            schema = SchemaJson.Parse(run.TemplateCopy.ToJsonString());
+            schema = SchemaJson.Parse(run.TemplateCopy!.ToJsonString());
             var saved = _repo.Save(schema);
             if (!saved.IsValid) { await DisplayAlert("Couldn't add the template", string.Join("\n", saved.Errors), "OK"); return; }
             notes.Add($"Added the template \"{schema.Name}\" from the run.");
@@ -1098,7 +1103,9 @@ public sealed class JobPage : TabView
 
         var values = run.Restore(schema, _conditions.Library, DateTime.Today, out var restoreNotes);
         notes.AddRange(restoreNotes);
+        // The run's label settings exactly: none saved means the template's own.
         if (run.Overrides is not null) Preferences.Set($"label:{schema.Id}", run.Overrides.ToJsonString());
+        else Preferences.Remove($"label:{schema.Id}");
 
         _values = values;
         _currentRunId = run.Id;

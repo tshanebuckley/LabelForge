@@ -15,6 +15,7 @@ public sealed class TapeIndicator : ContentView
     private readonly BoxView _fill = new() { CornerRadius = 1, HorizontalOptions = LayoutOptions.Start };
     private readonly Label _text = new() { FontSize = 13, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center };
     private readonly Border _shell;
+    private readonly Button _button;
 
     public const double GaugeWidth = 30;
 
@@ -29,15 +30,19 @@ public sealed class TapeIndicator : ContentView
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 3 }, Content = inner,
         };
         var nub = new BoxView { WidthRequest = 2, HeightRequest = 6, VerticalOptions = LayoutOptions.Center }.Bg(Theme.OnSurfaceVariant);
-        Content = new HorizontalStackLayout
+        var visual = new HorizontalStackLayout
         {
-            Spacing = 6, Padding = new Thickness(6, 0), MinimumHeightRequest = Theme.Touch, VerticalOptions = LayoutOptions.Center,
+            Spacing = 6, Padding = new Thickness(6, 0), VerticalOptions = LayoutOptions.Center, InputTransparent = true,
             Children = { new HorizontalStackLayout { Spacing = 0, VerticalOptions = LayoutOptions.Center, Children = { _shell, nub } }, _text },
         };
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await OpenReportAsync();
-        GestureRecognizers.Add(tap);
-        ToolTipProperties.SetText(this, "Tape left: tap for details");
+        // A real (transparent) button on top: reachable with Tab on a docked keyboard and announced as a button.
+        _button = new Button { BackgroundColor = Colors.Transparent, BorderWidth = 0, Text = "", Padding = 0, MinimumHeightRequest = Theme.Touch };
+        _button.Clicked += async (_, _) => await OpenReportAsync();
+        ToolTipProperties.SetText(_button, "Tape left: tap for details");
+        var grid = new Grid { MinimumHeightRequest = Theme.Touch, VerticalOptions = LayoutOptions.Center };
+        grid.Add(visual);
+        grid.Add(_button);
+        Content = grid;
 
         _printer.PropertyChanged += (_, _) => MainThread.BeginInvokeOnMainThread(Update);
         _tape.Changed += () => MainThread.BeginInvokeOnMainThread(Update);
@@ -62,7 +67,7 @@ public sealed class TapeIndicator : ContentView
             _text.Text = "Tape?";
             _text.Fg(Theme.Error);
             _shell.SetAppThemeColor(Border.StrokeProperty, Theme.Error.L, Theme.Error.D);
-            SemanticProperties.SetDescription(this, "The printer doesn't recognise the tape. Tap for details.");
+            SemanticProperties.SetDescription(_button, "The printer doesn't recognise the tape. Tap for details.");
             return;
         }
         var p = e.Percent ?? 0;
@@ -72,7 +77,7 @@ public sealed class TapeIndicator : ContentView
         _shell.SetAppThemeColor(Border.StrokeProperty, Theme.OnSurfaceVariant.L, Theme.OnSurfaceVariant.D);
         _text.Text = e.RemainingMm is { } mm ? $"{p}% · {Length(mm)}" : $"{p}%";
         _text.Fg(p <= TapeGauge.LowPercent ? Theme.Error : Theme.OnSurface);
-        SemanticProperties.SetDescription(this, $"Tape left: {p} percent{(e.RemainingMm is { } m ? ", about " + Length(m) : "")}. Tap for details.");
+        SemanticProperties.SetDescription(_button, $"Tape left: {p} percent{(e.RemainingMm is { } m ? ", about " + Length(m) : "")}. Tap for details.");
     }
 
     public static (Color L, Color D) Level(int percent) =>

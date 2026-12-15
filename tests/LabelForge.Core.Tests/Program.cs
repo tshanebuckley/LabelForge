@@ -692,6 +692,25 @@ Test("automatic QR placement is one decision for the whole batch", () =>
     True(mixed.Labels.All(l => l.QrPieceMm > 0), "one label needs its own piece, so every label gets one");
 });
 
+
+Test("QR placement edge cases: no text, and crowded text that more width can't help", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    s.Qr!.Content = "template"; s.Qr.Text = "S{n}"; s.Qr.Placement = "separate";
+    foreach (var l in s.Lines.Where(l => l.Toggle)) v.HiddenLines.Add(FieldValues.LineId(s, s.Lines.IndexOf(l)));
+    s.Lines.RemoveAll(l => !l.Toggle);
+    var noText = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer).Labels[0];
+    Eq(0.0, noText.QrPieceMm, "no text: no separate piece");
+
+    var s2 = Load("slide-organoid");
+    s2.Qr!.Content = "template"; s2.Qr.Text = "S{n}"; s2.Qr.Placement = "auto";
+    for (var i = 0; i < 8; i++) s2.Lines.Add(new LineDef { Text = "x" });   // many short lines: small for lack of height
+    var v2 = Organoid(s2);
+    var crowded = PrintPlanner.Build(s2, JobExpander.Expand(s2, v2, today, lib).Labels, v2, 19.05, measurer).Labels[0];
+    Eq(0.0, crowded.QrPieceMm, "more width wouldn't help, so the QR code stays beside the text");
+});
+
 // Export display lists for visual inspection (rendered by tools/render_preview.py).
 var outDir = Path.Combine(Directory.GetCurrentDirectory(), "preview-out");
 Directory.CreateDirectory(outDir);

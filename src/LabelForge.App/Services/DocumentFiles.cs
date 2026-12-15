@@ -86,14 +86,30 @@ public sealed class AndroidDocumentFiles : IDocumentFiles
     public async Task WriteAsync(string link, string content)
     {
         var uri = Android.Net.Uri.Parse(link)!;
+        var bytes = System.Text.Encoding.UTF8.GetBytes(content);
         Stream? stream;
-        try { stream = Resolver.OpenOutputStream(uri, "wt"); }        // truncate first
-        catch (Java.Lang.Exception) { stream = Resolver.OpenOutputStream(uri, "w"); } // some providers only know "w"
-        await using (stream ?? throw new IOException("Couldn't write the file."))
+        try { stream = Resolver.OpenOutputStream(uri, "wt"); }        // "write, truncate first"
+        catch (Java.Lang.Exception)
         {
-            var bytes = System.Text.Encoding.UTF8.GetBytes(content);
-            await stream.WriteAsync(bytes);
+            // Some providers only accept "w", and not all of them empty the file first: a shorter text would leave
+            // the end of the old one behind and the run wouldn't open. JSON allows trailing spaces, so pad to the old size.
+            var oldSize = SizeOf(uri);
+            if (oldSize > bytes.Length)
+                bytes = bytes.Concat(Enumerable.Repeat((byte)' ', (int)(oldSize - bytes.Length))).ToArray();
+            stream = Resolver.OpenOutputStream(uri, "w");
         }
+        await using (stream ?? throw new IOException("Couldn't write the file."))
+            await stream.WriteAsync(bytes);
+    }
+
+    private static long SizeOf(Android.Net.Uri uri)
+    {
+        try
+        {
+            using var c = Resolver.Query(uri, new[] { Android.Provider.IOpenableColumns.Size }, null, null, null);
+            return c is not null && c.MoveToFirst() && !c.IsNull(0) ? c.GetLong(0) : 0;
+        }
+        catch { return 0; }
     }
 
     public Task<bool> DeleteAsync(string link)
