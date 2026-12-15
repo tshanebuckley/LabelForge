@@ -157,7 +157,7 @@ public sealed class ScanPage : ContentPage
         _again.IsVisible = _copy.IsVisible = true;
 
         // A link QR code: one of this library's label pages is read here; other web addresses open in the browser.
-        if (_github.PageIdFrom(text) is { } pageId) { _ = ShowPageAsync(text, pageId); return; }
+        if (_github.PageNameFrom(text) is { } pageId) { _ = ShowPageAsync(text, pageId); return; }
         if (Uri.TryCreate(text.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
         {
             var open = Theme.Tonal("Open in the browser", Theme.Icons.OpenInNew);

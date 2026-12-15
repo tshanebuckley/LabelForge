@@ -20,6 +20,9 @@ public static class LabelPages
     /// <summary>8 characters = 40 random bits: no realistic chance of two labels getting the same page.</summary>
     public const int IdLength = 8;
 
+    /// <summary>Digits of the day's counter (001_…): fixed, so every address of a day has the same length.</summary>
+    public const int CountDigits = 3;
+
     /// <summary>Stands in for a page id in the preview (same length, so the code has the same size).</summary>
     public static readonly string PlaceholderId = new('0', IdLength);
 
@@ -32,42 +35,69 @@ public static class LabelPages
         return sb.ToString();
     }
 
-    public static string PathFor(string id) => $"{Folder}/{id}.md";
+    /// <summary>
+    /// A page's name inside <see cref="Folder"/>: a folder for the day, then the day's running number and a random
+    /// id, e.g. "2026-12-14/007_k3q9x2ma". The number keeps a day's pages in print order; the id makes the name
+    /// unique even if two phones print on the same day.
+    /// </summary>
+    public static string PageName(DateTime day, int count, string id) =>
+        $"{day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}/{count.ToString(new string('0', CountDigits), System.Globalization.CultureInfo.InvariantCulture)}_{id}";
+
+    /// <summary>The preview's stand-in name for today (same length as the real ones).</summary>
+    public static string PlaceholderName(DateTime day) => PageName(day, 1, PlaceholderId);
+
+    /// <summary>The day's folder in the repository, e.g. "l/2026-12-14".</summary>
+    public static string DayFolder(DateTime day) =>
+        $"{Folder}/{day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}";
+
+    /// <summary>The next running number for a day, from the file names already in its folder (highest + 1).</summary>
+    public static int NextCount(IEnumerable<string> fileNames)
+    {
+        var max = 0;
+        foreach (var f in fileNames)
+        {
+            var m = Regex.Match(f, @"^(\d+)_");
+            if (m.Success && int.TryParse(m.Groups[1].Value, out var n)) max = Math.Max(max, n);
+        }
+        return max + 1;
+    }
+
+    public static string PathFor(string pageName) => $"{Folder}/{pageName}.md";
 
     /// <summary>
     /// The page's web address. <paramref name="pages"/>: the shorter GitHub Pages address
-    /// (owner.github.io/repo/l/id; the repository must have Pages switched on). Otherwise the file on github.com,
-    /// which works with no set-up.
+    /// (owner.github.io/repo/l/day/name; the repository must have Pages switched on). Otherwise the file on
+    /// github.com, which works with no set-up. Both follow the branch (not a fixed commit).
     /// </summary>
-    public static string Url(string repo, string branch, bool pages, string id)
+    public static string Url(string repo, string branch, bool pages, string pageName)
     {
         var (owner, name) = Split(repo);
         if (pages)
         {
             var host = $"{owner.ToLowerInvariant()}.github.io";
             return name.Equals(host, StringComparison.OrdinalIgnoreCase)
-                ? $"https://{host}/{Folder}/{id}"
-                : $"https://{host}/{name}/{Folder}/{id}";
+                ? $"https://{host}/{Folder}/{pageName}"
+                : $"https://{host}/{name}/{Folder}/{pageName}";
         }
-        return $"https://github.com/{owner}/{name}/blob/{branch}/{Folder}/{id}.md";
+        return $"https://github.com/{owner}/{name}/blob/{branch}/{Folder}/{pageName}.md";
     }
 
-    /// <summary>The page id if <paramref name="url"/> is a label page of <paramref name="repo"/> (either address style).</summary>
-    public static string? IdFromUrl(string? url, string repo)
+    /// <summary>The page name if <paramref name="url"/> is a label page of <paramref name="repo"/> (either address style).</summary>
+    public static string? PageNameFromUrl(string? url, string repo)
     {
         if (string.IsNullOrWhiteSpace(url) || !repo.Contains('/')) return null;
         var (owner, name) = Split(repo);
-        var id = $"(?<id>[{Alphabet}]{{{IdLength}}})";
+        var page = $@"(?<page>\d{{4}}-\d{{2}}-\d{{2}}/\d{{{CountDigits},}}_[{Alphabet}]{{{IdLength}}})";
         var patterns = new[]
         {
-            $@"^https?://github\.com/{Regex.Escape(owner)}/{Regex.Escape(name)}/blob/[^/]+/{Folder}/{id}\.md$",
-            $@"^https?://{Regex.Escape(owner)}\.github\.io/{Regex.Escape(name)}/{Folder}/{id}(\.html|\.md)?/?$",
-            $@"^https?://{Regex.Escape(name)}/{Folder}/{id}(\.html|\.md)?/?$", // the owner.github.io repository itself
+            $@"^https?://github\.com/{Regex.Escape(owner)}/{Regex.Escape(name)}/blob/[^/]+/{Folder}/{page}\.md$",
+            $@"^https?://{Regex.Escape(owner)}\.github\.io/{Regex.Escape(name)}/{Folder}/{page}(\.html|\.md)?/?$",
+            $@"^https?://{Regex.Escape(name)}/{Folder}/{page}(\.html|\.md)?/?$", // the owner.github.io repository itself
         };
         foreach (var p in patterns)
         {
             var m = Regex.Match(url.Trim(), p, RegexOptions.IgnoreCase);
-            if (m.Success) return m.Groups["id"].Value.ToLowerInvariant();
+            if (m.Success) return m.Groups["page"].Value.ToLowerInvariant();
         }
         return null;
     }

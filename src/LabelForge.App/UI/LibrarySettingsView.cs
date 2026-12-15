@@ -122,7 +122,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
             if (_config.LibraryRepo.Contains('/')) await Launcher.Default.OpenAsync(new Uri($"{_github.WebUrl}/settings/pages"));
         };
         card.Add(Theme.SectionTitle("QR code links"));
-        card.Add(Theme.Secondary("A QR code can hold a link instead of all the details: when printing, LabelForge saves a page for each label in the l/ folder of this repository, and any phone camera opens it. Anyone with the link can read a public repository's pages, so keep anything confidential off the label."));
+        card.Add(Theme.Secondary("A QR code can hold a link instead of all the details: when printing, LabelForge saves a page for each label in this repository (l/ → a folder for the day → numbered pages), and any phone camera opens it. Anyone with the link can read a public repository's pages, so keep anything confidential off the label."));
         card.Add(pagesRow);
         card.Add(Theme.Secondary("A shorter address makes a smaller QR code, which leaves more room for text on narrow tape. On GitHub: Settings → Pages → Deploy from a branch → main, / (root) → Save. Pages appear a minute or two after printing."));
         card.Add(pagesSetup);

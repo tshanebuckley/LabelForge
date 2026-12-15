@@ -1046,8 +1046,8 @@ public sealed class JobPage : TabView
     /// <summary>Gives every label the preview's stand-in address; returns a warning if links can't be made yet.</summary>
     private string? PreviewLinks(IReadOnlyList<LabelRecord> labels)
     {
-        var url = _github.LinkFor(LabelPages.PlaceholderId)
-                  ?? LabelPages.Url("your-account/labelforge-library", "main", false, LabelPages.PlaceholderId);
+        var name = LabelPages.PlaceholderName(DateTime.Now);
+        var url = _github.LinkFor(name) ?? LabelPages.Url("your-account/labelforge-library", "main", false, name);
         foreach (var r in labels) r.Link = url;
         if (!_github.HasLibrary)
             return "QR links: choose a repository for the label pages in Templates → Shared library → Library settings.";
@@ -1089,11 +1089,13 @@ public sealed class JobPage : TabView
                 { UpdateStatus(); return null; }
                 _busy = true; UpdatePrintButton();
             }
+            // Pages go in a folder for the day, numbered on from the day's last page: l/2026-12-14/007_k3q9x2ma.md
             var printed = DateTime.Now;
+            var next = await _github.NextPageCountAsync(printed);
             var files = new List<(string Path, string Text)>();
             for (var i = 0; i < recs.Count; i++)
             {
-                var id = LabelPages.NewId();
+                var id = LabelPages.PageName(printed, next + i, LabelPages.NewId());
                 recs[i].Link = _github.LinkFor(id);
                 var heading = i < preview.Labels.Count ? preview.Labels[i].Ops.OfType<TextOp>().FirstOrDefault()?.Text ?? "" : "";
                 files.Add((LabelPages.PathFor(id), LabelPages.Markdown(recs[i], heading, schema.Name, printed, k => DetailName(schema, k))));

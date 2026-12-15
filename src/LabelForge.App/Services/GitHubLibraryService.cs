@@ -123,12 +123,24 @@ public sealed class GitHubLibraryService
 
     // ------------------------------------------------------------------ label pages (QR codes that link to the details)
 
-    /// <summary>The web address of label page <paramref name="id"/>, or null without a library repository.</summary>
-    public string? LinkFor(string id) =>
-        HasLibrary ? LabelPages.Url(_config.LibraryRepo, _config.LibraryBranch, _config.PagesLinks, id) : null;
+    /// <summary>The web address of a label page (see <see cref="LabelPages.PageName"/>), or null without a library repository.</summary>
+    public string? LinkFor(string pageName) =>
+        HasLibrary ? LabelPages.Url(_config.LibraryRepo, _config.LibraryBranch, _config.PagesLinks, pageName) : null;
 
-    /// <summary>The page id if a scanned address is one of this library's label pages.</summary>
-    public string? PageIdFrom(string url) => HasLibrary ? LabelPages.IdFromUrl(url, _config.LibraryRepo) : null;
+    /// <summary>The page name if a scanned address is one of this library's label pages.</summary>
+    public string? PageNameFrom(string url) => HasLibrary ? LabelPages.PageNameFromUrl(url, _config.LibraryRepo) : null;
+
+    /// <summary>The next running number for the day's label pages (1 for a day with none yet).</summary>
+    public async Task<int> NextPageCountAsync(DateTime day, CancellationToken ct = default)
+    {
+        var url = $"https://api.github.com/repos/{Repo}/contents/{LabelPages.DayFolder(day)}?ref={Uri.EscapeDataString(_config.LibraryBranch)}";
+        try
+        {
+            var list = await SendAsync(HttpMethod.Get, url, null, ct) as JsonArray;
+            return LabelPages.NextCount((list ?? new JsonArray()).OfType<JsonObject>().Select(o => o["name"]?.ToString() ?? ""));
+        }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound) { return 1; } // first print of the day
+    }
 
     /// <summary>True if the library repository is private (scanned links then need a GitHub sign-in to open).</summary>
     /// Also corrects the repository name's capitals to GitHub's own (Pages addresses are case-sensitive).
@@ -147,8 +159,8 @@ public sealed class GitHubLibraryService
     }
 
     /// <summary>The details on a label page, or null if there's no such page.</summary>
-    public async Task<QrData?> ReadPageAsync(string id, CancellationToken ct = default) =>
-        LabelPages.ParseMarkdown((await GetFileAsync(LabelPages.PathFor(id), ct))?.Text);
+    public async Task<QrData?> ReadPageAsync(string pageName, CancellationToken ct = default) =>
+        LabelPages.ParseMarkdown((await GetFileAsync(LabelPages.PathFor(pageName), ct))?.Text);
 
     /// <summary>
     /// Saves new files in one commit (a batch of label pages is one change in the repository's history).

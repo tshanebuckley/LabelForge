@@ -256,11 +256,11 @@ The organoid template adds a QR code with every detail by default (switch it off
 
 ## QR codes that link to a web page
 
-Instead of all the details, a QR code can hold a short link: *Print → Text & margins → QR code → What the QR code holds → A link to a web page with all the details* (or set it in the template). When you print, LabelForge saves one page per label in the `l/` folder of the shared library repository (one commit per print run), then prints the labels with each page's address. Any phone camera opens the page in the browser; LabelForge's own scanner shows the details without leaving the app.
+Instead of all the details, a QR code can hold a short link: *Print → Text & margins → QR code → What the QR code holds → A link to a web page with all the details* (or set it in the template). When you print, LabelForge saves one page per label in the shared library repository (one commit per print run), in a folder for the day and numbered in print order: `l/2026-12-14/007_k3q9x2ma.md` (the 8 random characters keep names unique when two phones print on the same day), then prints the labels with each page's address. Any phone camera opens the page in the browser; LabelForge's own scanner shows the details without leaving the app.
 
 - **Needs** the shared library set up and GitHub connected (below). If saving fails, LabelForge offers to print with all the details in the code instead.
 - **Public:** anyone with a label's link can read its page, and anyone can browse a public repository. Keep confidential information off the labels, or use a private repository (then only people with GitHub access to it can open the pages).
-- **Smaller code:** github.com addresses work with no set-up. For shorter addresses (a smaller code, more room for text), switch on GitHub Pages for the repository (Settings → Pages → Deploy from a branch → main, / (root)) and tick *Shorter links with GitHub Pages* in Library settings. On the M211, the organoid label with a Pages link fits beside the text in 25 mm; a github.com link needs its own piece.
+- **Smaller code:** github.com addresses work with no set-up. For shorter addresses (a smaller code, more room for text), switch on GitHub Pages for the repository (Settings → Pages → Deploy from a branch → main, / (root)) and tick *Shorter links with GitHub Pages* in Library settings. On the M211 (19 mm tape), the organoid label's link QR code usually goes on its own piece to cut off; the preview shows which.
 
 ## Tape left
 

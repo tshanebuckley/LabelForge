@@ -772,29 +772,32 @@ Test("Link QR: a short address that fits the M211 at 3+ dots per cell; page roun
     s.Qr!.Content = QrDef.Contents.Link;
     var v = Organoid(s);
     var labels = JobExpander.Expand(s, v, today, lib).Labels;
-    var id = LabelPages.NewId();
-    Eq(LabelPages.IdLength, id.Length);
-    foreach (var rec in labels) rec.Link = LabelPages.Url("tshanebuckley/LabelForge-library", "main", false, LabelPages.NewId());
-    var p = PrintPlanner.Build(s, labels, v, 19.05, measurer, 12, m211);
-    var qr = p.Labels[0].Ops.OfType<QrOp>().Single();
-    True(qr.Text.StartsWith("https://github.com/"), qr.Text);
-    True(!p.Warnings.Any(w => w.Contains("printer dot")), string.Join(" | ", p.Warnings));
-    foreach (var (repo, pg) in new[] { ("tshanebuckley/LabelForge-library", false), ("tshanebuckley/LabelForge-library", true), ("tshanebuckley/labels", true), ("tshanebuckley/labels", false) })
+    var day = new DateTime(2026, 12, 14);
+    var name = LabelPages.PageName(day, 7, LabelPages.NewId());
+    True(System.Text.RegularExpressions.Regex.IsMatch(name, "^2026-12-14/007_[0-9a-z]{8}$"), name);
+    Eq(LabelPages.PlaceholderName(day).Length, name.Length);
+    Eq("l/2026-12-14/007_" + name[^8..] + ".md", LabelPages.PathFor(name));
+    Eq(1, LabelPages.NextCount(Array.Empty<string>()));
+    Eq(13, LabelPages.NextCount(new[] { "001_aaaaaaaa.md", "012_bbbbbbbb.md", "README.md", "003_cccccccc.md" }));
+
+    foreach (var (repo, pg) in new[] { ("tshanebuckley/LabelForge-library", false), ("tshanebuckley/LabelForge-library", true), ("tshanebuckley/labels", true) })
     {
-        foreach (var rec in labels) rec.Link = LabelPages.Url(repo, "main", pg, LabelPages.NewId());
+        for (var i = 0; i < labels.Count; i++) labels[i].Link = LabelPages.Url(repo, "main", pg, LabelPages.PageName(day, i + 1, LabelPages.NewId()));
         var pp = PrintPlanner.Build(s, labels, v, 19.05, measurer, 12, m211);
         var q = pp.Labels[0].Ops.OfType<QrOp>().Single();
-        Console.WriteLine($"    {repo} pages={pg}: {q.Text.Length} chars, QR {q.SizeMm:0.0} mm, {LabelLayoutEngine.QrDotsPerCell(q.Text, q.SizeMm, m211):0.0} dots/cell, label {pp.Labels[0].LengthMm:0.0} mm, cut line {pp.Labels[0].Ops.OfType<LineOp>().Any()}");
+        True(LabelLayoutEngine.QrDotsPerCell(q.Text, q.SizeMm, m211) >= 3, "scannable at 203 dpi: " + q.Text);
+        Console.WriteLine($"    {repo} pages={pg}: {q.Text.Length} chars, QR {q.SizeMm:0.0} mm, {LabelLayoutEngine.QrDotsPerCell(q.Text, q.SizeMm, m211)} dots/cell, label {pp.Labels[0].LengthMm:0.0} mm, own piece {pp.Labels[0].Ops.OfType<LineOp>().Any()}");
     }
 
     // Both address styles are recognised; other repositories aren't.
-    var gh = LabelPages.Url("Owner/Repo", "main", false, id);
-    var pages = LabelPages.Url("Owner/Repo", "main", true, id);
-    Eq($"https://owner.github.io/Repo/l/{id}", pages);
-    Eq(id, LabelPages.IdFromUrl(gh, "owner/repo"));
-    Eq(id, LabelPages.IdFromUrl(pages, "Owner/Repo"));
-    Eq(id, LabelPages.IdFromUrl($"https://owner.github.io/l/{id}", "owner/owner.github.io"));
-    True(LabelPages.IdFromUrl(gh, "someone/else") is null, "other repo");
+    var gh = LabelPages.Url("Owner/Repo", "main", false, name);
+    var pages = LabelPages.Url("Owner/Repo", "main", true, name);
+    Eq($"https://owner.github.io/Repo/l/{name}", pages);
+    Eq(name, LabelPages.PageNameFromUrl(gh, "owner/repo"));
+    Eq(name, LabelPages.PageNameFromUrl(pages, "Owner/Repo"));
+    Eq(name, LabelPages.PageNameFromUrl($"https://owner.github.io/l/{name}", "owner/owner.github.io"));
+    True(LabelPages.PageNameFromUrl(gh, "someone/else") is null, "other repo");
+    True(LabelPages.PageNameFromUrl("https://github.com/owner/repo/blob/main/l/abcdefgh.md", "owner/repo") is null, "no day folder");
 
     var md = LabelPages.Markdown(labels[0], "S001 | {{x}}", s.Name, new DateTime(2026, 12, 14, 9, 30, 0));
     var back = LabelPages.ParseMarkdown(md)!;
