@@ -182,9 +182,20 @@ public sealed class RunsPage : ContentPage
             var run = await _runs.ImportAsync();
             if (run is null) return;
             await Navigation.PopModalAsync(animated: false);
-            await _open(run);
+            await OpenAfterCloseAsync(run);
         }
         catch (Exception ex) { await DisplayAlert("Couldn't open that file", ex.Message, "OK"); }
+    }
+
+    /// <summary>This screen is closed by now, so a problem is shown on the main window.</summary>
+    private async Task OpenAfterCloseAsync(SavedRun run)
+    {
+        try { await _open(run); }
+        catch (Exception ex)
+        {
+            if (Application.Current?.Windows.FirstOrDefault()?.Page is { } main)
+                await main.DisplayAlert("Couldn't open the run", ex.Message, "OK");
+        }
     }
 
     private void Render()
@@ -202,17 +213,16 @@ public sealed class RunsPage : ContentPage
         open.Clicked += async (_, _) =>
         {
             open.IsEnabled = false;
-            try
-            {
-                var run = await _runs.LoadAsync(e);
-                await Navigation.PopModalAsync(animated: false);
-                await _open(run);
-            }
+            SavedRun run;
+            try { run = await _runs.LoadAsync(e); }
             catch (Exception ex)
             {
                 open.IsEnabled = true;
                 await DisplayAlert("Couldn't open the run", ex.Message, "OK");
+                return;
             }
+            await Navigation.PopModalAsync(animated: false);
+            await OpenAfterCloseAsync(run);
         };
         var delete = Theme.Icon(Theme.Icons.Delete, $"Delete {e.Name}", danger: true);
         delete.Clicked += async (_, _) => await DeleteAsync(e);

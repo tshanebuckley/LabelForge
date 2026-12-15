@@ -63,8 +63,7 @@ public sealed class RunRepository
     {
         run.SavedAtUtc = DateTime.UtcNow;
         var json = run.ToJson();
-        foreach (var old in List().Where(e => e.RunId == run.Id)) File.Delete(old.LocalPath); // the name may have changed
-        await File.WriteAllTextAsync(Path.Combine(_dir, run.FileName), json);
+        await WriteLocalAsync(run, json);
 
         var link = Preferences.Get(CopyKey(run.Id), (string?)null);
         try
@@ -92,8 +91,7 @@ public sealed class RunRepository
         var picked = await _files.OpenAsync();
         if (picked is null) return null;
         var run = SavedRun.FromJson(picked.Value.Text);
-        foreach (var old in List().Where(e => e.RunId == run.Id)) File.Delete(old.LocalPath);
-        await File.WriteAllTextAsync(Path.Combine(_dir, run.FileName), run.ToJson());
+        await WriteLocalAsync(run, run.ToJson());
         Preferences.Set(CopyKey(run.Id), picked.Value.Link);
         return run;
     }
@@ -113,6 +111,24 @@ public sealed class RunRepository
         var ok = await _files.DeleteAsync(e.CopyLink);
         if (ok) { Preferences.Remove(CopyKey(e.RunId)); e.CopyLink = null; e.CopyDescription = null; }
         return ok;
+    }
+
+    /// <summary>
+    /// Writes the phone copy safely: to a temporary file first, then swapped in, and only then are older files of the
+    /// same run (e.g. under a previous name) removed. A full phone or a crash mid-save never loses the run.
+    /// </summary>
+    private async Task WriteLocalAsync(SavedRun run, string json)
+    {
+        var final = Path.Combine(_dir, run.FileName);
+        var temp = final + ".tmp";
+        await File.WriteAllTextAsync(temp, json);
+        File.Move(temp, final, overwrite: true);
+        foreach (var old in Directory.EnumerateFiles(_dir, "*.json"))
+        {
+            if (string.Equals(old, final, StringComparison.Ordinal)) continue;
+            try { if (SavedRun.FromJson(File.ReadAllText(old)).Id == run.Id) File.Delete(old); }
+            catch { /* not a run, or unreadable: leave it */ }
+        }
     }
 
     private static string CopyKey(string runId) => "run-copy:" + runId;

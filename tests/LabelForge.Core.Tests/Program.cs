@@ -729,6 +729,17 @@ Test("numbers typed with a decimal comma are accepted", () =>
     True(!JobExpander.IsNumber("abc", null), "text rejected");
 });
 
+
+Test("saved run with a damaged condition still opens", () =>
+{
+    var s = Load("slide-organoid");
+    var run = SavedRun.Capture("x", s, Organoid(s), lib);
+    run.Values["panel"] = new System.Text.Json.Nodes.JsonObject { ["records"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["values"] = "not an object" }) };
+    var back = SavedRun.FromJson(run.ToJson());
+    var restored = back.Restore(s, lib, today, out var notes);
+    True(restored is not null, "restore didn't throw");
+});
+
 // Export display lists for visual inspection (rendered by tools/render_preview.py).
 var outDir = Path.Combine(Directory.GetCurrentDirectory(), "preview-out");
 Directory.CreateDirectory(outDir);

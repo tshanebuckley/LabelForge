@@ -119,6 +119,8 @@ public sealed class SavedRun
             known.Add(key);
             if (Values[key] is not { } n) continue;
             var def = library.Find(r.Ref);
+            try
+            {
             switch (n)
             {
                 case JsonObject o when o["records"] is JsonArray arr:
@@ -139,6 +141,8 @@ public sealed class SavedRun
                     if (def is { IsSet: true }) fv[key] = s.Length == 0 ? new List<string>() : new List<string> { s }; else fv[key] = s;
                     break;
             }
+            }
+            catch (Exception) { notes.Add($"\"{def?.DisplayName ?? key}\" couldn't be restored; it starts from its default."); }
         }
         foreach (var key in Values.Select(p => p.Key))
             if (!known.Contains(key)) notes.Add($"\"{key}\" is no longer in this template and was left out.");

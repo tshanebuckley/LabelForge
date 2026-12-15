@@ -426,7 +426,14 @@ public sealed class JobPage : TabView
     private LabelOverrides LoadOverrides()
     {
         var json = Preferences.Get(OverridesKey, (string?)null);
-        var o = json is null ? new LabelOverrides() : System.Text.Json.JsonSerializer.Deserialize<LabelOverrides>(json) ?? new LabelOverrides();
+        LabelOverrides o;
+        try { o = json is null ? new LabelOverrides() : System.Text.Json.JsonSerializer.Deserialize<LabelOverrides>(json) ?? new LabelOverrides(); }
+        catch (System.Text.Json.JsonException)
+        {
+            // Unreadable (e.g. from a run saved by a different version): use the template's own settings, don't crash.
+            Preferences.Remove(OverridesKey);
+            o = new LabelOverrides();
+        }
         var oldLength = Preferences.Get($"maxlen:{_schema?.Id}", -1.0); // earlier versions kept only the length
         if (o.Length is null && oldLength > 0) o.Length = oldLength;
         return o;
