@@ -54,10 +54,10 @@ public sealed class JobPage : TabView
     private readonly Grid _body = new() { ColumnSpacing = 24 };
     private readonly Grid _topBar = new() { ColumnSpacing = 12, RowSpacing = 6 };
     private readonly Label _templateCaption = new Label { Text = "Template", VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurfaceVariant);
-    private readonly Button _saveWide = Theme.Outlined("Save as template", Theme.Icons.Save);
-    private readonly Button _saveIcon = Theme.Icon(Theme.Icons.Save, "Save as template (Ctrl+S)");
-    private readonly Button _runsWide = Theme.Outlined("Saved runs & Drive", Theme.Icons.History);
-    private readonly Button _runsIcon = Theme.TextButton("Runs", Theme.Icons.History);
+    private readonly Button _saveWide = Theme.Outlined("Save as template", Theme.Icons.NewTemplate);
+    private readonly Button _saveIcon = Theme.Icon(Theme.Icons.NewTemplate, "Save these values as a new template (Ctrl+S)");
+    private readonly Button _runsWide = Theme.Outlined("Saved runs", Theme.Icons.History);
+    private readonly Button _runsIcon = Theme.TextButton("Saved runs", Theme.Icons.History);
     private readonly RunRepository _runs;
     private string? _currentRunId;   // the saved run this screen was opened from, if any
     private string? _currentRunName;

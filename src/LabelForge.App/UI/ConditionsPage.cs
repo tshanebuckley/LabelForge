@@ -34,9 +34,7 @@ public sealed class ConditionsPage : TabView
         var library = Theme.Outlined("Shared library", Theme.Icons.Public);
         library.Clicked += async (_, _) =>
             await Navigation.PushModalAsync(new LibraryPage(_github, _templates, _repo, _state, "conditions"), animated: false);
-        library.Margin = new Thickness(0, 0, 8, 0);
         var header = Theme.Wrap(add, library, restore);
-        add.Margin = new Thickness(0, 0, 8, 0);
 
         Content = new ScrollView
         {

@@ -43,6 +43,7 @@ public static class Theme
         public const string Scan = "\uf206", Flash = "\ue3e7";
         public const string FolderOpen = "\ue2c8", Cloud = "\ue2bd", CloudUpload = "\ue2c3", CloudDownload = "\ue2c0", CloudOff = "\ue2c1";
         public const string History = "\ue889", Login = "\uea77", Logout = "\ue9ba", Download = "\uf090", Public = "\ue80b", OpenInNew = "\ue89e";
+        public const string More = "\ue5d4", NewTemplate = "\ue02e", Json = "\uead3", Settings = "\ue8b8";
         public const string Restore = "", Bluetooth = "", LinkOff = "", Warning = "";
         public const string Error = "", Check = "", Tune = "", Search = "";
         public const string Up = "", Down = "", Info = "", Paste = "", Label = "";
@@ -229,7 +230,12 @@ public static class Theme
     public static FlexLayout Wrap(params View[] children)
     {
         var f = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center };
-        foreach (var c in children) f.Children.Add(c);
+        foreach (var c in children)
+        {
+            // 8 dp between buttons, across and down when they wrap (M3 spacing), unless the caller set its own.
+            if (c is Button && c.Margin == default) c.Margin = new Thickness(0, 0, 8, 8);
+            f.Children.Add(c);
+        }
         return f;
     }
 

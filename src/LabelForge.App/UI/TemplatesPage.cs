@@ -101,17 +101,26 @@ public sealed class TemplatesPage : TabView
             var dup = Theme.Icon(Theme.Icons.Copy, $"Duplicate {e.Name}");
             dup.IsEnabled = e.LoadError is null;
             dup.Clicked += (_, _) => Duplicate(e.Id);
-            var copy = Theme.Icon(Theme.Icons.Paste, $"Copy {e.Name} as JSON");
-            copy.Clicked += async (_, _) =>
+            // Less-used ways to send a template out, in one menu (keeps the row to four buttons on a phone).
+            var more = Theme.Icon(Theme.Icons.More, $"More for {e.Name}: copy, share, publish");
+            more.Clicked += async (_, _) =>
             {
-                await Clipboard.SetTextAsync(File.ReadAllText(e.Path));
-                await DisplayAlert("Copied", $"'{e.Name}' is on the clipboard as JSON.", "OK");
+                const string copyJson = "Copy as JSON", shareFile = "Share as a file", publishIt = "Publish to the shared library";
+                var options = e.LoadError is null ? new[] { copyJson, shareFile, publishIt } : new[] { copyJson, shareFile };
+                switch (await DisplayActionSheet(e.Name, "Cancel", null, options))
+                {
+                    case copyJson:
+                        await Clipboard.SetTextAsync(File.ReadAllText(e.Path));
+                        await DisplayAlert("Copied", $"'{e.Name}' is on the clipboard as JSON.", "OK");
+                        break;
+                    case shareFile:
+                        await Share.RequestAsync(new ShareFileRequest { Title = e.Name, File = new ShareFile(e.Path, "application/json") });
+                        break;
+                    case publishIt:
+                        await LibraryPage.PublishTemplateAsync(_github, _repo, _conditions, e.Id);
+                        break;
+                }
             };
-            var share = Theme.Icon(Theme.Icons.Share, $"Share {e.Name} as a file");
-            share.Clicked += async (_, _) => await Share.RequestAsync(new ShareFileRequest { Title = e.Name, File = new ShareFile(e.Path, "application/json") });
-            var publish = Theme.Icon(Theme.Icons.CloudUpload, $"Publish {e.Name} to the shared library");
-            publish.IsEnabled = e.LoadError is null;
-            publish.Clicked += async (_, _) => await LibraryPage.PublishTemplateAsync(_github, _repo, _conditions, e.Id);
             var del = Theme.Icon(Theme.Icons.Delete, $"Delete {e.Name}", danger: true);
             del.Clicked += async (_, _) =>
             {
@@ -136,7 +145,7 @@ public sealed class TemplatesPage : TabView
             _list.Add(Theme.Card(new VerticalStackLayout
             {
                 Spacing = 4,
-                Children = { head, new HorizontalStackLayout { Spacing = 0, Children = { edit, dup, copy, share, publish, del } } },
+                Children = { head, new HorizontalStackLayout { Spacing = 0, Children = { edit, dup, more, del } } },
             }));
         }
     }

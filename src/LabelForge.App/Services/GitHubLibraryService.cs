@@ -29,6 +29,8 @@ public sealed class GitHubLibraryService
     public sealed record Item(string Kind, string Name, string Path, string Sha);
 
     public string? SignedInAs => Preferences.Get(UserKey, (string?)null);
+    public CloudConfig Config => _config;
+    public bool HasLibrary => _config.LibraryRepo.Contains('/');
 
     // ------------------------------------------------------------------ connecting (no OAuth app, nothing built in)
 
@@ -77,7 +79,7 @@ public sealed class GitHubLibraryService
     // ------------------------------------------------------------------ library
 
     private string Repo => _config.LibraryRepo is { Length: > 0 } r && r.Contains('/')
-        ? r : throw new InvalidOperationException("Set the shared library repository first (Printer tab → Accounts & sharing).");
+        ? r : throw new InvalidOperationException("Enter the library repository in Library settings (top of this screen).");
 
     /// <summary>Lists templates/ or conditions/ in the library. Missing folder = empty list.</summary>
     public async Task<List<Item>> ListAsync(string kind, CancellationToken ct = default)
@@ -101,7 +103,7 @@ public sealed class GitHubLibraryService
     public async Task<string?> PublishAsync(string kind, string id, string json, string message, CancellationToken ct = default)
     {
         var token = await CloudConfig.GetSecretAsync(TokenKey)
-                    ?? throw new UnauthorizedAccessException("Connect GitHub first (Printer tab → Accounts & sharing).");
+                    ?? throw new UnauthorizedAccessException("Connect GitHub first: Templates → Shared library → Library settings.");
         var path = $"{kind}/{id}.json";
         var existing = await GetFileAsync(path, ct);
         if (existing?.Text == json) return null; // nothing changed

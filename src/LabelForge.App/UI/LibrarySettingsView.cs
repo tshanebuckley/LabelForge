@@ -4,78 +4,34 @@ using Microsoft.Maui.ApplicationModel.DataTransfer;
 namespace LabelForge.App.UI;
 
 /// <summary>
-/// Printer tab → Accounts & sharing: the GitHub shared library. Connecting uses a token you create and approve on
+/// Shared library screen → Library settings: which repository, and the GitHub connection for publishing. Connecting uses a token you create and approve on
 /// github.com (pre-filled by LabelForge), so the app has no client IDs or OAuth app of its own.
 /// </summary>
-public sealed class AccountsView : VerticalStackLayout
+public sealed class LibrarySettingsView : VerticalStackLayout
 {
     private readonly CloudConfig _config;
     private readonly GitHubLibraryService _github;
 
-    public AccountsView(CloudConfig config, GitHubLibraryService github)
+    /// <summary>Raised when the repository or the connection changes, so the list can reload.</summary>
+    public event Action? Changed;
+
+    public LibrarySettingsView(CloudConfig config, GitHubLibraryService github)
     {
         _config = config; _github = github;
         Spacing = 10;
         Build();
     }
 
-    private static bool? DriveAppInstalled()
-    {
-#if ANDROID
-        try { Android.App.Application.Context.PackageManager!.GetPackageInfo("com.google.android.apps.docs", 0); return true; }
-        catch { return false; }
-#else
-        return null;
-#endif
-    }
-
-    /// <summary>Google Drive: nothing to sign in to here; Drive appears in Android's Save/Open screens via the Drive app.</summary>
-    private View DriveCard()
-    {
-        var installed = DriveAppInstalled();
-        var card = new VerticalStackLayout
-        {
-            Spacing = 8,
-            Children =
-            {
-                Theme.SectionTitle("Google Drive (saved runs)"),
-                Theme.Secondary("LabelForge doesn't sign in to Google itself. It uses Android's Save and Open screens, where Google Drive appears when the Drive app is installed and signed in."),
-                Theme.Body(installed switch
-                {
-                    true => "✓ Google Drive app installed: ready to use.",
-                    false => "Google Drive app not found. Install it (and sign in) to save runs to Drive. Downloads and other storage work without it.",
-                    _ => "On Android, Drive appears in the Save and Open screens when its app is installed.",
-                }),
-                Theme.Secondary("To use: Print tab → Runs → \"Save to Google Drive…\". In the screen that opens, tap ☰ (top left) and choose Drive the first time; Android remembers it after that."),
-            },
-        };
-        var open = Theme.Tonal("Open saved runs", Theme.Icons.History);
-        open.Clicked += (_, _) =>
-        {
-            Shortcuts.Raise(Shortcuts.TabPrint);
-            Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(300), () => Shortcuts.Raise(Shortcuts.Open));
-        };
-        var buttons = new List<View> { open };
-        if (installed == false)
-        {
-            var get = Theme.TextButton("Get Google Drive", Theme.Icons.OpenInNew);
-            get.Clicked += async (_, _) =>
-            {
-                try { await Launcher.Default.OpenAsync(new Uri("market://details?id=com.google.android.apps.docs")); }
-                catch { await Launcher.Default.OpenAsync(new Uri("https://play.google.com/store/apps/details?id=com.google.android.apps.docs")); }
-            };
-            buttons.Add(get);
-        }
-        card.Add(Theme.Wrap(buttons.ToArray()));
-        return Theme.Card(card);
-    }
-
     private void Build()
     {
         Children.Clear();
-        Children.Add(DriveCard());
         var repo = new Entry { Text = _config.LibraryRepo, Placeholder = "owner/labelforge-library", Keyboard = Keyboard.Url, IsSpellCheckEnabled = false };
-        void SaveRepo() => _config.LibraryRepo = repo.Text ?? "";
+        void SaveRepo()
+        {
+            var before = _config.LibraryRepo;
+            _config.LibraryRepo = repo.Text ?? "";
+            if (before != _config.LibraryRepo) Changed?.Invoke();
+        }
         repo.Unfocused += (_, _) => SaveRepo();
         repo.Completed += (_, _) => SaveRepo();
         SemanticProperties.SetDescription(repo, "Shared library repository (owner/name)");
@@ -91,8 +47,8 @@ public sealed class AccountsView : VerticalStackLayout
             Spacing = 8,
             Children =
             {
-                Theme.SectionTitle("Shared library (GitHub)"),
-                Theme.Secondary("Templates and conditions anyone can import from the Templates and Conditions tabs. Browsing a public library needs no account; publishing needs GitHub access to it."),
+                Theme.SectionTitle("Library settings"),
+                Theme.Secondary("The GitHub repository that holds the shared templates and conditions. Browsing a public library needs no account; publishing needs GitHub access to it."),
                 Theme.Field("Library repository", repo, "owner/name, or paste its GitHub address", out _),
                 openRepo,
             },
@@ -101,7 +57,7 @@ public sealed class AccountsView : VerticalStackLayout
         if (_github.SignedInAs is { } who)
         {
             var disconnect = Theme.Outlined("Disconnect", Theme.Icons.Logout);
-            disconnect.Clicked += async (_, _) => { await _github.SignOutAsync(); Build(); };
+            disconnect.Clicked += async (_, _) => { await _github.SignOutAsync(); Build(); Changed?.Invoke(); };
             var manage = Theme.TextButton("Manage tokens on GitHub", Theme.Icons.OpenInNew);
             manage.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri("https://github.com/settings/personal-access-tokens"));
             card.Add(Theme.Body($"Connected as {who}: you can publish."));
@@ -136,6 +92,7 @@ public sealed class AccountsView : VerticalStackLayout
                     await _github.ConnectAsync(value);
                     try { await Clipboard.Default.SetTextAsync(""); } catch { } // don't leave the token on the clipboard
                     Build();
+                    Changed?.Invoke();
                 }
                 catch (Exception ex)
                 {

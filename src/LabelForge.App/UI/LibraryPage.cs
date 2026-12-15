@@ -15,6 +15,7 @@ public sealed class LibraryPage : ContentPage
     private readonly string _kind; // "templates" or "conditions"
     private readonly VerticalStackLayout _list = new() { Spacing = 8 };
     private readonly Label _status = Theme.Secondary("Loading…");
+    private readonly Label _source = Theme.Secondary("");
 
     public LibraryPage(GitHubLibraryService github, TemplateRepository templates, ConditionRepository conditions, AppState state, string kind)
     {
@@ -31,7 +32,7 @@ public sealed class LibraryPage : ContentPage
         var body = new VerticalStackLayout
         {
             Padding = new Thickness(16, 8, 16 + Theme.ScrollGutter, 24), Spacing = 12, MaximumWidthRequest = 900,
-            Children = { Theme.Secondary($"From github.com/{_github.WebUrl.Replace("https://github.com/", "")}. Importing adds a copy to this phone; nothing is changed on GitHub."), _status, _list },
+            Children = { SettingsSection(), _source, _status, _list },
         };
         var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
         root.Add(top, 0, 0);
@@ -59,9 +60,32 @@ public sealed class LibraryPage : ContentPage
         return true;
     }
 
+    /// <summary>
+    /// Library settings (repository + GitHub connection) live here, next to what they're for. Open until a
+    /// repository is set; afterwards one line says which library and whether publishing is possible.
+    /// </summary>
+    private View SettingsSection()
+    {
+        var settings = new LibrarySettingsView(_github.Config, _github) { IsVisible = !_github.HasLibrary };
+        settings.Changed += async () => await LoadAsync();
+        var toggle = Theme.TextButton("Library settings", Theme.Icons.Settings);
+        toggle.Clicked += (_, _) => settings.IsVisible = !settings.IsVisible;
+        SemanticProperties.SetDescription(toggle, "Show or hide library settings: repository and GitHub connection");
+        return new VerticalStackLayout { Spacing = 4, Children = { toggle, settings } };
+    }
+
     private async Task LoadAsync()
     {
         _list.Children.Clear();
+        if (!_github.HasLibrary)
+        {
+            _source.Text = "";
+            _status.Text = "Enter the library repository in Library settings above (for example your-lab/labelforge-library).";
+            _status.Fg(Theme.OnSurfaceVariant);
+            return;
+        }
+        _source.Text = $"From github.com/{_github.Config.LibraryRepo}. Importing adds a copy to this phone; nothing changes on GitHub." +
+                       (_github.SignedInAs is { } who ? $" Connected as {who}: you can publish." : " To publish, connect GitHub in Library settings.");
         _status.Text = "Loading…";
         _status.Fg(Theme.OnSurfaceVariant);
         try
@@ -83,7 +107,7 @@ public sealed class LibraryPage : ContentPage
             ? _templates.List().Any(e => e.Id == item.Name)
             : _conditions.Library.Find(item.Name) is not null;
         var import = Theme.Tonal(local ? "Import again" : "Import", Theme.Icons.Download);
-        var detail = Theme.Secondary(local ? "Already on this phone (same id)." : "");
+        var detail = Theme.Secondary(local ? "You already have this one; importing again asks whether to replace it or keep both." : "");
         import.Clicked += async (_, _) =>
         {
             import.IsEnabled = false;
@@ -193,7 +217,7 @@ public sealed class LibraryPage : ContentPage
         var page = Host;
         if (github.SignedInAs is null)
         {
-            await page.DisplayAlert("Connect GitHub", "Publishing needs GitHub access to the library. Connect on the Printer tab → Accounts & sharing (takes a minute, once).", "OK");
+            await page.DisplayAlert("Connect GitHub", "Publishing needs GitHub access to the library. Open Templates → Shared library → Library settings and connect GitHub (takes a minute, once).", "OK");
             return false;
         }
         return await page.DisplayAlert("Publish to the shared library?",

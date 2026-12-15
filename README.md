@@ -91,14 +91,14 @@ shortcuts and the two-pane layout on a big screen.
 dotnet run --project src/LabelForge.App -f net9.0-windows10.0.19041.0
 ```
 
-(or pick the "Windows Machine" target in Visual Studio and press F5). On the Printer tab: Search, Connect, and
+(or pick the "Windows Machine" target in Visual Studio and press F5). On the Printer tab: Find printer, Connect, and
 choose the simulated tape width. Each "print" creates a folder under `Documents\LabelForge\sim-prints\`
 containing the exact turned PNGs the M511 would receive and a `job.txt` listing the `PrintAsync` calls with their
 arguments. The real Android adapter uses the same job-building code (`Services/PrintJobBuilder.cs`).
 
 ## First run
 
-1. **Printer tab → Search → Connect.** The status line shows the loaded tape (e.g. "19.05 mm tape").
+1. **Printer tab → Find printer → Connect.** The status line shows the loaded tape (e.g. "19.05 mm tape").
 2. **Print calibration label.** It should read upright, with TOP EDGE at the top of the tape, and be 30 mm long.
    - Upside down: switch **Rotation** between 90° and 270° and print again. Brady sizes the image's width across
      the tape, so strips are always turned a quarter turn; which way depends on how the M511 feeds.
@@ -236,14 +236,15 @@ Printer tab → **Find printer**. Printers appear as they're found (the M511's n
 
 If it isn't found or won't connect:
 
-- Turn the M511 on and keep it within a few metres.
-- Close Brady's own app and any other phone using the printer: it accepts one connection at a time.
-- Turn on Bluetooth **and** Location, and allow "Nearby devices" and "Location" when LabelForge asks. Don't pair the printer in Android's Bluetooth settings (if you did, "Forget" it there).
+- Turn the M511 on (hold the power button for one second); its Bluetooth light pulses when it's ready. Keep it within a few metres.
+- If Brady's Express Labels app is open on screen on any phone, switch away from it: while it's in front it keeps the printer busy.
+- Turn on Bluetooth **and** Location, and allow "Nearby devices" and "Location" when LabelForge asks.
+- Don't pair the printer in Android's Bluetooth settings (Brady advises against it); if it's listed there, Forget it.
 - Still stuck: Printer tab → **Connection log** → *Copy log*, and send it along with what you tried.
 
 ## Saved runs
 
-The clock icon at the top of the Print screen (Ctrl+O) opens **Saved runs**:
+**Saved runs** at the top of the Print screen (Ctrl+O):
 
 - **Save** keeps everything on the Print screen: the template, every value and record (sections, stains, infections, treatments), the on/off switches and the label settings. *Update this run* overwrites the run you opened; *Save as new* keeps both.
 - **Save a copy to Drive or a file…** opens Android's own Save screen. Pick Google Drive (shown when the Drive app is installed and signed in), OneDrive, Downloads or anywhere else. Saving the run again updates that copy too. LabelForge needs no account or set-up for this.
@@ -254,13 +255,13 @@ The clock icon at the top of the Print screen (Ctrl+O) opens **Saved runs**:
 
 A GitHub repository holding `templates/*.json` and `conditions/*.json` that anyone can import:
 
-- **Set up once:** create a **public** repository, e.g. `your-name/labelforge-library`, with a README so it has a `main` branch. On each phone, enter it on the Printer tab → Accounts & sharing.
+- **Set up once:** create a **public** repository, e.g. `your-name/labelforge-library`, with a README so it has a `main` branch. On each phone: Templates tab → *Shared library* → *Library settings*, and enter it there.
 - **Browse and import:** Templates or Conditions tab → *Shared library*. No account needed. Importing a template also imports the conditions it needs.
 - **Publish:** the cloud-upload icon on a template or condition. Publishing a template also publishes the conditions it uses; unchanged files are skipped.
 
 **Connecting GitHub (only to publish).** LabelForge has no OAuth app or client ID; you give it a token that you create and approve on github.com:
 
-1. Printer tab → Accounts & sharing → **Make a token on GitHub**. GitHub's token page opens, already filled in (name, *Contents: read and write*, one-year expiry).
+1. Templates tab → *Shared library* → *Library settings* → **Make a token on GitHub**. GitHub's token page opens, already filled in (name, *Contents: read and write*, one-year expiry).
 2. Under *Repository access* choose **Only select repositories** → your library. Tap **Generate token** and copy it.
 3. Back in LabelForge tap **Paste token & connect**. The token is kept in the phone's secure storage and removed from the clipboard; revoke it on GitHub any time.
 

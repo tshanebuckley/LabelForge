@@ -55,6 +55,7 @@ public sealed class BradyPrinterService : IPrinterService
     private readonly List<string> _log = new();
     public IReadOnlyList<string> Log => _log;
     public bool IsConnecting { get; private set; }
+    public string? Alert { get; private set; }
     public string? LastPrinterName { get { try { return _sdk.LastConnectedPrinterName; } catch { return null; } } }
 
     private void Note(string text)
@@ -247,7 +248,7 @@ public sealed class BradyPrinterService : IPrinterService
         Note("Disconnecting.");
         try { await _sdk.DisconnectAsync(); } catch (Exception ex) { Note("Disconnect: " + Describe(ex)); }
         IsConnected = false;
-        TapeWidthMm = null; IsDieCut = null; SupplyName = null; BatteryPercent = null;
+        TapeWidthMm = null; IsDieCut = null; SupplyName = null; BatteryPercent = null; Alert = null;
         SetStatus("Disconnected");
         ChangedAll();
     }
@@ -269,8 +270,10 @@ public sealed class BradyPrinterService : IPrinterService
             if (TapeWidthMm is not null) parts.Add($"{TapeWidthMm:0.##} mm tape");
             if (IsDieCut == true) parts.Add("die-cut labels loaded (lengths are set by the label, not this app)");
             if (BatteryPercent is not null) parts.Add($"battery {BatteryPercent}%");
-            if (_sdk.PrinterStatus is PrinterStatus.Warning or PrinterStatus.Error && !string.IsNullOrWhiteSpace(_sdk.PrinterStatusMessage))
-                parts.Add($"{_sdk.PrinterStatus}: {_sdk.PrinterStatusMessage}");
+            Alert = _sdk.PrinterStatus is PrinterStatus.Warning or PrinterStatus.Error && !string.IsNullOrWhiteSpace(_sdk.PrinterStatusMessage)
+                ? $"{(_sdk.PrinterStatus == PrinterStatus.Error ? "Printer error" : "Printer warning")}: {_sdk.PrinterStatusMessage}"
+                : null;
+            if (Alert is not null) parts.Add(Alert);
             SetStatus(string.Join(" · ", parts));
         }
         catch (Exception ex)

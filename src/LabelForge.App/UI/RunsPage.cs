@@ -17,7 +17,7 @@ public sealed class RunsPage : ContentPage
     private readonly VerticalStackLayout _list = new() { Spacing = 8 };
     private readonly Label _listStatus = Theme.Secondary("");
     private readonly Entry _filter = new() { Placeholder = "Search saved runs" };
-    private readonly Button _import = Theme.Tonal("Open from Google Drive or a file…", Theme.Icons.CloudDownload);
+    private readonly Button _import = Theme.Outlined("Open from Google Drive or a file…", Theme.Icons.CloudDownload);
     private List<RunRepository.Entry> _entries = new();
 
     /// <param name="capture">Makes a run from the Print screen with the given name (null if nothing to save).</param>
@@ -77,10 +77,11 @@ public sealed class RunsPage : ContentPage
     {
         var name = new Entry { Text = _currentRunName, Placeholder = "e.g. Ctx stain, batch 3", MaxLength = 80, ClearButtonVisibility = ClearButtonVisibility.WhileEditing };
         var status = Theme.Secondary("");
-        var saveNew = Theme.FilledButton(_currentRunId is null ? "Save" : "Save as new", Theme.Icons.Save);
-        var update = Theme.Tonal("Update this run", Theme.Icons.Save);
+        // One filled main action: "Update this run" when a saved run is open, otherwise "Save".
+        var update = Theme.FilledButton("Update this run", Theme.Icons.Save);
         update.IsVisible = _currentRunId is not null;
-        var copy = Theme.Tonal("Save to Google Drive or a file…", Theme.Icons.CloudUpload);
+        var saveNew = _currentRunId is null ? Theme.FilledButton("Save", Theme.Icons.Save) : Theme.Outlined("Save as new", Theme.Icons.Add);
+        var copy = Theme.Outlined("Save to Google Drive or a file…", Theme.Icons.CloudUpload);
         ToolTipProperties.SetText(copy, "Opens Android's Save screen: pick Google Drive, OneDrive, Downloads…");
 
         async Task Save(bool asNew, bool newCopy)
@@ -111,10 +112,38 @@ public sealed class RunsPage : ContentPage
                 Theme.Secondary("Keeps the template, every value, the on/off switches and the label settings, so you can print the same labels again or start the next run from them."),
                 Theme.Field("Name", name, null, out _, required: true),
                 Theme.Wrap(update, saveNew, copy),
-                Theme.Secondary("\"Save to Google Drive\" keeps the run on this phone and puts a copy where you choose. In the screen that opens, tap ☰ (top left) → Drive the first time. Saving the run again updates that copy too."),
+                Theme.Secondary("\"Save to Google Drive\" keeps the run on this phone and puts a copy where you choose. If Drive isn't shown in the screen that opens, tap ☰ (top left) and choose it; Android remembers. Saving the run again updates that copy too."),
+                DriveAppNote(),
                 status,
             },
         });
+    }
+
+    /// <summary>Drive only appears in Android's Save/Open screens through the Google Drive app; say so if it's missing.</summary>
+    private static View DriveAppNote()
+    {
+#if ANDROID
+        try
+        {
+            Android.App.Application.Context.PackageManager!.GetPackageInfo("com.google.android.apps.docs", 0);
+            return new ContentView { IsVisible = false };
+        }
+        catch
+        {
+            var get = Theme.TextButton("Get Google Drive", Theme.Icons.OpenInNew);
+            get.Clicked += async (_, _) =>
+            {
+                try { await Launcher.Default.OpenAsync(new Uri("market://details?id=com.google.android.apps.docs")); }
+                catch { await Launcher.Default.OpenAsync(new Uri("https://play.google.com/store/apps/details?id=com.google.android.apps.docs")); }
+            };
+            return new VerticalStackLayout
+            {
+                Children = { Theme.Secondary("The Google Drive app isn't installed, so Drive won't appear. Downloads and other storage still work."), get },
+            };
+        }
+#else
+        return new ContentView { IsVisible = false };
+#endif
     }
 
     private static void Say(Label label, string text, bool error = false)

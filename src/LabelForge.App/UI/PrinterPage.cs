@@ -17,8 +17,7 @@ public sealed class PrinterPage : TabView
     private readonly VerticalStackLayout _connection = new() { Spacing = 10 };
     private readonly Label _logText = new() { FontFamily = "monospace", FontSize = 12, LineBreakMode = LineBreakMode.WordWrap };
 
-    public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer,
-                       CloudConfig cloud, GitHubLibraryService github)
+    public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer)
     {
         _printer = printer; _settings = settings; _repo = repo; _measurer = measurer;
         Title = "Printer";
@@ -59,9 +58,6 @@ public sealed class PrinterPage : TabView
                     Note("Used only for the estimate on the Print tab. To measure lead-in: print the calibration label and subtract 30 mm from the length of tape that came out."),
                     Labeled("Lead-in/trailer per job (mm)", NumberEntry(_settings.LeaderMm, v => _settings.LeaderMm = v)),
                     Labeled("Label length the stock app would use (mm), for comparison", NumberEntry(_settings.DefaultAppLabelMm, v => _settings.DefaultAppLabelMm = v)),
-
-                    Header("Accounts & sharing"),
-                    new AccountsView(cloud, github),
                 },
             },
         };
@@ -91,6 +87,11 @@ public sealed class PrinterPage : TabView
             if (_printer.IsDieCut == true) facts.Add("Die-cut labels are loaded: their size is set by the label, not this app.");
             if (_printer.BatteryPercent is { } b) facts.Add($"Battery: {b}%");
             foreach (var f in facts) card.Add(Theme.Body(f));
+            if (_printer.Alert is { Length: > 0 } alert)
+            {
+                card.Add(Theme.Notice(error: true, out var lines));
+                lines.Add(Theme.Body(alert));
+            }
             var disconnect = Theme.Outlined("Disconnect", Theme.Icons.LinkOff);
             disconnect.Clicked += async (_, _) => await _printer.DisconnectAsync();
             var refresh = Theme.TextButton("Refresh", Theme.Icons.Refresh);
@@ -135,15 +136,18 @@ public sealed class PrinterPage : TabView
         {
             card.Add(Heading(Theme.Icons.LinkOff, "No printer connected", Theme.OnSurface));
             card.Add(status);
-            var find = Theme.FilledButton("Find printer", Theme.Icons.Search);
+            // One main action: reconnecting to the known printer if there is one, otherwise searching.
+            var last = _printer.LastPrinterName is { Length: > 0 } n ? n : null;
+            var find = last is null ? Theme.FilledButton("Find printer", Theme.Icons.Search) : Theme.Outlined("Find another printer", Theme.Icons.Search);
             find.Clicked += async (_, _) => await _printer.StartDiscoveryAsync();
-            var buttons = new List<View> { find };
-            if (_printer.LastPrinterName is { Length: > 0 } last)
+            var buttons = new List<View>();
+            if (last is not null)
             {
-                var again = Theme.Tonal($"Reconnect to {last}", Theme.Icons.Bluetooth);
+                var again = Theme.FilledButton($"Reconnect to {last}", Theme.Icons.Bluetooth);
                 again.Clicked += async (_, _) => await _printer.ReconnectLastAsync();
                 buttons.Add(again);
             }
+            buttons.Add(find);
             card.Add(Theme.Wrap(buttons.ToArray()));
             card.Add(Checklist());
         }
@@ -163,10 +167,10 @@ public sealed class PrinterPage : TabView
         Children =
         {
             Theme.Secondary("Before searching:"),
-            Theme.Secondary("•  Turn the M511 on (hold the power button until the light comes on) and keep it within a few metres."),
-            Theme.Secondary("•  Close Brady's own app (Express Labels) and any other phone using the printer: it takes one connection at a time."),
-            Theme.Secondary("•  Bluetooth and Location on. You don't need to pair it in Android's Bluetooth settings; if you did, \"Forget\" it there."),
-            Theme.Secondary("•  Allow \"Nearby devices\" and \"Location\" when LabelForge asks."),
+            Theme.Secondary("•  Turn the M511 on: press and hold the power button for one second. Its Bluetooth light pulses when it's ready to connect."),
+            Theme.Secondary("•  If Brady's Express Labels app is open on screen on any phone, switch away from it: while it's in front it keeps the printer busy."),
+            Theme.Secondary("•  Turn on Bluetooth and Location, and allow \"Nearby devices\" and \"Location\" when LabelForge asks."),
+            Theme.Secondary("•  Don't pair the printer in Android's Bluetooth settings (Brady advises against it). If it's listed there, tap it → Forget."),
         },
     };
 
