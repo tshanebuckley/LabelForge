@@ -242,6 +242,15 @@ If it isn't found or won't connect:
 - Don't pair the printer in Android's Bluetooth settings (Brady advises against it); if it's listed there, Forget it.
 - Still stuck: Printer tab → **Connection log** → *Copy log*, and send it along with what you tried.
 
+## QR codes on small labels
+
+The organoid template adds a QR code with every detail by default (switch it off under *On the label*). To keep it scannable and leave room for text:
+
+- **Automatic size:** the code is just big enough for cells of 0.34 mm (4 printer dots), up to the tape height. Set a fixed size under *Text & margins → QR code* if you prefer.
+- **Where it goes:** *Beside the text; on its own piece if the text won't fit* (the default), *Always beside the text*, or *Always on its own piece*. On its own piece, the QR code prints first, followed by a dashed cut line: cut there and stick the QR code on the other side of the slide. The text then gets the whole label length.
+- **Smaller content:** set-up values (slides per panel, first number, replicate) are left out, and infections and treatments are written compactly ("Zika virus; MOI 0.1; 3 days post infection; infected 2026-11-27"). If a code still gets too dense to scan (cells under 3 printer dots), the preview warns you.
+- **Colours** print as short codes (R, G, B, FR, M, C, Y, W, DAB); the QR code keeps the full names.
+
 ## Tape left
 
 When the printer is connected, a battery-style gauge at the bottom left of the Print screen shows the tape left (also on the Printer tab). Tap it for the full report: tape left, how many more runs or labels it's enough for, the cartridge, the roll length and the printer's battery.

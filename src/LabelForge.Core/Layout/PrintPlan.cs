@@ -22,6 +22,7 @@ public sealed class PrintPlan
     public List<LabelLayout> Labels { get; } = new();
     public List<Strip> Strips { get; } = new();
     public List<string> Warnings { get; } = new();
+    public List<string> Notes { get; } = new();
 
     public double PrintedLengthMm => Strips.Sum(s => s.LengthMm);
 
@@ -53,7 +54,7 @@ public static class PrintPlanner
     {
         var plan = new PrintPlan { Schema = schema, TapeWidthMm = tapeWidthMm };
         plan.Labels.AddRange(new LabelLayoutEngine(measurer).LayoutAll(schema, records, values, tapeWidthMm));
-        foreach (var l in plan.Labels) plan.Warnings.AddRange(l.Warnings);
+        foreach (var l in plan.Labels) { plan.Warnings.AddRange(l.Warnings); plan.Notes.AddRange(l.Notes); }
 
         var g = schema.Label;
         Strip? current = null;

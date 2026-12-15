@@ -22,7 +22,12 @@ public static partial class RecordRenderer
             return string.Join("; ", def.Fields
                 .Select(f => (f, v: vars.TryGetValue(f.Key, out var x) ? TemplateString.FormatValue(x.Value, null) : ""))
                 .Where(p => p.v.Length > 0)
-                .Select(p => $"{p.f.DisplayLabel}: {p.v}"));
+                .Select(p => p.f.DetailLabel switch
+                {
+                    null => $"{p.f.DisplayLabel}: {p.v}",
+                    "" => p.v,
+                    var tag => $"{tag} {p.v}",
+                }));
         }
         var fmt = detail ? def.DetailFormat ?? def.Format : def.Format;
         var text = fmt is null

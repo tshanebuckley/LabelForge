@@ -215,8 +215,33 @@ public sealed class QrDef
     public string Text { get; set; } = "";
     public string? ShowIf { get; set; }
 
-    /// <summary>Side of the square in mm (default: the full tape height inside the margins).</summary>
+    /// <summary>
+    /// Side of the square in mm. Empty = automatic: just big enough for cells of <see cref="CellMm"/>, up to the
+    /// tape height. Less text in the code → a smaller code → more room for the label's text.
+    /// </summary>
     public double? SizeMm { get; set; }
+
+    /// <summary>Cell size the automatic size aims for (default 0.34 mm = 4 dots at 300 dpi; phones read these reliably).</summary>
+    public double? CellMm { get; set; }
+
+    /// <summary>
+    /// Where the QR code goes: "inline" (beside the text, default), "separate" (on its own piece at the start of the
+    /// label, behind a printed cut line, to cut off and stick on the other side of the slide; the text then gets the
+    /// whole label length) or "auto" (inline when the text fits at its smallest size, otherwise separate).
+    /// </summary>
+    public string? Placement { get; set; }
+
+    /// <summary>Keys to leave out of the "all" content (e.g. a replicate counter that says nothing about the sample).</summary>
+    public List<string>? Omit { get; set; }
+
+    public static class Placements
+    {
+        public const string Inline = "inline", Separate = "separate", Auto = "auto";
+        public static readonly string[] All = { Inline, Separate, Auto };
+    }
+
+    public string EffectivePlacement => Placement is { Length: > 0 } p ? p : Placements.Inline;
+    public const double DefaultCellMm = 0.34;
 
     /// <summary>Space between the label edges and the QR code (default: the label margin). Smaller = bigger QR possible.</summary>
     public double? EdgeMm { get; set; }

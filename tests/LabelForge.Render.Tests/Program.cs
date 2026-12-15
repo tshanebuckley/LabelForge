@@ -57,6 +57,8 @@ foreach (var (id, width, qr) in new[] { ("slide-standard", 19.05, false), ("tube
         Console.WriteLine(FormattableString.Invariant($"  job: {job.PngImages.Count} image(s) {job.ImageWidthPx}x{job.ImageHeightPx}px, PrintAsync({job.BitmapWidthInches:0.####} in, {job.LabelLengthInches:0.####} in, cut {(job.CutAfterEachStrip ? "EndOfLabel" : "EndOfJob")})"));
     }
     Console.WriteLine($"{id}: {plan.Labels.Count} labels, {plan.Strips.Count} strips, {plan.PrintedLengthMm:0.0} mm, warnings {plan.Warnings.Count}");
+    foreach (var w in plan.Warnings.Distinct()) Console.WriteLine("    WARNING " + w);
+    foreach (var q in plan.Labels[0].Ops.OfType<QrOp>()) Console.WriteLine(q.Text + "\n" + $"    QR {q.SizeMm:0.00} mm, {System.Text.Encoding.UTF8.GetByteCount(q.Text)} bytes, cell {LabelLayoutEngine.QrModuleMm(q.Text, q.SizeMm):0.000} mm");
     for (var i = 0; i < plan.Strips.Count; i++)
     {
         var strip = plan.Strips[i];

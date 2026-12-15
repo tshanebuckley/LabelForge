@@ -321,7 +321,7 @@ Test("organoid slide: one line per section, stains joined with |", () =>
     Eq(1, r.Labels.Count);
     var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
     var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
-    Eq("#001 26-12-13 | H9 Ctx d45 | L: SOX2-Red|PAX6-Green | M: MAP2-Far red", string.Join(" | ", texts));
+    Eq("#001 26-12-13 | H9 Ctx d45 | L: SOX2-R|PAX6-G | M: MAP2-FR", string.Join(" | ", texts));
 });
 
 Test("switched-off lines disappear; the QR code still has every detail", () =>
@@ -330,6 +330,7 @@ Test("switched-off lines disappear; the QR code still has every detail", () =>
     var v = Organoid(s);
     v.HiddenLines.Add("sample");
     v["qr"] = true;
+    s.Qr!.Placement = "inline"; s.Qr.SizeMm = 12; // this test checks spacing beside the text
     var r = JobExpander.Expand(s, v, today, lib);
     var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
     var texts = p.Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
@@ -361,7 +362,7 @@ Test("two panels x 2 slides: panels multiply, numbering runs on", () =>
     Eq(4, r.Labels.Count);
     var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
     var last = p.Labels[3].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
-    Eq("#004 26-12-13 | H9 Ctx d45 | L: SOX2-Red", string.Join(" | ", last));
+    Eq("#004 26-12-13 | H9 Ctx d45 | L: SOX2-R", string.Join(" | ", last));
 });
 
 Test("numbers: prefixes on the label and in the QR code, non-numbers rejected", () =>
@@ -493,7 +494,7 @@ Test("infections and treatments: optional sets that multiply; units and dates", 
     var second = p.Labels[1].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
     True(second.Contains("Mock 72hpi"), string.Join(" | ", second));
     var qr = r.Labels[0].AllData;
-    foreach (var expected in new[] { "3 days post infection", "Date of infection: 2026-11-27", "Date applied: 2026-11-28", "1 days withdrawal", "10 µM" })
+    foreach (var expected in new[] { "Zika virus; strain PRV; MOI 0.1; 3 days post infection; infected 2026-11-27", "5BVdU 10 µM+IFN-alpha 100 U/mL; applied 2026-11-28; withdrawn 2026-11-30; 1 days withdrawal" })
         True(qr.Contains(expected), $"QR missing '{expected}':\n{qr}");
 
     combo.Values["applied"] = "28/11";
@@ -505,7 +506,7 @@ Test("QR edge and gap spacing; clipped text is flagged", () =>
     var s = Load("slide-organoid");
     var v = Organoid(s);
     v["qr"] = true;
-    s.Qr!.EdgeMm = 0.3; s.Qr.GapMm = 0.5; s.Qr.SizeMm = null;
+    s.Qr!.EdgeMm = 0.3; s.Qr.GapMm = 0.5; s.Qr.SizeMm = null; s.Qr.Placement = "inline";
     var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
     var q = p.Labels[0].Ops.OfType<QrOp>().Single();
     Eq(0.3, q.X, "QR at its own edge space");
@@ -621,6 +622,56 @@ Test("tape gauge: estimates and print checks", () =>
     var unknownRoll = TapeGauge.Estimate(4, new RollStats());
     True(unknownRoll.RemainingMm is null && TapeGauge.Check(unknownRoll, true, 100, 3).Verdict == TapeVerdict.Low, "low % with unknown roll warns");
     True(!TapeGauge.Check(TapeGauge.Estimate(50, new RollStats()), true, 100, 3).Blocks, "unknown roll never blocks above 0%");
+});
+
+
+
+Test("QR on by default; it goes on its own piece when the text won't fit beside it", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    True(v["qr"] is true, "QR on by default");
+    var r = JobExpander.Expand(s, v, today, lib);
+    var p = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
+    var l = p.Labels[0];
+    True(l.QrPieceMm > 0, "the all-details QR code doesn't leave room for the text: separate piece");
+    var qr = l.Ops.OfType<QrOp>().Single();
+    True(l.Ops.OfType<LineOp>().Any(o => Math.Abs(o.X1 - l.QrPieceMm) < 1e-6 && o.DashMm > 0), "dashed cut line at the end of the QR piece");
+    Eq(Math.Round(qr.X + qr.SizeMm + (s.Qr!.EdgeMm ?? s.Label.MarginMm), 2), l.QrPieceMm, "piece = edge + QR + edge");
+    var texts = l.Ops.OfType<TextOp>().ToList();
+    True(texts.All(t => t.X >= l.QrPieceMm + s.Label.MarginMm - 1e-6), "text starts after the cut, with its own margin");
+    True(texts.All(t => !t.IsClipped), "text fits once it has the whole label");
+    True(l.LengthMm - l.QrPieceMm <= s.Label.MaxLengthMm + 1e-6, "the text part keeps the max length");
+    True(p.Notes.Any(n => n.Contains("own piece")), "the preview explains it");
+    Eq("L: SOX2-R|PAX6-G", texts.Select(t => t.Text).First(t => t.StartsWith("L:")), "colours as short codes");
+    True(qr.Text.Contains("SOX2 1:500 Rabbit Red"), "the QR code keeps full colour names");
+});
+
+Test("QR beside the text when it fits; automatic size follows the content", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    s.Qr!.Content = "template"; s.Qr.Text = "S{n}";          // a tiny code: 21×21 cells
+    var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
+    var l = p.Labels[0];
+    var qr = l.Ops.OfType<QrOp>().Single();
+    Eq(0.0, l.QrPieceMm, "inline");
+    Eq(Math.Round(21 * QrDef.DefaultCellMm, 2), qr.SizeMm, "automatic size: 21 cells of 0.34 mm");
+    True(!l.Ops.OfType<LineOp>().Any(o => o.DashMm > 0 && o.X1 > 0 && o.X1 < l.LengthMm), "no cut line inside the label");
+    s.Qr.Placement = "separate";
+    var forced = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer).Labels[0];
+    True(forced.QrPieceMm > 0, "separate when asked");
+    True(SchemaValidator.Validate(new LabelSchema { Id = "x", Name = "x", Qr = new QrDef { Placement = "back" } }, lib).Errors.Any(), "bad placement rejected");
+});
+
+Test("QR content leaves out set-up values and omitted keys", () =>
+{
+    var s = Load("slide-organoid");
+    var r = JobExpander.Expand(s, Organoid(s), today, lib);
+    var all = r.Labels[0].AllData;
+    foreach (var gone in new[] { "slides = ", "start = ", "rep = " })
+        True(!all.Contains(gone), $"'{gone.Trim()}' left out:\n{all}");
+    True(all.Contains("n = 001") && all.Contains("cell_line = H9"), all);
 });
 
 // Export display lists for visual inspection (rendered by tools/render_preview.py).

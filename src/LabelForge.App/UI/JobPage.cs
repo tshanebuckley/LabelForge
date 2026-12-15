@@ -59,6 +59,7 @@ public sealed class JobPage : TabView
     private readonly Button _runsWide = Theme.Outlined("Saved runs", Theme.Icons.History);
     private readonly Button _runsIcon = Theme.TextButton("Saved runs", Theme.Icons.History);
     private readonly RunRepository _runs;
+    private readonly Label _notes = Theme.Secondary("");
     private readonly TapeTracker _tape;
     private IReadOnlyList<LabelRecord>? _records; // the expanded labels behind _plan (for "print only what fits")
     private double _planTapeWidth;
@@ -167,7 +168,7 @@ public sealed class JobPage : TabView
             Spacing = 12,
             Children =
             {
-                previewHeader, _stats, _errorBox, _warningBox,
+                previewHeader, _stats, _errorBox, _warningBox, _notes,
                 new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = _strips, Padding = new Thickness(0, 0, 0, Theme.ScrollGutter) },
                 Theme.Secondary("Tap a label to see them one at a time. Red text is cut off at the label edge. Blue outlines show each label; black ticks are scissor marks; the printer cuts at the ends of each strip."),
             },
@@ -407,6 +408,8 @@ public sealed class JobPage : TabView
         public double? QrSize { get; set; }
         public double? QrEdge { get; set; }
         public double? QrGap { get; set; }
+        public bool? QrAutoSize { get; set; }
+        public string? QrPlacement { get; set; }
     }
 
     private sealed class LineStyle
@@ -445,7 +448,9 @@ public sealed class JobPage : TabView
         if (o.LineSpacing is double ls && ls >= 0.8) g.LineSpacing = ls;
         if (_schema.Qr is { } q)
         {
-            if (o.QrSize is double qs && qs >= 5) q.SizeMm = qs;
+            if (o.QrAutoSize == true) q.SizeMm = null;
+            else if (o.QrSize is double qs && qs >= 5) q.SizeMm = qs;
+            if (o.QrPlacement is { Length: > 0 } qp && QrDef.Placements.All.Contains(qp)) q.Placement = qp;
             if (o.QrEdge is double qe && qe >= 0) q.EdgeMm = qe;
             if (o.QrGap is double qg && qg >= 0) q.GapMm = qg;
         }
@@ -478,7 +483,7 @@ public sealed class JobPage : TabView
         stored.Label.LineSpacing = g.LineSpacing;
         if (stored.Qr is not null && _schema.Qr is { } q)
         {
-            stored.Qr.SizeMm = q.SizeMm; stored.Qr.EdgeMm = q.EdgeMm; stored.Qr.GapMm = q.GapMm;
+            stored.Qr.SizeMm = q.SizeMm; stored.Qr.EdgeMm = q.EdgeMm; stored.Qr.GapMm = q.GapMm; stored.Qr.Placement = q.Placement;
         }
         for (var i = 0; i < Math.Min(stored.Lines.Count, _schema.Lines.Count); i++)
         {
@@ -556,10 +561,9 @@ public sealed class JobPage : TabView
         // QR code spacing: the QR may use the full tape height minus its own edge space.
         if (_schema.Qr is { } qr)
         {
-            var maxQr = Math.Floor((g.TapeWidthMm - 2 * (qr.EdgeMm ?? g.MarginMm)) * 2) / 2;
             panel.Add(Theme.SectionTitle("QR code"));
-            panel.Add(Theme.LengthStepper("QR code size", "Bigger scans more reliably but leaves less room for text.",
-                () => Math.Min(qr.SizeMm ?? maxQr, maxQr), v => { qr.SizeMm = v; Changed(x => x.QrSize = v); }, 0.5, 5, Math.Max(5, maxQr)));
+            panel.Add(QrControls.Placement(qr, v => Changed(x => x.QrPlacement = v)));
+            panel.Add(QrControls.Size(qr, g, v => Changed(x => { x.QrAutoSize = v is null; x.QrSize = v; })));
             panel.Add(Theme.LengthStepper("Space around the QR code", "Between the label's edges and the QR code. Less space allows a bigger code; keep about 0.5 mm so phones can find it.",
                 () => qr.EdgeMm ?? g.MarginMm, v => { qr.EdgeMm = v; Changed(x => x.QrEdge = v); }, 0.1, 0, 4));
             panel.Add(Theme.LengthStepper("Gap between QR code and text", "Space between the QR code and the first letter of each line.",
@@ -775,6 +779,7 @@ public sealed class JobPage : TabView
     private void Replan()
     {
         _plan = null;
+        _notes.IsVisible = false;
         _strips.Children.Clear();
         _stats.Children.Clear();
         if (_schema is null || _values is null || _form is null) { UpdatePrintButton(); return; }
@@ -805,6 +810,8 @@ public sealed class JobPage : TabView
         warnings.AddRange(_plan.Warnings.Distinct().Take(6));
         if (_plan.Warnings.Count > 6) warnings.Add($"…and {_plan.Warnings.Count - 6} more.");
         ShowProblems(Array.Empty<string>(), warnings);
+        _notes.Text = string.Join("\n", _plan.Notes.Distinct());
+        _notes.IsVisible = _notes.Text.Length > 0;
 
         var est = _plan.EstimatedTapeMm(_settings.LeaderMm);
         var naive = _plan.NaiveTapeMm(_settings.DefaultAppLabelMm, _settings.LeaderMm);

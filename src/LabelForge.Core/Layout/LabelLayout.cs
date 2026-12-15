@@ -32,6 +32,12 @@ public sealed class LabelLayout
     public double WidthMm { get; init; }
     public List<DrawOp> Ops { get; } = new();
     public List<string> Warnings { get; } = new();
+    /// <summary>Information that isn't a problem (e.g. "the QR code went on its own piece").</summary>
+    public List<string> Notes { get; } = new();
+    /// <summary>A line had to be drawn below the template's smallest text size.</summary>
+    public bool TextTooSmall { get; set; }
+    /// <summary>Length of the separate QR piece at the start (cut there), or 0 when the QR code is beside the text.</summary>
+    public double QrPieceMm { get; set; }
 
     // Kept so alignment can be redone when lengths are made uniform.
     internal double ContentStartX { get; set; }

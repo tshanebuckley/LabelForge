@@ -95,19 +95,19 @@
       "allowCustom": true,
       "required": true,
       "options": [
-        "Red",
-        "Green",
-        "Blue",
-        "Far red",
-        "Magenta",
-        "Cyan",
-        "Yellow",
-        "White",
-        "DAB"
+        { "value": "Red", "short": "R" },
+        { "value": "Green", "short": "G" },
+        { "value": "Blue", "short": "B" },
+        { "value": "Far red", "short": "FR" },
+        { "value": "Magenta", "short": "M" },
+        { "value": "Cyan", "short": "C" },
+        { "value": "Yellow", "short": "Y" },
+        { "value": "White", "short": "W" },
+        { "value": "DAB", "short": "DAB" }
       ]
     }
   ],
-  "format": "{target}-{color}",
+  "format": "{target}-{color|short}",
   "detailFormat": "{target} {dilution} {host} {color}",
   "joiner": "|"
 }

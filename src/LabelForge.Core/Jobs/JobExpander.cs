@@ -216,12 +216,15 @@ public static class JobExpander
     {
         // Plain text, never "word:…" at the start: phone scanners treat a leading "scheme:" as a link and open
         // a browser. So: a title line, then "key = value" lines.
+        // Keep the code small (a smaller code leaves room for text): set-up values that say nothing about the sample
+        // (how many slides, the first number) and anything the template omits are left out.
+        var omit = new HashSet<string>(schema.Qr?.Omit ?? new List<string>(), StringComparer.Ordinal);
         var lines = new List<string> { $"LabelForge {schema.Id}" };
-        if (schema.Repeat.Counter is { } c && vars.TryGetValue(c.Name, out var n))
+        if (schema.Repeat.Counter is { } c && !omit.Contains(c.Name) && vars.TryGetValue(c.Name, out var n))
             lines.Add($"{c.Name} = {TemplateString.FormatValue(n.Value, n.DefaultFormat)}");
         foreach (var f in schema.Fields)
         {
-            if (f.Type == FieldTypes.Bool) continue;
+            if (f.Type == FieldTypes.Bool || omit.Contains(f.Key) || IsReferenced(schema, f.Key)) continue;
             // Dates in the QR code are always ISO (yyyy-MM-dd), whatever the label shows.
             var v = !vars.TryGetValue(f.Key, out var vv) ? ""
                   : vv.Value is DateTime d ? d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
@@ -230,6 +233,7 @@ public static class JobExpander
         }
         foreach (var (key, get) in conditionData)
         {
+            if (omit.Contains(key)) continue;
             var v = get(vars);
             if (v.Length > 0) lines.Add($"{key} = {v}");
         }

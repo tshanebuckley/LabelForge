@@ -252,8 +252,8 @@ public sealed class TemplateEditorPage : ContentPage
                         () => qr.EdgeMm ?? g.MarginMm, v => qr.EdgeMm = v, 0.1, 0, 4),
                     Theme.LengthStepper("Gap between QR code and text", "Default: the label margin.",
                         () => qr.GapMm ?? Math.Max(g.MarginMm, 0.4), v => qr.GapMm = v, 0.1, 0, 5),
-                    Theme.LengthStepper("QR code size", $"Up to {innerH:0.#} mm on this tape. Bigger scans more reliably but leaves less room for text.",
-                        () => qr.SizeMm ?? innerH, v => qr.SizeMm = v, 0.5, 5, Math.Max(5, Math.Floor(innerH * 2) / 2)),
+                    QrControls.Placement(qr, _ => { }),
+                    QrControls.Size(qr, g, _ => { }),
                 },
             }));
         }

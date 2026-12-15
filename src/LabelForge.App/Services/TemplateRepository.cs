@@ -39,6 +39,12 @@ public sealed class TemplateRepository
             RestoreBuiltIns(overwrite: true);
             Preferences.Set("seeded-v6", true);
         }
+        // v7: QR code on by default, automatic size, and on its own piece when the text wouldn't fit beside it.
+        if (!Preferences.Get("seeded-v7", false))
+        {
+            RestoreBuiltIns(overwrite: true);
+            Preferences.Set("seeded-v7", true);
+        }
     }
 
     /// <summary>Copies the bundled templates into the store. With overwrite=false, existing files are kept.</summary>

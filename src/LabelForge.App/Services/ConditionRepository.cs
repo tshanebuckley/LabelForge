@@ -39,6 +39,13 @@ public sealed class ConditionRepository
             foreach (var id in new[] { "virus_infection", "agent", "treatment" }) RestoreOne(id, overwrite: true);
             Preferences.Set("conditions-seeded-v5", true);
         }
+        // v6: stain colours print as short codes (R, G, FR…), the QR code keeps full names; shorter QR wording for
+        // infections and treatments so the code stays scannable on 19 mm tape.
+        if (!Preferences.Get("conditions-seeded-v6", false))
+        {
+            foreach (var id in new[] { "antibody_stain", "virus_infection", "treatment", "agent" }) RestoreOne(id, overwrite: true);
+            Preferences.Set("conditions-seeded-v6", true);
+        }
     }
 
     /// <summary>Current library (cached until something is saved or deleted).</summary>

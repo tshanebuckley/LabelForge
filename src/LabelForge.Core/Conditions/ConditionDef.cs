@@ -173,6 +173,13 @@ public sealed class ConditionField
     public string? DetailPrefix { get; set; }
 
     /// <summary>
+    /// How this field is tagged in the QR code when the condition has no detail format: null = "Label: value",
+    /// "" = the value alone (it explains itself, e.g. "3 days post infection"), otherwise "tag value" (e.g. "applied 2026-11-28").
+    /// Short tags keep the code small enough to scan on narrow tape.
+    /// </summary>
+    public string? DetailLabel { get; set; }
+
+    /// <summary>
     /// Number fields: a unit picked next to the number, e.g. [{ "value": "days post infection", "short": "dpi" }].
     /// The label shows number + short form ("3dpi"); the QR code shows number + full unit ("3 days post infection").
     /// The chosen unit is stored in the record under "{key}_unit"; the first unit is the default.

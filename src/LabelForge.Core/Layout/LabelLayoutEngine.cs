@@ -85,6 +85,9 @@ public sealed class LabelLayoutEngine
         return m.Success && !m.Value.StartsWith("http", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Smallest reliable QR cell: 3 whole dots at 300 dpi (cells are drawn in whole dots).</summary>
+    public const double MinCellMm = 0.255;
+
     /// <summary>Module (cell) size in mm for this text in a square of the given size, or null if it won't fit at all.</summary>
     public static double? QrModuleMm(string text, double sizeMm)
     {
@@ -97,34 +100,74 @@ public sealed class LabelLayoutEngine
 
     private LabelLayout LayoutOne(LabelGeometry g, List<LineDef> templateLines, QrDef? qr, LabelRecord rec, double tapeW)
     {
-        var layout = new LabelLayout { Index = rec.Index, WidthMm = tapeW };
-        var m = g.MarginMm;
-        var innerH = tapeW - 2 * m;
         var (lines, texts) = ExpandLines(templateLines, rec);
-
-        // QR block on the left.
-        double qrSize = 0, textX = m, qrX = m;
         string? qrText = null;
         if (qr is not null)
         {
             qrText = qr.Content == "all" ? rec.AllData : TemplateString.Render(qr.Text, rec.Vars);
-            if (qrText.Length > 0)
+            if (qrText.Length == 0) qrText = null;
+        }
+        if (qrText is null || qr is null) return LayoutWith(g, lines, texts, null, null, rec, tapeW, separate: false);
+
+        switch (qr.EffectivePlacement)
+        {
+            case QrDef.Placements.Separate:
+                return LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: true);
+            case QrDef.Placements.Auto:
+                // Beside the text if every line fits at the smallest text size; otherwise on its own piece.
+                var inline = LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: false);
+                if (!inline.Ops.OfType<TextOp>().Any(t => t.IsClipped) && !inline.TextTooSmall) return inline;
+                var split = LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: true);
+                split.Notes.Add("The text doesn't fit beside the QR code, so the QR code is printed on its own piece: cut at the dashed line and stick it on the other side of the slide.");
+                return split;
+            default:
+                var l = LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: false);
+                if (l.Ops.OfType<TextOp>().Any(t => t.IsClipped))
+                    l.Warnings.Add($"Label {rec.Index}: the text doesn't fit beside the QR code. Turn on \"QR code on its own piece\" (Text & margins → QR code) or make the QR code smaller.");
+                return l;
+        }
+    }
+
+    /// <summary>Automatic QR size: cells of <see cref="QrDef.CellMm"/>, at most the tape height inside the edges.</summary>
+    public static double QrSizeFor(QrDef qr, string text, double tapeW, double edge)
+    {
+        var max = tapeW - 2 * edge;
+        if (qr.SizeMm is double fixedSize) return Math.Min(max, fixedSize);
+        var bytes = System.Text.Encoding.UTF8.GetByteCount(text);
+        var version = Array.FindIndex(QrCapacityM, c => c >= bytes) + 1;
+        if (version == 0) return max;
+        return Math.Min(max, Math.Round((17 + 4 * version) * (qr.CellMm ?? QrDef.DefaultCellMm), 2));
+    }
+
+    private LabelLayout LayoutWith(LabelGeometry g, List<LineDef> lines, List<string> texts, QrDef? qr, string? qrText,
+                                   LabelRecord rec, double tapeW, bool separate)
+    {
+        var layout = new LabelLayout { Index = rec.Index, WidthMm = tapeW };
+        var m = g.MarginMm;
+        var innerH = tapeW - 2 * m;
+
+        // QR block at the start of the label. Inline: beside the text. Separate: its own piece, ending in a cut line;
+        // the text then starts a fresh label with its own margins and gets the whole length.
+        double qrSize = 0, textX = m, qrX = m, piece = 0;
+        if (qr is not null && qrText is not null)
+        {
+            var edge = qr.EdgeMm ?? m;
+            var gap = qr.GapMm ?? Math.Max(m, 0.4);
+            qrSize = QrSizeFor(qr, qrText, tapeW, edge);
+            qrX = edge;
+            if (separate)
             {
-                // Edge → QR and QR → text spacing are adjustable; by default both equal the label margin.
-                var edge = qr.EdgeMm ?? m;
-                var gap = qr.GapMm ?? Math.Max(m, 0.4);
-                qrSize = Math.Min(tapeW - 2 * edge, qr.SizeMm ?? tapeW - 2 * edge);
-                qrX = edge;
-                // Same spacing everywhere: label edge → QR = margin, QR → text = margin (at least 0.4 mm of quiet zone).
-                textX = edge + qrSize + (lines.Count > 0 ? gap : 0);
-                if (LooksLikeLink(qrText))
-                    layout.Warnings.Add($"Label {rec.Index}: the QR text starts like a web address (\"{qrText.Split(':')[0]}:\"); phones will try to open it in a browser. Start it with something other than a word followed by a colon.");
-                var module = QrModuleMm(qrText, qrSize);
-                if (module is null)
-                    layout.Warnings.Add($"Label {rec.Index}: the QR code holds too much text ({System.Text.Encoding.UTF8.GetByteCount(qrText)} bytes) to fit.");
-                else if (module < 0.25)
-                    layout.Warnings.Add($"Label {rec.Index}: QR cells are only {module:0.00} mm; phones may not scan it. Make the QR code bigger or put less in it.");
+                piece = edge + qrSize + edge;
+                textX = piece + m;
             }
+            else textX = edge + qrSize + (lines.Count > 0 ? gap : 0);
+            if (LooksLikeLink(qrText))
+                layout.Warnings.Add($"Label {rec.Index}: the QR text starts like a web address (\"{qrText.Split(':')[0]}:\"); phones will try to open it in a browser. Start it with something other than a word followed by a colon.");
+            var module = QrModuleMm(qrText, qrSize);
+            if (module is null)
+                layout.Warnings.Add($"Label {rec.Index}: the QR code holds too much text ({System.Text.Encoding.UTF8.GetByteCount(qrText)} bytes) to fit.");
+            else if (module < MinCellMm)
+                layout.Warnings.Add($"Label {rec.Index}: QR cells are only {module:0.00} mm (under 3 printer dots); phones may not scan it. Make the QR code bigger, or put less in it (switch off conditions or shorten values).");
         }
 
         // Share the height between lines by weight.
@@ -145,9 +188,10 @@ public sealed class LabelLayoutEngine
         // Each line keeps a slot sized before any width-shrinking, so rows stay aligned across labels.
         var shares = sizes.Select(sz => sz * g.LineSpacing).ToList();
 
-        // Text may not run past the max (or fixed) length: shrink lines that would.
+        // Text may not run past the max (or fixed) length (for a separate QR piece: of the text part): shrink lines
+        // that would, down to the smallest text size; below that they're cut off.
         var limitLen = g.LengthMode == "fixed" ? g.FixedLengthMm : g.MaxLengthMm;
-        var maxTextW = Math.Max(0, limitLen - m - textX);
+        var maxTextW = Math.Max(0, piece + limitLen - m - textX);
         var widths = new double[lines.Count];
         var fullWidths = new double[lines.Count];
         for (var i = 0; i < lines.Count; i++)
@@ -158,26 +202,38 @@ public sealed class LabelLayoutEngine
                 var shrunk = sizes[i] * maxTextW / w;
                 if (shrunk < g.MinFontMm)
                 {
-                    layout.Warnings.Add($"Label {rec.Index}: \"{texts[i]}\" doesn't fit in {limitLen:0.#} mm and will be cut off. Shorten it or raise the max length.");
+                    if (qr is null || separate)
+                        layout.Warnings.Add($"Label {rec.Index}: \"{texts[i]}\" doesn't fit in {limitLen:0.#} mm and will be cut off. Shorten it or raise the max length.");
                     shrunk = Math.Min(sizes[i], g.MinFontMm);
                 }
                 sizes[i] = shrunk;
                 w = _measure.MeasureWidthMm(texts[i], sizes[i], lines[i].Bold, fonts[i]);
             }
             if (sizes[i] < g.MinFontMm && texts[i].Length > 0)
+            {
+                layout.TextTooSmall = true;
                 layout.Warnings.Add($"Label {rec.Index}: line {i + 1} is only {sizes[i]:0.0} mm tall; it may be hard to read.");
+            }
             fullWidths[i] = w;
             widths[i] = Math.Min(w, maxTextW);
         }
 
-        var contentW = (textX - m) + (widths.Length > 0 ? widths.Max() : 0);
-        double length = g.LengthMode == "fixed"
+        var contentW = (textX - piece - m) + (widths.Length > 0 ? widths.Max() : 0);
+        double textPart = g.LengthMode == "fixed"
             ? g.FixedLengthMm
             : Math.Clamp(contentW + 2 * m, g.MinLengthMm, g.MaxLengthMm);
-        layout.LengthMm = Math.Round(length, 2);
+        layout.LengthMm = Math.Round(piece + textPart, 2);
 
         // Emit ops. Lines are stacked from the top, each centred vertically in its share.
         if (qrText is not null && qrSize > 0) layout.Ops.Add(new QrOp(qrText, qrX, Math.Round((tapeW - qrSize) / 2, 3), qrSize)); // centred across the tape
+        if (piece > 0)
+        {
+            // Where to cut the QR code off: a dashed line across the tape with solid ticks at both edges.
+            layout.Ops.Add(new LineOp(piece, 0, piece, tapeW, 0.15, DashMm: 0.6));
+            layout.Ops.Add(new LineOp(piece, 0, piece, 1.2, 0.25));
+            layout.Ops.Add(new LineOp(piece, tapeW - 1.2, piece, tapeW, 0.25));
+            layout.QrPieceMm = Math.Round(piece, 2);
+        }
         var y = m + (innerH - shares.Sum()) / 2;
         for (var i = 0; i < lines.Count; i++)
         {

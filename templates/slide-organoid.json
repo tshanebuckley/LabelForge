@@ -32,7 +32,7 @@
     { "key": "start", "type": "integer", "label": "First slide number", "default": 1, "min": 0, "max": 99999, "format": "000" },
     { "key": "date_collected", "type": "date", "label": "Date collected", "help": "The day the organoids were collected (the date that goes with their age). Printed on the label.", "default": "today", "format": "yy-MM-dd" },
     { "key": "date_sectioned", "type": "date", "label": "Date sectioned", "help": "The day the sections were cut. Kept in the QR code; switch on its line to print it too.", "default": "today", "format": "yy-MM-dd" },
-    { "key": "qr", "type": "bool", "label": "Add QR code with all details", "default": false }
+    { "key": "qr", "type": "bool", "label": "Add QR code with all details", "default": true }
   ],
   "repeat": {
     "axes": [ { "name": "rep", "from": 1, "to": "slides" } ],
@@ -46,5 +46,5 @@
     { "id": "infection", "label": "Infection", "toggle": true, "text": "{virus_infection}", "size": 0.9 },
     { "id": "treatment", "label": "Treatment", "toggle": true, "text": "{treatment}", "size": 0.9 }
   ],
-  "qr": { "content": "all", "showIf": "qr", "sizeMm": 12 }
+  "qr": { "content": "all", "showIf": "qr", "placement": "auto", "omit": [ "rep" ] }
 }

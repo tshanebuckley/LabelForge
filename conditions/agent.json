@@ -13,5 +13,6 @@
                  { "value": "ng/mL", "short": "ng/mL" }, { "value": "µg/mL", "short": "µg/mL" }, { "value": "U/mL", "short": "U/mL" } ] }
   ],
   "format": "{name} {conc}",
+  "detailFormat": "{name} {conc}",
   "joiner": "+"
 }
