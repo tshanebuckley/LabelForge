@@ -86,6 +86,9 @@ public interface IPrinterService : INotifyPropertyChanged
     /// or null if it has none. For checking how the image is read before printing.
     /// </summary>
     Task<byte[]?> PrinterPreviewAsync(byte[] png);
+
+    /// <summary>Prints ready-made images (one label each, cut after each), e.g. a test. Sizes in mm.</summary>
+    Task<PrintResult> PrintImagesAsync(IReadOnlyList<byte[]> images, double bitmapWidthMm, double lengthMm);
     Task<bool> FeedAsync();
     Task<bool> CutAsync();
     void RefreshStatus();

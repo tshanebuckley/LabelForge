@@ -62,6 +62,15 @@ public sealed class AppSettings
         set => Preferences.Set(nameof(PrintImageStyle), value);
     }
 
+    /// <summary>File format of the images handed to Brady's SDK (<see cref="StripRenderer.ImageFormats"/>).</summary>
+    public string PrintImageFormat
+    {
+        // Default: PNG with an explicit, fully opaque alpha channel. A PNG without alpha (format 1, used up to 1.0.9)
+        // printed as one solid block on the M211: Brady's raster code only leaves exactly 0xFFFFFFFF unprinted.
+        get => Preferences.Get(nameof(PrintImageFormat), StripRenderer.ImageFormats.PngRgba);
+        set => Preferences.Set(nameof(PrintImageFormat), value);
+    }
+
     public int DpiOverride
     {
         get => Preferences.Get(nameof(DpiOverride), 0);

@@ -25,14 +25,14 @@ public static class PrintJobBuilder
     /// print (e.g. the middle 16 mm of 19 mm tape on the M211, so Brady's SDK scales nothing), turned, and coded.
     /// </summary>
     public static byte[] StripPng(Strip strip, StripRenderer renderer, int dpi, int rotationDegrees, string? imageStyle, double? printableWidthMm,
-                                  out int widthPx, out int heightPx)
+                                  out int widthPx, out int heightPx, string? imageFormat = null)
     {
         using var full = renderer.Render(strip, dpi);
         using var band = CropToBand(full, strip.WidthMm, printableWidthMm);
         using var turned = StripRenderer.Rotate(band, Rotation(rotationDegrees));
         using var finished = StripRenderer.Finish(turned, imageStyle);
         widthPx = finished.Width; heightPx = finished.Height;
-        return StripRenderer.ToPng(finished);
+        return StripRenderer.Encode(finished, imageFormat);
     }
 
     public static int Rotation(int degrees) => degrees is 0 or 90 or 180 or 270 ? degrees : 0;
@@ -52,7 +52,7 @@ public static class PrintJobBuilder
     }
 
     public static List<PrinterJob> Build(PrintPlan plan, StripRenderer renderer, int dpi, int rotationDegrees, string? imageStyle = null,
-                                         double? printableWidthMm = null)
+                                         double? printableWidthMm = null, string? imageFormat = null)
     {
         var rotation = Rotation(rotationDegrees);
         var across = printableWidthMm is double b && b > 0 && b < plan.TapeWidthMm ? b : plan.TapeWidthMm;
@@ -62,7 +62,7 @@ public static class PrintJobBuilder
             var pngs = new List<byte[]>();
             int w = 0, h = 0;
             foreach (var strip in group)
-                pngs.Add(StripPng(strip, renderer, dpi, rotation, imageStyle, printableWidthMm, out w, out h));
+                pngs.Add(StripPng(strip, renderer, dpi, rotation, imageStyle, printableWidthMm, out w, out h, imageFormat));
             // bitmapWidth (explicit size only) is the printed width of the image itself: across the tape when turned,
             // along it when not.
             jobs.Add(new PrinterJob(pngs, group,

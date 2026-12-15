@@ -155,3 +155,23 @@ foreach (var (name, setup) in new (string, Action<LabelSchema>)[]
     Console.WriteLine($"calibration M211: {cj.ImageWidthPx}x{cj.ImageHeightPx} px → SDK length {cj.ImageWidthPx / (double)cj.ImageHeightPx * 16.0:0.0} mm (label {cj.LabelLengthInches * 25.4:0.0} mm)");
     File.WriteAllBytes(Path.Combine(outDir, "sent-calibration-m211.png"), cj.PngImages[0]);
 }
+
+// Every image file format must decode to pure opaque white and pure black (Brady inks every pixel that isn't
+// exactly 0xFFFFFFFF).
+{
+    var cal = SchemaJson.Parse(File.ReadAllText(Path.Combine(tpl, "calibration.json")));
+    var cv = FieldValues.FromDefaults(cal, lib, today);
+    var cp = PrintPlanner.Build(cal, JobExpander.Expand(cal, cv, today, lib).Labels, cv, 19.05, measurer, 12, new PrinterLimits(16.0, 203));
+    foreach (var (fmt, _) in StripRenderer.ImageFormats.All)
+    {
+        var bytes = PrintJobBuilder.StripPng(cp.Strips[0], renderer, 203, 0, null, 16.0, out var fw, out var fh, fmt);
+        using var codec = SkiaSharp.SKCodec.Create(new SkiaSharp.SKMemoryStream(bytes));
+        var info = new SkiaSharp.SKImageInfo(codec.Info.Width, codec.Info.Height, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Unpremul);
+        using var back = new SkiaSharp.SKBitmap(info);
+        codec.GetPixels(info, back.GetPixels());
+        var px = back.Pixels;
+        var white = px.Count(c => (uint)c == 0xFFFFFFFF) / (double)px.Length;
+        var black = px.Count(c => (uint)c == 0xFF000000) / (double)px.Length;
+        Console.WriteLine($"format {fmt}: {bytes.Length} bytes, {codec.EncodedFormat} {codec.Info.ColorType}/{codec.Info.AlphaType}, exact white {white:P1}, exact black {black:P1}, other {1 - white - black:P2}");
+    }
+}

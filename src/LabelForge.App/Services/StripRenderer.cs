@@ -227,6 +227,95 @@ public sealed class StripRenderer
         catch { return null; }
     }
 
+    /// <summary>
+    /// The file formats an image can be handed to Brady's SDK in. Brady's raster code prints every pixel that isn't
+    /// exactly opaque white (0xFFFFFFFF), so how its decoder reads the file decides whether white stays white: e.g. a
+    /// PNG without an alpha channel may come through with alpha 0 and print as one black block.
+    /// </summary>
+    public static class ImageFormats
+    {
+        public const string PngRgb = "png", PngRgba = "png-rgba", PngGray = "png-gray", Jpeg = "jpeg", Bmp = "bmp";
+        public static readonly (string Value, string Label)[] All =
+        {
+            (PngRgb, "1 · PNG, colour without alpha (up to 1.0.9)"),
+            (PngRgba, "2 · PNG with an alpha channel (default)"),
+            (PngGray, "3 · PNG greyscale"),
+            (Jpeg, "4 · JPEG"),
+            (Bmp, "5 · BMP (32-bit)"),
+        };
+    }
+
+    /// <summary>Encodes in one of the <see cref="ImageFormats"/> (default: PNG without alpha).</summary>
+    public static byte[] Encode(SKBitmap bmp, string? format)
+    {
+        switch (format)
+        {
+            case ImageFormats.PngRgba:
+            {
+                // Explicit alpha channel, every pixel fully opaque (unless the coding made it transparent on purpose).
+                using var rgba = new SKBitmap(new SKImageInfo(bmp.Width, bmp.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+                var px = bmp.Pixels;
+                if (bmp.AlphaType == SKAlphaType.Opaque)
+                    for (var i = 0; i < px.Length; i++) px[i] = px[i].WithAlpha(255);
+                rgba.Pixels = px;
+                return EncodeWith(rgba, SKEncodedImageFormat.Png);
+            }
+            case ImageFormats.PngGray:
+            {
+                using var gray = new SKBitmap(new SKImageInfo(bmp.Width, bmp.Height, SKColorType.Gray8, SKAlphaType.Opaque));
+                using (var canvas = new SKCanvas(gray)) { canvas.Clear(SKColors.White); canvas.DrawBitmap(bmp, 0, 0); }
+                return EncodeWith(gray, SKEncodedImageFormat.Png);
+            }
+            case ImageFormats.Jpeg:
+            {
+                using var opaque = Flatten(bmp);
+                return EncodeWith(opaque, SKEncodedImageFormat.Jpeg);
+            }
+            case ImageFormats.Bmp:
+                return Bmp32(bmp);
+            default:
+                return ToPng(bmp);
+        }
+    }
+
+    private static byte[] EncodeWith(SKBitmap bmp, SKEncodedImageFormat f)
+    {
+        using var img = SKImage.FromBitmap(bmp);
+        using var data = img.Encode(f, 100);
+        return data.ToArray();
+    }
+
+    /// <summary>On white, fully opaque (JPEG has no transparency).</summary>
+    private static SKBitmap Flatten(SKBitmap bmp)
+    {
+        var dst = new SKBitmap(new SKImageInfo(bmp.Width, bmp.Height, SKColorType.Rgba8888, SKAlphaType.Opaque));
+        using var canvas = new SKCanvas(dst);
+        canvas.Clear(SKColors.White);
+        canvas.DrawBitmap(bmp, 0, 0);
+        return dst;
+    }
+
+    /// <summary>A plain 32-bit BMP (BGRA, bottom-up, alpha 255 unless transparent on purpose).</summary>
+    private static byte[] Bmp32(SKBitmap bmp)
+    {
+        int w = bmp.Width, h = bmp.Height, size = 54 + w * h * 4;
+        var b = new byte[size];
+        void I32(int at, int v) { b[at] = (byte)v; b[at + 1] = (byte)(v >> 8); b[at + 2] = (byte)(v >> 16); b[at + 3] = (byte)(v >> 24); }
+        b[0] = (byte)'B'; b[1] = (byte)'M'; I32(2, size); I32(10, 54);
+        I32(14, 40); I32(18, w); I32(22, h); b[26] = 1; b[28] = 32; I32(34, w * h * 4);
+        I32(38, 7874); I32(42, 7874); // 200 dpi, informational
+        var px = bmp.Pixels;
+        var opaque = bmp.AlphaType == SKAlphaType.Opaque;
+        var o = 54;
+        for (var y = h - 1; y >= 0; y--)
+            for (var x = 0; x < w; x++)
+            {
+                var c = px[y * w + x];
+                b[o++] = c.Blue; b[o++] = c.Green; b[o++] = c.Red; b[o++] = opaque ? (byte)255 : c.Alpha;
+            }
+        return b;
+    }
+
     public static byte[] ToPng(SKBitmap bmp)
     {
         using var img = SKImage.FromBitmap(bmp);

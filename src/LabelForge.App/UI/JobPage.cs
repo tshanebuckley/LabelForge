@@ -891,7 +891,8 @@ public sealed class JobPage : TabView
             var rotation = _settings.RotationDegrees;
             var style = _settings.PrintImageStyle;
             var band = _printer.PrintableWidthMm;
-            var png = await Task.Run(() => PrintJobBuilder.StripPng(strip, _renderer, dpi, rotation, style, band, out _, out _));
+            var format = _settings.PrintImageFormat;
+            var png = await Task.Run(() => PrintJobBuilder.StripPng(strip, _renderer, dpi, rotation, style, band, out _, out _, format));
             return await _printer.PrinterPreviewAsync(png);
         }
         catch { return null; }

@@ -361,13 +361,13 @@ public sealed class BradyPrinterService : IPrinterService
         _printing = true;
         try
         {
-            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle, PrintableWidthMm));
+            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle, PrintableWidthMm, _settings.PrintImageFormat));
             for (var g = 0; g < jobs.Count; g++)
             {
                 var job = jobs[g];
                 progress?.Report($"Sending job {g + 1} of {jobs.Count} ({job.Strips.Count} strip{(job.Strips.Count == 1 ? "" : "s")})…");
 
-                Note(FormattableString.Invariant($"Job {g + 1}/{jobs.Count}: {job.PngImages.Count} image(s) {job.ImageWidthPx}×{job.ImageHeightPx} px ({job.PngImages[0].Length} bytes), {_settings.PrintImageStyle}, {Dpi} dpi, rotation {_settings.RotationDegrees}°, ") +
+                Note(FormattableString.Invariant($"Job {g + 1}/{jobs.Count}: {job.PngImages.Count} image(s) {job.ImageWidthPx}×{job.ImageHeightPx} px ({job.PngImages[0].Length} bytes), {_settings.PrintImageStyle}, {_settings.PrintImageFormat}, {Dpi} dpi, rotation {_settings.RotationDegrees}°, ") +
                      (_settings.SendExplicitSize ? FormattableString.Invariant($"bitmapWidth {job.BitmapWidthInches:0.###} in, length {job.LabelLengthInches:0.###} in.") : "printer's own sizing."));
                 // false = bitmaps; each entry becomes one label (here, one strip).
                 _sdk.SetTemplatesWithBase64(job.PngImages.Select(Convert.ToBase64String).ToList(), false);
@@ -408,6 +408,28 @@ public sealed class BradyPrinterService : IPrinterService
         double? theirs;
         try { theirs = StripRenderer.InkShare(Convert.FromBase64String(preview)); } catch { theirs = null; }
         Note(FormattableString.Invariant($"Preview: dark {theirs:P0} in Brady's preview, ink {StripRenderer.InkShare(sent):P0} in the image sent."));
+    }
+
+    public async Task<PrintResult> PrintImagesAsync(IReadOnlyList<byte[]> images, double bitmapWidthMm, double lengthMm)
+    {
+        if (!IsConnected) return new(false, "No printer connected.");
+        if (_printing) return new(false, "A print is already running.");
+        _printing = true;
+        try
+        {
+            Note(FormattableString.Invariant($"Test print: {images.Count} images ({string.Join(", ", images.Select(i => i.Length + " bytes"))}), {lengthMm:0.#} mm each, ") +
+                 (_settings.SendExplicitSize ? FormattableString.Invariant($"bitmapWidth {bitmapWidthMm / 25.4:0.###} in, length {lengthMm / 25.4:0.###} in.") : "printer's own sizing."));
+            _sdk.SetTemplatesWithBase64(images.Select(Convert.ToBase64String).ToList(), false);
+            var status = _settings.SendExplicitSize
+                ? await _sdk.PrintAsync(bitmapWidthMm / 25.4, lengthMm / 25.4, 1, CutOption.EndOfLabel, true, false)
+                : await _sdk.PrintAsync(1, CutOption.EndOfLabel, true, false);
+            RefreshStatus();
+            return status == PrintingStatus.PrintingSucceeded
+                ? new(true, $"Printed {images.Count} test labels.")
+                : new(false, "Test print failed: " + (string.IsNullOrWhiteSpace(_sdk.PrinterStatusMessage) ? status.ToString() : _sdk.PrinterStatusMessage));
+        }
+        catch (Exception ex) { return new(false, "Test print failed: " + ex.Message); }
+        finally { _printing = false; }
     }
 
     public Task<byte[]?> PrinterPreviewAsync(byte[] png)

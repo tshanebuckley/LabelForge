@@ -111,7 +111,7 @@ public sealed class SimulatedPrinterService : IPrinterService
         try
         {
             progress?.Report("Rendering (simulated print)…");
-            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle, PrintableWidthMm));
+            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle, PrintableWidthMm, _settings.PrintImageFormat));
             var dir = Path.Combine(OutputRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
             Directory.CreateDirectory(dir);
 
@@ -149,6 +149,14 @@ public sealed class SimulatedPrinterService : IPrinterService
     }
 
     public Task<byte[]?> PrinterPreviewAsync(byte[] png) => Task.FromResult<byte[]?>(null);
+
+    public async Task<PrintResult> PrintImagesAsync(IReadOnlyList<byte[]> images, double bitmapWidthMm, double lengthMm)
+    {
+        var dir = Path.Combine(OutputRoot, "test-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+        Directory.CreateDirectory(dir);
+        for (var i = 0; i < images.Count; i++) await File.WriteAllBytesAsync(Path.Combine(dir, $"image{i + 1}.bin"), images[i]);
+        return new(true, $"Simulated: {images.Count} test images saved to {dir}");
+    }
 
     public Task<bool> FeedAsync() { Status("Feed (simulated)"); return Task.FromResult(true); }
     public Task<bool> CutAsync() { Status("Cut (simulated)"); return Task.FromResult(true); }
