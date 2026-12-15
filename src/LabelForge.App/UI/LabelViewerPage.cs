@@ -235,11 +235,12 @@ public sealed class LabelViewerPage : ContentPage
         finally { _loading = false; }
     }
 
-    private static string LabelRange(Strip strip)
+    /// <summary>"labels 4–6": the viewer's own numbers for the labels on this strip (as shown at the bottom).</summary>
+    private string LabelRange(Strip strip)
     {
-        var first = strip.Labels.First().Label.Index;
-        var last = strip.Labels.Last().Label.Index;
-        return first == last ? $"label {first}" : $"labels {first}–{last}";
+        var numbers = _items.Where(i => i.StripObj == strip).Select(i => i.Number).ToList();
+        if (numbers.Count == 0) return "";
+        return numbers.Count == 1 ? $"label {numbers[0]}" : $"labels {numbers.Min()}–{numbers.Max()}";
     }
 
     private void UpdatePosition()
