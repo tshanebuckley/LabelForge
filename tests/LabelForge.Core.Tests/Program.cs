@@ -711,6 +711,16 @@ Test("QR placement edge cases: no text, and crowded text that more width can't h
     Eq(0.0, crowded.QrPieceMm, "more width wouldn't help, so the QR code stays beside the text");
 });
 
+
+Test("saved templates contain only real settings", () =>
+{
+    var s = Load("slide-organoid");
+    var json = SchemaJson.Serialize(s);
+    True(!json.Contains("effectivePlacement") && !json.Contains("EffectivePlacement"), "computed helper not written");
+    var back = SchemaJson.Parse(json);
+    Eq("auto", back.Qr!.Placement); True(back.Qr.Omit!.Contains("rep"), "omit kept"); Eq<double?>(null, back.Qr.SizeMm, "automatic size kept");
+});
+
 // Export display lists for visual inspection (rendered by tools/render_preview.py).
 var outDir = Path.Combine(Directory.GetCurrentDirectory(), "preview-out");
 Directory.CreateDirectory(outDir);

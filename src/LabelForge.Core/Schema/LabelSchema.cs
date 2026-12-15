@@ -240,6 +240,7 @@ public sealed class QrDef
         public static readonly string[] All = { Inline, Separate, Auto };
     }
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public string EffectivePlacement => Placement is { Length: > 0 } p ? p : Placements.Inline;
     public const double DefaultCellMm = 0.34;
 

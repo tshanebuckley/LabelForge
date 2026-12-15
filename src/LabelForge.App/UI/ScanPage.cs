@@ -122,8 +122,11 @@ public sealed class ScanPage : ContentPage
         await Navigation.PopModalAsync(animated: false);
     }
 
+    private int _handling; // 1 while a detected code is being shown
+
     private void StartScanning()
     {
+        Interlocked.Exchange(ref _handling, 0);
         _result.Clear();
         _cameraBox.IsVisible = true;
         _again.IsVisible = _copy.IsVisible = false;
@@ -133,11 +136,12 @@ public sealed class ScanPage : ContentPage
 
     private void OnDetected(object? sender, BarcodeDetectionEventArgs e)
     {
+        // Runs on the camera's thread: take the first code only, and touch the screen only on the main thread.
         var text = e.Results?.FirstOrDefault()?.Value;
-        if (string.IsNullOrEmpty(text)) return;
-        _camera.IsDetecting = false; // one code at a time
+        if (string.IsNullOrEmpty(text) || Interlocked.Exchange(ref _handling, 1) == 1) return;
         MainThread.BeginInvokeOnMainThread(() =>
         {
+            _camera.IsDetecting = false; // one code at a time
             try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { /* no vibration motor */ }
             Show(text);
         });

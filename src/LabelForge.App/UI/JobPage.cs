@@ -1047,7 +1047,7 @@ public sealed class JobPage : TabView
     {
         if (Navigation.ModalStack.Count > 0) return;
         var defaultName = _currentRunName ?? $"{_schema?.Name ?? "Run"} {DateTime.Now:yyyy-MM-dd}";
-        await Navigation.PushModalAsync(new RunsPage(_runs, CaptureRun, OpenRunAsync, _currentRunId, defaultName), animated: false);
+        await Navigation.PushModalAsync(new RunsPage(_runs, CaptureRun, OpenRunAsync, OnRunSaved, _currentRunId, defaultName), animated: false);
     }
 
     private SavedRun? CaptureRun(string name)
@@ -1055,12 +1055,16 @@ public sealed class JobPage : TabView
         if (_schema is null || _values is null) return null;
         LabelSchema template;
         try { template = _repo.Load(_schema.Id); } catch { template = _schema; } // the template as saved, without this screen's adjustments
-        var run = SavedRun.Capture(name, template, _values, _conditions.Library,
-                                   Preferences.Get(OverridesKey, (string?)null), _plan?.Labels.Count ?? 0);
+        // A fresh id; the Saved runs screen gives it the open run's id only for "Update this run".
+        return SavedRun.Capture(name, template, _values, _conditions.Library,
+                                Preferences.Get(OverridesKey, (string?)null), _plan?.Labels.Count ?? 0);
+    }
+
+    /// <summary>After a save: this screen now holds that run (so "Update this run" updates it next time).</summary>
+    private void OnRunSaved(SavedRun run)
+    {
+        _currentRunId = run.Id;
         _currentRunName = run.Name;
-        _currentRunId ??= run.Id;
-        if (_currentRunId != run.Id) run.Id = _currentRunId; // RunsPage decides between "update" and "save as new"
-        return run;
     }
 
     private async Task OpenRunAsync(SavedRun run)

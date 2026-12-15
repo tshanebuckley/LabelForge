@@ -12,8 +12,10 @@ public sealed class RunsPage : ContentPage
     private readonly RunRepository _runs;
     private readonly Func<string, SavedRun?> _capture;
     private readonly Func<SavedRun, Task> _open;
-    private readonly string? _currentRunId;
-    private readonly string _currentRunName;
+    private readonly Action<SavedRun> _saved;
+    private string? _currentRunId;
+    private string _currentRunName;
+    private readonly ContentView _saveHost = new();
     private readonly VerticalStackLayout _list = new() { Spacing = 8 };
     private readonly Label _listStatus = Theme.Secondary("");
     private readonly Entry _filter = new() { Placeholder = "Search saved runs" };
@@ -22,10 +24,12 @@ public sealed class RunsPage : ContentPage
 
     /// <param name="capture">Makes a run from the Print screen with the given name (null if nothing to save).</param>
     /// <param name="open">Loads a run into the Print screen.</param>
-    public RunsPage(RunRepository runs, Func<string, SavedRun?> capture, Func<SavedRun, Task> open,
+    /// <param name="saved">Told which run was saved (the Print screen then holds that run).</param>
+    public RunsPage(RunRepository runs, Func<string, SavedRun?> capture, Func<SavedRun, Task> open, Action<SavedRun> saved,
                     string? currentRunId, string defaultName)
     {
-        _runs = runs; _capture = capture; _open = open; _currentRunId = currentRunId; _currentRunName = defaultName;
+        _runs = runs; _capture = capture; _open = open; _saved = saved; _currentRunId = currentRunId; _currentRunName = defaultName;
+        _saveHost.Content = SaveCard();
         this.Bg(Theme.Background);
 
         var close = Theme.Icon(Theme.Icons.Close, "Close (Esc)");
@@ -45,7 +49,7 @@ public sealed class RunsPage : ContentPage
         var body = new VerticalStackLayout
         {
             Padding = new Thickness(16, 8, 16 + Theme.ScrollGutter, 24), Spacing = 12, MaximumWidthRequest = 900,
-            Children = { SaveCard(), Theme.SectionTitle("Open a saved run"), _import, _filter, _listStatus, _list },
+            Children = { _saveHost, Theme.SectionTitle("Open a saved run"), _import, _filter, _listStatus, _list },
         };
         var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
         root.Add(top, 0, 0);
@@ -90,13 +94,19 @@ public sealed class RunsPage : ContentPage
             if (n.Length == 0) { Say(status, "Give the run a name.", error: true); return; }
             var run = _capture(n);
             if (run is null) { Say(status, "Nothing to save: pick a template first.", error: true); return; }
+            // "Update this run" keeps the open run's id (and its copy); everything else is a new run.
             if (!asNew && _currentRunId is not null) run.Id = _currentRunId;
             saveNew.IsEnabled = update.IsEnabled = copy.IsEnabled = false;
             Say(status, "Saving…");
             var problem = await _runs.SaveAsync(run, newCopy);
-            saveNew.IsEnabled = update.IsEnabled = copy.IsEnabled = true;
-            if (problem is not null) Say(status, "Saved on this phone, but " + problem, error: true);
-            else Say(status, newCopy ? "Saved on this phone, plus the copy if you picked a place." : "Saved on this phone (and its copy, if it has one).");
+            _saved(run);
+            _currentRunId = run.Id;
+            _currentRunName = run.Name;
+            var message = problem is not null ? "Saved on this phone, but " + problem
+                : newCopy ? "Saved on this phone, plus the copy if you picked a place." : "Saved on this phone (and its copy, if it has one).";
+            _saveHost.Content = SaveCard(); // now showing "Update this run" for the run just saved
+            if (_saveHost.Content is Border b && b.Content is VerticalStackLayout v && v.Children.LastOrDefault() is Label l)
+                Say(l, message, error: problem is not null);
             Refresh();
         }
         saveNew.Clicked += async (_, _) => await Save(asNew: true, newCopy: false);

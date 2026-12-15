@@ -102,8 +102,13 @@ public sealed class GitHubLibraryService
     /// <summary>Creates or updates templates/{id}.json or conditions/{id}.json. Returns the commit's web URL.</summary>
     public async Task<string?> PublishAsync(string kind, string id, string json, string message, CancellationToken ct = default)
     {
-        var token = await CloudConfig.GetSecretAsync(TokenKey)
-                    ?? throw new UnauthorizedAccessException("Connect GitHub first: Templates → Shared library → Library settings.");
+        var token = await CloudConfig.GetSecretAsync(TokenKey);
+        if (token is null)
+        {
+            // E.g. after restoring the phone from a backup: settings come back, the secure token doesn't.
+            Preferences.Remove(UserKey);
+            throw new UnauthorizedAccessException("Connect GitHub first: Templates → Shared library → Library settings.");
+        }
         var path = $"{kind}/{id}.json";
         var existing = await GetFileAsync(path, ct);
         if (existing?.Text == json) return null; // nothing changed
