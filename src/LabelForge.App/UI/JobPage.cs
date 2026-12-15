@@ -1022,6 +1022,7 @@ public sealed class JobPage : TabView
             var linked = await SaveLabelPagesAsync(records.Take(plan.Labels.Count).ToList(), plan);
             if (linked is null) return;
             plan = linked;
+            est = plan.EstimatedTapeMm(_settings.LeaderMm); // longer if it fell back to all details in the code
         }
 
         _busy = true; UpdatePrintButton();

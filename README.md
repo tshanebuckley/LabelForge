@@ -256,7 +256,7 @@ The organoid template adds a QR code with every detail by default (switch it off
 
 ## QR codes that link to a web page
 
-Instead of all the details, a QR code can hold a short link: *Print → Adjust layout → QR code → What the QR code holds → A link to a web page with all the details* (or set it in the template). When you print, LabelForge saves one page per label in the `l/` folder of the shared library repository (one commit per print run), then prints the labels with each page's address. Any phone camera opens the page in the browser; LabelForge's own scanner shows the details without leaving the app.
+Instead of all the details, a QR code can hold a short link: *Print → Text & margins → QR code → What the QR code holds → A link to a web page with all the details* (or set it in the template). When you print, LabelForge saves one page per label in the `l/` folder of the shared library repository (one commit per print run), then prints the labels with each page's address. Any phone camera opens the page in the browser; LabelForge's own scanner shows the details without leaving the app.
 
 - **Needs** the shared library set up and GitHub connected (below). If saving fails, LabelForge offers to print with all the details in the code instead.
 - **Public:** anyone with a label's link can read its page, and anyone can browse a public repository. Keep confidential information off the labels, or use a private repository (then only people with GitHub access to it can open the pages).

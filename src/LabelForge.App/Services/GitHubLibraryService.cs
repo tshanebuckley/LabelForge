@@ -64,6 +64,7 @@ public sealed class GitHubLibraryService
             throw new ArgumentException("That doesn't look like a GitHub token. Copy the whole token (it starts with github_pat_) and paste again.");
         var repo = await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Repo}", null, ct, token)
                    ?? throw new InvalidOperationException("GitHub didn't answer.");
+        UseCanonicalName(repo);
         string login = repo["owner"]?["login"]?.ToString() ?? "GitHub";
         try { login = (await SendAsync(HttpMethod.Get, "https://api.github.com/user", null, ct, token))?["login"]?.ToString() ?? login; }
         catch { /* some tokens can't read the profile; the name is only for display */ }
@@ -130,8 +131,20 @@ public sealed class GitHubLibraryService
     public string? PageIdFrom(string url) => HasLibrary ? LabelPages.IdFromUrl(url, _config.LibraryRepo) : null;
 
     /// <summary>True if the library repository is private (scanned links then need a GitHub sign-in to open).</summary>
-    public async Task<bool> IsPrivateAsync(CancellationToken ct = default) =>
-        (await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Repo}", null, ct))?["private"]?.GetValue<bool>() == true;
+    /// Also corrects the repository name's capitals to GitHub's own (Pages addresses are case-sensitive).
+    public async Task<bool> IsPrivateAsync(CancellationToken ct = default)
+    {
+        var repo = await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Repo}", null, ct);
+        UseCanonicalName(repo);
+        return repo?["private"]?.GetValue<bool>() == true;
+    }
+
+    private void UseCanonicalName(JsonNode? repo)
+    {
+        if (repo?["full_name"]?.ToString() is { } full && full != _config.LibraryRepo
+            && full.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase))
+            _config.LibraryRepo = full;
+    }
 
     /// <summary>The details on a label page, or null if there's no such page.</summary>
     public async Task<QrData?> ReadPageAsync(string id, CancellationToken ct = default) =>
