@@ -63,7 +63,7 @@ public sealed class PrinterPage : TabView
                     SimulatorSettings(),
 
                     Header("Calibration"),
-                    Note("Print this once after setup. It should read upright with TOP EDGE at the top of the tape and measure 30 mm. If it's upside down, switch Rotation between 90° and 270° and print again. If it isn't 30 mm long, try turning off \"Send explicit size\"."),
+                    Note("Print this once after setup. It should read upright with TOP EDGE at the top of the tape and measure 30 mm. If it's upside down, switch Rotation between 90° and 270° and print again. If it's small, squashed or sideways, use Compare below. If it isn't 30 mm long, try turning off \"Send explicit size\"."),
                     calibrate,
                     Labeled("Turn the image before sending (if the print is small, squashed or sideways, try another: Compare below shows all three)", rotation),
                     Labeled("Send explicit size (mm) with each job", new HorizontalStackLayout { Children = { explicitSize, new Label { Text = "On", VerticalOptions = LayoutOptions.Center } } }),
@@ -240,9 +240,27 @@ public sealed class PrinterPage : TabView
     /// <summary>
     /// Brady's own preview of the calibration label for each way of turning it (current coding), with "Use this".
     /// </summary>
+    private bool _comparing, _compareAgain;
+
     private async Task CompareAsync()
     {
-        _compareHost.Children.Clear();
+        // One comparison at a time (two would mix their cards); a request meanwhile runs once it's done.
+        if (_comparing) { _compareAgain = true; return; }
+        _comparing = true;
+        try
+        {
+            do
+            {
+                _compareAgain = false;
+                _compareHost.Children.Clear();
+                await CompareCoreAsync();
+            } while (_compareAgain);
+        }
+        finally { _comparing = false; }
+    }
+
+    private async Task CompareCoreAsync()
+    {
         if (!_printer.IsConnected) { _compareHost.Add(Theme.Secondary("Connect to the printer first.")); return; }
         try
         {
@@ -264,7 +282,7 @@ public sealed class PrinterPage : TabView
                 {
                     _settings.RotationDegrees = turn;
                     _rotation.SelectedIndex = Array.IndexOf(Rotations, turn);
-                    _ = CompareAsync();
+                    _ = CompareAsync(); // refreshes "In use" (after the running comparison, if any)
                 };
                 var row = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Start };
                 row.Add(Picture("Sent", png, 120));

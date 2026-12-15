@@ -340,10 +340,8 @@ public sealed class BradyPrinterService : IPrinterService
                 // false = bitmaps; each entry becomes one label (here, one strip).
                 _sdk.SetTemplatesWithBase64(job.PngImages.Select(Convert.ToBase64String).ToList(), false);
 
-                // Before using tape: ask the printer software how it will print the first image. If it turns a mostly
-                // blank label into a black block, stop and say so (Printer tab → image coding) instead of printing it.
-                if (g == 0 && CheckPreview(job.PngImages[0]) is { } problem)
-                    return new(false, problem);
+                // For the log: how much ink Brady's own preview shows compared with the image sent.
+                if (g == 0) LogPreview(job.PngImages[0]);
 
                 var cut = job.CutAfterEachStrip ? CutOption.EndOfLabel : CutOption.EndOfJob;
                 var status = _settings.SendExplicitSize
@@ -365,20 +363,18 @@ public sealed class BradyPrinterService : IPrinterService
         }
     }
 
-    /// <summary>A message if the printer software's preview is mostly ink while the image sent is mostly blank.</summary>
-    private string? CheckPreview(byte[] sent)
+    /// <summary>
+    /// Logs how dark Brady's preview is next to the image sent. Only logged, never used to stop a print: the
+    /// preview shows the tape's own colour, so dark tape would look like a fault.
+    /// </summary>
+    private void LogPreview(byte[] sent)
     {
         string? preview;
-        try { preview = _sdk.GetPreview(600); } catch (Exception ex) { Note("Preview check skipped: " + Describe(ex)); return null; }
-        if (preview is null) { Note("Preview check skipped: the SDK gave no preview."); return null; }
-        var own = StripRenderer.InkShare(sent);
+        try { preview = _sdk.GetPreview(600); } catch (Exception ex) { Note("Preview: " + Describe(ex)); return; }
+        if (preview is null) { Note("Preview: none from the SDK."); return; }
         double? theirs;
         try { theirs = StripRenderer.InkShare(Convert.FromBase64String(preview)); } catch { theirs = null; }
-        Note(FormattableString.Invariant($"Preview check: ink {own:P0} in the image sent, {theirs:P0} in the printer software's preview."));
-        if (own is < 0.5 && theirs is > 0.8)
-            return "Stopped before printing: Brady's printer software would print this label as a black block. " +
-                   "On the Printer tab, under \"Prints come out black, blank or garbled\", choose another image coding and tap Compare.";
-        return null;
+        Note(FormattableString.Invariant($"Preview: dark {theirs:P0} in Brady's preview, ink {StripRenderer.InkShare(sent):P0} in the image sent."));
     }
 
     public Task<byte[]?> PrinterPreviewAsync(byte[] png)

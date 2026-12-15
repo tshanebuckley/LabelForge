@@ -38,8 +38,9 @@ public static class PrintJobBuilder
                 w = finished.Width; h = finished.Height;
                 pngs.Add(StripRenderer.ToPng(finished));
             }
+            // bitmapWidth is the printed width of the image itself: across the tape when turned, along it when not.
             jobs.Add(new PrinterJob(pngs, group,
-                plan.TapeWidthMm / MmPerInch,
+                rotation == 0 ? group[0].LengthMm / MmPerInch : plan.TapeWidthMm / MmPerInch,
                 group[0].LengthMm / MmPerInch,
                 CutAfterEachStrip: group.Count > 1,
                 w, h));
