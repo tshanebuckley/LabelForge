@@ -52,6 +52,15 @@ public sealed class PrinterPage : TabView
         _format.SelectedIndexChanged += (_, _) => { if (_format.SelectedIndex >= 0) _settings.PrintImageFormat = formats[_format.SelectedIndex].Value; };
         var formatTest = Theme.Tonal("Print the image format test (5 short labels)", Theme.Icons.Print);
         formatTest.Clicked += async (_, _) => await PrintFormatTestAsync();
+        var alignment = Theme.Outlined("Brady's alignment label");
+        alignment.Clicked += async (_, _) =>
+        {
+            if (!_printer.IsConnected) { await DisplayAlert("No printer", "Connect to the printer first.", "OK"); return; }
+            var r = await _printer.PrintAlignmentLabelAsync();
+            await DisplayAlert(r.Success ? "Sent" : "Failed", r.Message + (r.Success ? "\n\nIf this label prints properly, the printer is fine and the problem is in how pictures are printed." : ""), "OK");
+        };
+        var blank = Theme.Outlined("Blank label (all white)");
+        blank.Clicked += async (_, _) => await PrintBlankAsync();
         var compare = Theme.Tonal("Compare with the printer's preview", Theme.Icons.Search);
         compare.Clicked += async (_, _) => await CompareAsync();
 
@@ -80,6 +89,8 @@ public sealed class PrinterPage : TabView
                     Header("Brady Printer Preview"),
                     Note("Brady's printer software sizes and turns LabelForge's picture of the label by its own rules. A print that is only a small black block means the picture was turned a quarter turn and shrunk to fit (Brady works out the label length from the picture's width ÷ height): use 0° or 180°. \"Compare\" shows Brady's own preview of the calibration label for each way of turning it, without printing: tap \"Use this\" under the one that reads TOP EDGE along the label and fills it, then print the calibration label. If every preview is black, try another image coding. Copy the connection log above if nothing works."),
                     Note("Labels that print as one solid black block, whatever they contain, mean Brady's software reads every pixel as ink — usually a matter of the image file format. The format test prints 5 short labels, numbered 1–5, each in a different format. Pick the number whose label shows a frame and its number, then print the calibration label."),
+                    Note("Diagnostic prints: Brady's alignment label is drawn entirely by Brady's software (tests the printer). The blank label is an all-white 30 mm picture from LabelForge: it should come out blank; if it comes out black, the content of the picture doesn't matter to the result."),
+                    Theme.Wrap(alignment, blank),
                     formatTest,
                     _formatHost,
                     Labeled("Image file format", _format),
@@ -358,6 +369,27 @@ public sealed class PrinterPage : TabView
         }
         _formatHost.Add(row);
         _formatHost.Add(Theme.Secondary("None of them? Copy the connection log and send it with a photo."));
+    }
+
+    /// <summary>An all-white 30 mm picture, sent like a real label.</summary>
+    private async Task PrintBlankAsync()
+    {
+        if (!_printer.IsConnected) { await DisplayAlert("No printer", "Connect to the printer first.", "OK"); return; }
+        const double lengthMm = 30;
+        var dpi = _printer.Dpi;
+        var across = _printer.PrintableWidthMm ?? _printer.TapeWidthMm ?? 12.7;
+        var rotation = PrintJobBuilder.Rotation(_settings.RotationDegrees);
+        var format = _settings.PrintImageFormat;
+        var png = await Task.Run(() =>
+        {
+            var pxPerMm = dpi / 25.4;
+            using var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo((int)Math.Round(lengthMm * pxPerMm), (int)Math.Round(across * pxPerMm), SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Opaque));
+            bmp.Erase(SkiaSharp.SKColors.White);
+            using var turned = StripRenderer.Rotate(bmp, rotation);
+            return StripRenderer.Encode(turned, format);
+        });
+        var r = await _printer.PrintImagesAsync(new[] { png }, rotation is 0 or 180 ? lengthMm : across, lengthMm);
+        await DisplayAlert(r.Success ? "Sent" : "Failed", r.Message, "OK");
     }
 
     /// <summary>Test label: frame, big number on the left, stripes on the right (readable, before turning).</summary>

@@ -151,6 +151,8 @@ public sealed class SimulatedPrinterService : IPrinterService
 
     public Task<byte[]?> PrinterPreviewAsync(byte[] png) => Task.FromResult<byte[]?>(null);
 
+    public Task<PrintResult> PrintAlignmentLabelAsync() => Task.FromResult(new PrintResult(true, "Simulated alignment label."));
+
     public async Task<PrintResult> PrintImagesAsync(IReadOnlyList<byte[]> images, double bitmapWidthMm, double lengthMm)
     {
         var dir = Path.Combine(OutputRoot, "test-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));

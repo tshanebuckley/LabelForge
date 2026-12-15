@@ -418,6 +418,22 @@ public sealed class BradyPrinterService : IPrinterService
         Note(FormattableString.Invariant($"Preview: dark {theirs:P0} in Brady's preview, ink {StripRenderer.InkShare(sent):P0} in the image sent."));
     }
 
+    public async Task<PrintResult> PrintAlignmentLabelAsync()
+    {
+        if (!IsConnected) return new(false, "No printer connected.");
+        if (_printing) return new(false, "A print is already running.");
+        _printing = true;
+        try
+        {
+            Note("Printing Brady's alignment label.");
+            var ok = await _sdk.PrintAlignmentLabelAsync();
+            Note(ok ? "Alignment label: printed." : "Alignment label: the SDK reported failure. " + Safe(() => _sdk.PrinterStatusMessage));
+            return new(ok, ok ? "Brady's alignment label was sent." : "Brady's alignment label failed: " + Safe(() => _sdk.PrinterStatusMessage));
+        }
+        catch (Exception ex) { Note("Alignment label: " + Describe(ex)); return new(false, "Alignment label failed: " + ex.Message); }
+        finally { _printing = false; }
+    }
+
     public async Task<PrintResult> PrintImagesAsync(IReadOnlyList<byte[]> images, double bitmapWidthMm, double lengthMm)
     {
         if (!IsConnected) return new(false, "No printer connected.");

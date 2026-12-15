@@ -91,6 +91,9 @@ public interface IPrinterService : INotifyPropertyChanged
 
     /// <summary>Prints ready-made images (one label each, cut after each), e.g. a test. Sizes in mm.</summary>
     Task<PrintResult> PrintImagesAsync(IReadOnlyList<byte[]> images, double bitmapWidthMm, double lengthMm);
+
+    /// <summary>Brady's own built-in alignment label (drawn by Brady's software, not by LabelForge).</summary>
+    Task<PrintResult> PrintAlignmentLabelAsync();
     Task<bool> FeedAsync();
     Task<bool> CutAsync();
     void RefreshStatus();
