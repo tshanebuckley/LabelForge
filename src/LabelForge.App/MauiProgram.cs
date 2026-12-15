@@ -49,11 +49,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<GitHubLibraryService>();
         builder.Services.AddSingleton<RunRepository>();
         builder.Services.AddSingleton<TapeTracker>();
+        builder.Services.AddSingleton<PrintStats>();
 
         builder.Services.AddSingleton<JobPage>();
         builder.Services.AddSingleton<TemplatesPage>();
         builder.Services.AddSingleton<ConditionsPage>();
         builder.Services.AddSingleton<PrinterPage>();
+        builder.Services.AddSingleton<AboutPage>();
         builder.Services.AddSingleton<RootPage>();
 
         return builder.Build();

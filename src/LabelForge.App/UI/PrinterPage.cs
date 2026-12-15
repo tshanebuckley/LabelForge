@@ -69,7 +69,7 @@ public sealed class PrinterPage : TabView
                     Labeled("Send explicit size (mm) with each job", new HorizontalStackLayout { Children = { explicitSize, new Label { Text = "On", VerticalOptions = LayoutOptions.Center } } }),
                     Labeled("Resolution override (dpi, 0 = printer's own: M211 203, M511 300)", NumberEntry(_settings.DpiOverride, v => _settings.DpiOverride = (int)v)),
 
-                    Header("Prints come out black, blank or garbled"),
+                    Header("Brady Printer Preview"),
                     Note("Brady's printer software sizes and turns LabelForge's picture of the label by its own rules. A print that is only a small black block usually means the picture was turned the wrong way and shrunk to fit. \"Compare\" shows Brady's own preview of the calibration label for each way of turning it, without printing: tap \"Use this\" under the one that reads TOP EDGE along the label and fills it, then print the calibration label. If every preview is black, try another image coding. Copy the connection log above if nothing works."),
                     Labeled("Image coding", style),
                     compare,

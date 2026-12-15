@@ -6,7 +6,7 @@ public static class Shortcuts
     public const string Print = "print", Save = "save", Preview = "preview";
     /// <summary>Arrow keys and Esc; only the label viewer handles these, so they reach text boxes otherwise.</summary>
     public const string Previous = "previous", Next = "next", Close = "close";
-    public const string TabPrint = "tab-print", TabConditions = "tab-conditions", TabTemplates = "tab-templates", TabPrinter = "tab-printer";
+    public const string TabPrint = "tab-print", TabConditions = "tab-conditions", TabTemplates = "tab-templates", TabPrinter = "tab-printer", TabAbout = "tab-about";
     public const string Scan = "scan";
     public const string Open = "open";
 

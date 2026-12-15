@@ -59,6 +59,7 @@ public sealed class BradyPrinterService : IPrinterService
     private readonly List<string> _log = new();
     public IReadOnlyList<string> Log => _log;
     public bool IsConnecting { get; private set; }
+    private bool _printing; // a job is being sent: previews must not load other images into the SDK
     public string? Model { get; private set; }
     public double? PrintableWidthMm => Model is null ? null
         : PrinterModels.MaxPrintWidthMm(Model) is { } w && TapeWidthMm is { } tape && w < tape ? w : null;
@@ -327,6 +328,7 @@ public sealed class BradyPrinterService : IPrinterService
         if (!IsConnected) return new(false, "No printer connected.");
         if (plan.Strips.Count == 0) return new(false, "Nothing to print.");
 
+        _printing = true;
         try
         {
             var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle));
@@ -361,6 +363,7 @@ public sealed class BradyPrinterService : IPrinterService
         {
             return new(false, "Print failed: " + ex.Message);
         }
+        finally { _printing = false; }
     }
 
     /// <summary>
@@ -379,6 +382,8 @@ public sealed class BradyPrinterService : IPrinterService
 
     public Task<byte[]?> PrinterPreviewAsync(byte[] png)
     {
+        // Loading an image for a preview replaces the print job's images: never while a job is being sent.
+        if (_printing) return Task.FromResult<byte[]?>(null);
         try
         {
             _sdk.SetTemplateWithBase64(Convert.ToBase64String(png), false);

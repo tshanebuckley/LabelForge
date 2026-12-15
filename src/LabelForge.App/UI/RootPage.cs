@@ -19,7 +19,7 @@ public sealed class RootPage : ContentPage
     private int _selected = -1;
     private readonly GitHubLibraryService _github;
 
-    public RootPage(JobPage print, ConditionsPage conditions, TemplatesPage templates, PrinterPage printer,
+    public RootPage(JobPage print, ConditionsPage conditions, TemplatesPage templates, PrinterPage printer, AboutPage about,
                     TemplateRepository templateRepo, ConditionRepository conditionRepo, GitHubLibraryService github)
     {
         _github = github;
@@ -28,8 +28,8 @@ public sealed class RootPage : ContentPage
         NavigationPage.SetHasNavigationBar(this, false);
         this.Bg(Theme.Background);
 
-        _tabs = new TabView[] { print, conditions, templates, printer };
-        _meta = new[] { (Theme.Icons.Print, "Print"), (Theme.Icons.Science, "Conditions"), (Theme.Icons.Label, "Templates"), (Theme.Icons.Bluetooth, "Printer") };
+        _tabs = new TabView[] { print, conditions, templates, printer, about };
+        _meta = new[] { (Theme.Icons.Print, "Print"), (Theme.Icons.Science, "Conditions"), (Theme.Icons.Label, "Templates"), (Theme.Icons.Bluetooth, "Printer"), (Theme.Icons.Info, "About") };
 
         for (var i = 0; i < _tabs.Length; i++)
         {
@@ -42,8 +42,9 @@ public sealed class RootPage : ContentPage
                 ImageSource = new FontImageSource { Glyph = _meta[i].Icon, FontFamily = Theme.IconFont, Size = 20 },
                 ContentLayout = new Button.ButtonContentLayout(Button.ButtonContentLayout.ImagePosition.Left, 8),
             };
-            SemanticProperties.SetDescription(button, $"{_meta[i].Title} tab (Ctrl+{i + 1})");
-            ToolTipProperties.SetText(button, $"{_meta[i].Title} (Ctrl+{i + 1})");
+            var key = i < 4 ? i + 1 : i + 2; // Ctrl+5 is Scan
+            SemanticProperties.SetDescription(button, $"{_meta[i].Title} tab (Ctrl+{key})");
+            ToolTipProperties.SetText(button, $"{_meta[i].Title} (Ctrl+{key})");
             button.Clicked += (_, _) => ShowTab(index);
             var indicator = new BoxView { HeightRequest = 3, VerticalOptions = LayoutOptions.End, IsVisible = false };
             indicator.SetAppThemeColor(BoxView.ColorProperty, Theme.Primary.L, Theme.Primary.D);
@@ -79,7 +80,7 @@ public sealed class RootPage : ContentPage
         {
             var index = cmd switch
             {
-                Shortcuts.TabPrint => 0, Shortcuts.TabConditions => 1, Shortcuts.TabTemplates => 2, Shortcuts.TabPrinter => 3, _ => -1,
+                Shortcuts.TabPrint => 0, Shortcuts.TabConditions => 1, Shortcuts.TabTemplates => 2, Shortcuts.TabPrinter => 3, Shortcuts.TabAbout => 4, _ => -1,
             };
             if (index < 0) return false;
             ShowTab(index);

@@ -110,7 +110,7 @@ arguments. The real Android adapter uses the same job-building code (`Services/P
 ### Keyboard shortcuts (docked)
 
 `Ctrl+P` print · `F5`/`Ctrl+R` refresh preview · `Ctrl+S` save the current values as a new template
-(in the editor: save) · `Ctrl+1/2/3/4` Print / Conditions / Templates / Printer tabs (instant switching, no animation) · `Tab` moves through form fields in order.
+(in the editor: save) · `Ctrl+1/2/3/4` Print / Conditions / Templates / Printer tabs, `Ctrl+5` scan, `Ctrl+6` About (instant switching, no animation) · `Tab` moves through form fields in order.
 
 On screens 900 px wide or more, the form and the preview sit side by side.
 
@@ -243,7 +243,7 @@ If it isn't found or won't connect:
 - Don't pair the printer in Android's Bluetooth settings (Brady advises against it); if it's listed there, Forget it.
 - Still stuck: Printer tab → **Connection log** → *Copy log*, and send it along with what you tried.
 
-**Prints come out black, blank, small or garbled.** Brady's printer software sizes and turns LabelForge's picture of each label by its own rules. A print that is only a small black block usually means the picture was turned the wrong way and shrunk to fit. Printer tab → *Prints come out black, blank or garbled* → **Compare with the printer's preview** shows Brady's own preview of the calibration label for each way of turning it (90°, 270°, 0°), without using tape: tap **Use this** under the one that reads TOP EDGE along the label, then print the calibration label. If the print still differs from the preview, try switching *Send explicit size* off. If every preview is black, try another *image coding* (pure black and white, black on transparent).
+**Prints come out black, blank, small or garbled (Brady Printer Preview).** Brady's printer software sizes and turns LabelForge's picture of each label by its own rules. A print that is only a small black block usually means the picture was turned the wrong way and shrunk to fit. Printer tab → *Brady Printer Preview* → **Compare with the printer's preview** shows Brady's own preview of the calibration label for each way of turning it (90°, 270°, 0°), without using tape: tap **Use this** under the one that reads TOP EDGE along the label, then print the calibration label. If the print still differs from the preview, try switching *Send explicit size* off. If every preview is black, try another *image coding* (pure black and white, black on transparent).
 
 **M211 limits.** It prints at 203 dpi and covers only the middle 15.75 mm of 19 mm tape. LabelForge keeps text and QR codes inside that band and sizes QR cells in whole printer dots; an all-details QR code is too dense for it (the preview warns), so use a QR link (below) or the short QR text.
 
@@ -263,6 +263,14 @@ Instead of all the details, a QR code can hold a short link: *Print → Text & m
 - **Needs** the shared library set up and GitHub connected (below). If saving fails, LabelForge offers to print with all the details in the code instead.
 - **Public:** anyone with a label's link can read its page, and anyone can browse a public repository. Keep confidential information off the labels, or use a private repository (then only people with GitHub access to it can open the pages).
 - **Smaller code:** github.com addresses work with no set-up. For shorter addresses (a smaller code, more room for text), switch on GitHub Pages for the repository (Settings → Pages → Deploy from a branch → main, / (root)) and tick *Shorter links with GitHub Pages* in Library settings. On the M211 (19 mm tape), the organoid label's link QR code usually goes on its own piece to cut off; the preview shows which.
+
+## Brady Printer Preview on the Print screen
+
+Tap the strips in the Print screen's preview to switch between LabelForge's preview (label outlines, cut-off text in red) and the **Brady Printer Preview**: what Brady's printer software says it will print, made from exactly the image that would be sent (printer resolution, turn, image coding). Tap again to switch back. It needs the printer connected and covers the first 5 strips. The magnifier next to *Preview* views the labels one at a time.
+
+## About tab
+
+The ⓘ tab (Ctrl+6) shows the app version, the device, how many labels this phone printed today and in total, the next label page number for QR links today (from the shared library, across all phones), the printer and the library settings.
 
 ## Tape left
 

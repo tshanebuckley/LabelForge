@@ -40,6 +40,7 @@ public class MainActivity : MauiAppCompatActivity
                 Keycode.Num3 when e.IsCtrlPressed => Shortcuts.TabTemplates,
                 Keycode.Num4 when e.IsCtrlPressed => Shortcuts.TabPrinter,
                 Keycode.Num5 when e.IsCtrlPressed => Shortcuts.Scan,
+                Keycode.Num6 when e.IsCtrlPressed => Shortcuts.TabAbout,
                 _ => null,
             };
             if (cmd is not null && Shortcuts.Raise(cmd)) return true;
