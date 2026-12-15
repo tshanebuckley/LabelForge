@@ -329,14 +329,21 @@ public sealed class BradyPrinterService : IPrinterService
 
         try
         {
-            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees));
+            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle));
             for (var g = 0; g < jobs.Count; g++)
             {
                 var job = jobs[g];
                 progress?.Report($"Sending job {g + 1} of {jobs.Count} ({job.Strips.Count} strip{(job.Strips.Count == 1 ? "" : "s")})…");
 
+                Note(FormattableString.Invariant($"Job {g + 1}/{jobs.Count}: {job.PngImages.Count} image(s) {job.ImageWidthPx}×{job.ImageHeightPx} px ({job.PngImages[0].Length} bytes), {_settings.PrintImageStyle}, {Dpi} dpi, rotation {_settings.RotationDegrees}°, ") +
+                     (_settings.SendExplicitSize ? FormattableString.Invariant($"bitmapWidth {job.BitmapWidthInches:0.###} in, length {job.LabelLengthInches:0.###} in.") : "printer's own sizing."));
                 // false = bitmaps; each entry becomes one label (here, one strip).
                 _sdk.SetTemplatesWithBase64(job.PngImages.Select(Convert.ToBase64String).ToList(), false);
+
+                // Before using tape: ask the printer software how it will print the first image. If it turns a mostly
+                // blank label into a black block, stop and say so (Printer tab → image coding) instead of printing it.
+                if (g == 0 && CheckPreview(job.PngImages[0]) is { } problem)
+                    return new(false, problem);
 
                 var cut = job.CutAfterEachStrip ? CutOption.EndOfLabel : CutOption.EndOfJob;
                 var status = _settings.SendExplicitSize
@@ -355,6 +362,38 @@ public sealed class BradyPrinterService : IPrinterService
         catch (Exception ex)
         {
             return new(false, "Print failed: " + ex.Message);
+        }
+    }
+
+    /// <summary>A message if the printer software's preview is mostly ink while the image sent is mostly blank.</summary>
+    private string? CheckPreview(byte[] sent)
+    {
+        string? preview;
+        try { preview = _sdk.GetPreview(600); } catch (Exception ex) { Note("Preview check skipped: " + Describe(ex)); return null; }
+        if (preview is null) { Note("Preview check skipped: the SDK gave no preview."); return null; }
+        var own = StripRenderer.InkShare(sent);
+        double? theirs;
+        try { theirs = StripRenderer.InkShare(Convert.FromBase64String(preview)); } catch { theirs = null; }
+        Note(FormattableString.Invariant($"Preview check: ink {own:P0} in the image sent, {theirs:P0} in the printer software's preview."));
+        if (own is < 0.5 && theirs is > 0.8)
+            return "Stopped before printing: Brady's printer software would print this label as a black block. " +
+                   "On the Printer tab, under \"Prints come out black, blank or garbled\", choose another image coding and tap Compare.";
+        return null;
+    }
+
+    public Task<byte[]?> PrinterPreviewAsync(byte[] png)
+    {
+        try
+        {
+            _sdk.SetTemplateWithBase64(Convert.ToBase64String(png), false);
+            var preview = _sdk.GetPreview(800);
+            Note(preview is null ? "Printer preview: none (the SDK couldn't render the image)." : "Printer preview made.");
+            return Task.FromResult(preview is null ? null : Convert.FromBase64String(preview));
+        }
+        catch (Exception ex)
+        {
+            Note("Printer preview failed: " + Describe(ex));
+            return Task.FromResult<byte[]?>(null);
         }
     }
 

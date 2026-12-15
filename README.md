@@ -243,6 +243,8 @@ If it isn't found or won't connect:
 - Don't pair the printer in Android's Bluetooth settings (Brady advises against it); if it's listed there, Forget it.
 - Still stuck: Printer tab → **Connection log** → *Copy log*, and send it along with what you tried.
 
+**Prints come out black, blank or garbled.** Brady's printer software turns LabelForge's picture of each label into dots by its own rules. Printer tab → *Prints come out black, blank or garbled* → **Compare with the printer's preview** shows the calibration label as sent next to Brady's preview of it, without using tape. If the preview is wrong, choose another *image coding* (pure black and white, black on transparent), compare again, then print the calibration label. Before every print LabelForge also checks Brady's preview and stops, without printing, if a mostly blank label would come out as a black block.
+
 **M211 limits.** It prints at 203 dpi and covers only the middle 15.75 mm of 19 mm tape. LabelForge keeps text and QR codes inside that band and sizes QR cells in whole printer dots; an all-details QR code is too dense for it (the preview warns), so use a QR link (below) or the short QR text.
 
 ## QR codes on small labels

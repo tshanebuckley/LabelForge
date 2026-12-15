@@ -160,6 +160,73 @@ public sealed class StripRenderer
         return dst;
     }
 
+    /// <summary>
+    /// How the image sent to the printer is coded. Brady's SDK turns images into dots by its own rules, and a
+    /// printer that prints only a black block is the classic sign that those rules read the image differently.
+    /// </summary>
+    public static class ImageStyles
+    {
+        /// <summary>Black on white (opaque), as rendered.</summary>
+        public const string Standard = "standard";
+        /// <summary>Strictly two colours: every pixel pure black or pure white.</summary>
+        public const string Mono = "mono";
+        /// <summary>Black ink on a transparent background (for software that prints every opaque pixel).</summary>
+        public const string Transparent = "transparent";
+        /// <summary>White on black: a diagnostic for software that prints the light parts.</summary>
+        public const string Inverted = "inverted";
+        public static readonly (string Value, string Label)[] All =
+        {
+            (Standard, "Black on white (standard)"),
+            (Mono, "Pure black and white (no grey)"),
+            (Transparent, "Black on transparent"),
+            (Inverted, "Inverted (white on black) – for testing"),
+        };
+    }
+
+    /// <summary>The image in the chosen <see cref="ImageStyles"/> coding (a new bitmap; the source is untouched).</summary>
+    public static SKBitmap Finish(SKBitmap src, string? style)
+    {
+        style ??= ImageStyles.Standard;
+        if (style == ImageStyles.Standard) return src.Copy();
+        var alpha = style == ImageStyles.Transparent ? SKAlphaType.Unpremul : SKAlphaType.Opaque;
+        var dst = new SKBitmap(new SKImageInfo(src.Width, src.Height, SKColorType.Rgba8888, alpha));
+        var pixels = src.Pixels;
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var c = pixels[i];
+            // Ink where the pixel is dark (anything clearly darker than mid-grey counts).
+            var ink = c.Alpha > 127 && (c.Red * 299 + c.Green * 587 + c.Blue * 114) / 1000 < 160;
+            pixels[i] = style switch
+            {
+                ImageStyles.Transparent => ink ? SKColors.Black : new SKColor(255, 255, 255, 0),
+                ImageStyles.Inverted => ink ? SKColors.White : SKColors.Black,
+                _ => ink ? SKColors.Black : SKColors.White,
+            };
+        }
+        dst.Pixels = pixels;
+        return dst;
+    }
+
+    /// <summary>Share of an image (PNG etc.) that would print as ink: opaque and dark. Null if it can't be read.</summary>
+    public static double? InkShare(byte[] image)
+    {
+        try
+        {
+            using var codec = SKCodec.Create(new SKMemoryStream(image));
+            if (codec is null) return null;
+            var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+            using var bmp = new SKBitmap(info);
+            if (codec.GetPixels(info, bmp.GetPixels()) is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) return null;
+            var px = bmp.Pixels;
+            if (px.Length == 0) return null;
+            var ink = 0;
+            foreach (var c in px)
+                if (c.Alpha > 127 && (c.Red * 299 + c.Green * 587 + c.Blue * 114) / 1000 < 128) ink++;
+            return ink / (double)px.Length;
+        }
+        catch { return null; }
+    }
+
     public static byte[] ToPng(SKBitmap bmp)
     {
         using var img = SKImage.FromBitmap(bmp);

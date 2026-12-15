@@ -52,6 +52,13 @@ public sealed class AppSettings
     }
 
     /// <summary>0 = use the printer's reported resolution (M211: 203 dpi, M511: 300 dpi).</summary>
+    /// <summary>How images are coded for the printer (<see cref="StripRenderer.ImageStyles"/>).</summary>
+    public string PrintImageStyle
+    {
+        get => Preferences.Get(nameof(PrintImageStyle), StripRenderer.ImageStyles.Standard);
+        set => Preferences.Set(nameof(PrintImageStyle), value);
+    }
+
     public int DpiOverride
     {
         get => Preferences.Get(nameof(DpiOverride), 0);

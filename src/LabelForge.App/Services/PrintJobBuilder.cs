@@ -20,7 +20,7 @@ public static class PrintJobBuilder
 {
     public const double MmPerInch = 25.4;
 
-    public static List<PrinterJob> Build(PrintPlan plan, StripRenderer renderer, int dpi, int rotationDegrees)
+    public static List<PrinterJob> Build(PrintPlan plan, StripRenderer renderer, int dpi, int rotationDegrees, string? imageStyle = null)
     {
         // Brady sizes the bitmap's pixel width across the tape, so readable strips are turned a quarter turn.
         var rotation = rotationDegrees is 270 ? 270 : 90;
@@ -33,8 +33,9 @@ public static class PrintJobBuilder
             {
                 using var bmp = renderer.Render(strip, dpi);
                 using var turned = StripRenderer.Rotate(bmp, rotation);
-                w = turned.Width; h = turned.Height;
-                pngs.Add(StripRenderer.ToPng(turned));
+                using var finished = StripRenderer.Finish(turned, imageStyle);
+                w = finished.Width; h = finished.Height;
+                pngs.Add(StripRenderer.ToPng(finished));
             }
             jobs.Add(new PrinterJob(pngs, group,
                 plan.TapeWidthMm / MmPerInch,

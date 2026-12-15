@@ -13,15 +13,18 @@ public sealed class PrinterPage : TabView
     private readonly AppSettings _settings;
     private readonly TemplateRepository _repo;
     private readonly ITextMeasurer _measurer;
+    private readonly StripRenderer _renderer;
+    private readonly VerticalStackLayout _compareHost = new() { Spacing = 8 };
 
     private readonly VerticalStackLayout _connection = new() { Spacing = 10 };
     private readonly Label _logText = new() { FontFamily = "monospace", FontSize = 12, LineBreakMode = LineBreakMode.WordWrap };
 
     private readonly TapeIndicator _tapeGauge;
 
-    public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer, TapeTracker tape)
+    public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer, TapeTracker tape,
+                       StripRenderer renderer)
     {
-        _printer = printer; _settings = settings; _repo = repo; _measurer = measurer;
+        _printer = printer; _settings = settings; _repo = repo; _measurer = measurer; _renderer = renderer;
         _tapeGauge = new TapeIndicator(printer, tape, () => null) { HorizontalOptions = LayoutOptions.Start };
         Title = "Printer";
         this.Bg(Theme.Background);
@@ -34,6 +37,13 @@ public sealed class PrinterPage : TabView
         var rotation = new Picker { Title = "Rotation", ItemsSource = rotations.Select(r => $"{r}°").ToList() };
         rotation.SelectedIndex = Math.Max(0, Array.IndexOf(rotations, _settings.RotationDegrees));
         rotation.SelectedIndexChanged += (_, _) => _settings.RotationDegrees = rotations[Math.Max(0, rotation.SelectedIndex)];
+
+        var styles = StripRenderer.ImageStyles.All;
+        var style = new Picker { Title = "Image coding", ItemsSource = styles.Select(x => x.Label).ToList() };
+        style.SelectedIndex = Math.Max(0, Array.FindIndex(styles, x => x.Value == _settings.PrintImageStyle));
+        style.SelectedIndexChanged += (_, _) => { if (style.SelectedIndex >= 0) _settings.PrintImageStyle = styles[style.SelectedIndex].Value; };
+        var compare = Theme.Tonal("Compare with the printer's preview", Theme.Icons.Search);
+        compare.Clicked += async (_, _) => await CompareAsync();
 
         var explicitSize = new CheckBox { IsChecked = _settings.SendExplicitSize };
         explicitSize.CheckedChanged += (_, e) => _settings.SendExplicitSize = e.Value;
@@ -56,6 +66,12 @@ public sealed class PrinterPage : TabView
                     Labeled("Turn the image before sending (Brady expects its width across the tape)", rotation),
                     Labeled("Send explicit size (mm) with each job", new HorizontalStackLayout { Children = { explicitSize, new Label { Text = "On", VerticalOptions = LayoutOptions.Center } } }),
                     Labeled("Resolution override (dpi, 0 = printer's own: M211 203, M511 300)", NumberEntry(_settings.DpiOverride, v => _settings.DpiOverride = (int)v)),
+
+                    Header("Prints come out black, blank or garbled"),
+                    Note("Brady's printer software turns LabelForge's picture of the label into dots by its own rules. \"Compare\" shows the calibration label as LabelForge sends it next to the printer software's own preview, without printing. If the preview is wrong (e.g. all black), choose another image coding, compare again, then print the calibration label. The coding you choose is used for every print. Copy the connection log above if none of them work."),
+                    Labeled("Image coding", style),
+                    compare,
+                    _compareHost,
 
                     Header("Tape estimate"),
                     Note("Used only for the estimate on the Print tab. To measure lead-in: print the calibration label and subtract 30 mm from the length of tape that came out."),
@@ -217,6 +233,37 @@ public sealed class PrinterPage : TabView
         var plan = PrintPlanner.Build(schema, exp.Labels, values, width, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
         var r = await _printer.PrintAsync(plan);
         await DisplayAlert(r.Success ? "Sent" : "Failed", r.Message, "OK");
+    }
+
+    /// <summary>The calibration label as sent (current coding) beside the printer software's preview of it.</summary>
+    private async Task CompareAsync()
+    {
+        _compareHost.Children.Clear();
+        if (!_printer.IsConnected) { _compareHost.Add(Theme.Secondary("Connect to the printer first.")); return; }
+        try
+        {
+            var schema = _repo.LoadPackaged("calibration");
+            var values = FieldValues.FromDefaults(schema, DateTime.Today);
+            var exp = JobExpander.Expand(schema, values, DateTime.Today);
+            var width = _printer.TapeWidthMm ?? schema.Label.TapeWidthMm;
+            var plan = PrintPlanner.Build(schema, exp.Labels, values, width, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
+            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, _printer.Dpi, _settings.RotationDegrees, _settings.PrintImageStyle));
+            var png = jobs[0].PngImages[0];
+            var preview = await _printer.PrinterPreviewAsync(png);
+            _compareHost.Add(Picture("What LabelForge sends (turned for the printer)", png));
+            if (preview is null) _compareHost.Add(Theme.Secondary("The printer software gave no preview (see the connection log)."));
+            else _compareHost.Add(Picture("The printer software's preview", preview));
+        }
+        catch (Exception ex) { _compareHost.Add(Theme.Secondary("Couldn't compare: " + ex.Message)); }
+    }
+
+    private static View Picture(string caption, byte[] png)
+    {
+        var image = new Image { Source = ImageSource.FromStream(() => new MemoryStream(png)), HeightRequest = 220, Aspect = Aspect.AspectFit, HorizontalOptions = LayoutOptions.Start };
+        SemanticProperties.SetDescription(image, caption);
+        // A light frame so a white image is visible on the white card.
+        var frame = new Border { Content = image, Padding = 4, StrokeThickness = 1, HorizontalOptions = LayoutOptions.Start, BackgroundColor = Colors.LightGray };
+        return new VerticalStackLayout { Spacing = 4, Children = { Theme.Secondary(caption), frame } };
     }
 
     /// <summary>Only on the desktop test build: choose the simulated tape width.</summary>

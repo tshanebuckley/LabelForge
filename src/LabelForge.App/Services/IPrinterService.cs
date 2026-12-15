@@ -78,6 +78,11 @@ public interface IPrinterService : INotifyPropertyChanged
     Task<bool> ReconnectLastAsync();
     Task DisconnectAsync();
     Task<PrintResult> PrintAsync(PrintPlan plan, IProgress<string>? progress = null);
+    /// <summary>
+    /// Loads one image as the printer software would and returns the printer software's own preview of it (PNG),
+    /// or null if it has none. For checking how the image is read before printing.
+    /// </summary>
+    Task<byte[]?> PrinterPreviewAsync(byte[] png);
     Task<bool> FeedAsync();
     Task<bool> CutAsync();
     void RefreshStatus();

@@ -110,14 +110,14 @@ public sealed class SimulatedPrinterService : IPrinterService
         try
         {
             progress?.Report("Rendering (simulated print)…");
-            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees));
+            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, Dpi, _settings.RotationDegrees, _settings.PrintImageStyle));
             var dir = Path.Combine(OutputRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
             Directory.CreateDirectory(dir);
 
             var log = new StringBuilder();
             log.AppendLine($"Template: {plan.Schema.Name} ({plan.Schema.Id})");
             log.AppendLine($"Labels: {plan.Labels.Count}   Strips: {plan.Strips.Count}   Printed length: {plan.PrintedLengthMm:0.0} mm");
-            log.AppendLine($"Tape: {plan.TapeWidthMm:0.##} mm   DPI: {Dpi}   Rotation: {_settings.RotationDegrees}°   Explicit size: {_settings.SendExplicitSize}");
+            log.AppendLine($"Tape: {plan.TapeWidthMm:0.##} mm   DPI: {Dpi}   Rotation: {_settings.RotationDegrees}°   Explicit size: {_settings.SendExplicitSize}   Image: {_settings.PrintImageStyle}");
             log.AppendLine($"Estimated tape incl. lead-in ({_settings.LeaderMm:0.#} mm/job): {plan.EstimatedTapeMm(_settings.LeaderMm):0.0} mm");
             log.AppendLine();
 
@@ -146,6 +146,8 @@ public sealed class SimulatedPrinterService : IPrinterService
             return new(false, "Simulated print failed: " + ex.Message);
         }
     }
+
+    public Task<byte[]?> PrinterPreviewAsync(byte[] png) => Task.FromResult<byte[]?>(null);
 
     public Task<bool> FeedAsync() { Status("Feed (simulated)"); return Task.FromResult(true); }
     public Task<bool> CutAsync() { Status("Cut (simulated)"); return Task.FromResult(true); }

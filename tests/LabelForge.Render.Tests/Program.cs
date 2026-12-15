@@ -114,3 +114,29 @@ foreach (var (name, setup) in new (string, Action<LabelSchema>)[]
     canvas.DrawRect(0, bmp.Height - band, bmp.Width, band, shade);
     File.WriteAllBytes(Path.Combine(outDir, $"{name}.png"), StripRenderer.ToPng(bmp));
 }
+
+// What the printer receives, in each image coding: the share of ink must be small (a label is mostly blank), and a
+// transparent background must survive the PNG round trip as transparent.
+{
+    var sc = SchemaJson.Parse(File.ReadAllText(Path.Combine(tpl, "slide-organoid.json")));
+    var v3 = FieldValues.FromDefaults(sc, lib, today);
+    v3["cell_line"] = "H9"; v3["organoid_type"] = "Cortical"; v3["organoid_age"] = "45";
+    var st3 = v3.SetRecords("panel")[0].Items("sections")[0].Items("stains")[0];
+    st3.Values["target"] = "SOX2"; st3.Values["color"] = "Red"; st3.Values["dilution"] = "500"; st3.Values["host"] = "Rabbit";
+    var p3 = PrintPlanner.Build(sc, JobExpander.Expand(sc, v3, today, lib).Labels, v3, 19.05, measurer, 12, new PrinterLimits(15.75, 203));
+    foreach (var (style, _) in StripRenderer.ImageStyles.All)
+    {
+        var job = PrintJobBuilder.Build(p3, renderer, 203, 90, style)[0];
+        var png = job.PngImages[0];
+        using var codec = SkiaSharp.SKCodec.Create(new SkiaSharp.SKMemoryStream(png));
+        var info = new SkiaSharp.SKImageInfo(codec.Info.Width, codec.Info.Height, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Unpremul);
+        using var back = new SkiaSharp.SKBitmap(info);
+        codec.GetPixels(info, back.GetPixels());
+        var px = back.Pixels;
+        double ink = px.Count(c => c.Alpha > 127 && c.Red < 128) / (double)px.Length;
+        double clear = px.Count(c => c.Alpha < 128) / (double)px.Length;
+        double grey = px.Count(c => c.Red is > 20 and < 235) / (double)px.Length;
+        Console.WriteLine($"image {style}: {job.ImageWidthPx}x{job.ImageHeightPx}, ink {ink:P1}, transparent {clear:P1}, grey {grey:P2}, PNG alpha {codec.Info.AlphaType}");
+        File.WriteAllBytes(Path.Combine(outDir, $"sent-{style}.png"), png);
+    }
+}
