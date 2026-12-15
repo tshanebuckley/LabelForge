@@ -17,10 +17,12 @@ public sealed class RootPage : ContentPage
     private readonly List<(Button Button, BoxView Indicator)> _buttons = new();
     private readonly ContentView _host = new();
     private int _selected = -1;
+    private readonly GitHubLibraryService _github;
 
     public RootPage(JobPage print, ConditionsPage conditions, TemplatesPage templates, PrinterPage printer,
-                    TemplateRepository templateRepo, ConditionRepository conditionRepo)
+                    TemplateRepository templateRepo, ConditionRepository conditionRepo, GitHubLibraryService github)
     {
+        _github = github;
         Current = this;
         Title = "LabelForge";
         NavigationPage.SetHasNavigationBar(this, false);
@@ -89,7 +91,7 @@ public sealed class RootPage : ContentPage
 
 #if ANDROID
     private async Task OpenScanAsync(TemplateRepository t, ConditionRepository c) =>
-        await Navigation.PushModalAsync(new ScanPage(t, c), animated: false);
+        await Navigation.PushModalAsync(new ScanPage(t, c, _github), animated: false);
 #endif
 
     private bool? _iconOnly;

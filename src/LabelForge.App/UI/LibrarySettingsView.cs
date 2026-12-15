@@ -106,6 +106,27 @@ public sealed class LibrarySettingsView : VerticalStackLayout
             card.Add(connect);
             card.Add(status);
         }
+        // QR codes that link to a page with the label's details (Print → Adjust layout → What the QR code holds).
+        var pages = new CheckBox { IsChecked = _config.PagesLinks, VerticalOptions = LayoutOptions.Center };
+        SemanticProperties.SetDescription(pages, "Shorter QR links with GitHub Pages");
+        pages.CheckedChanged += (_, e) => _config.PagesLinks = e.Value;
+        var pagesRow = new HorizontalStackLayout
+        {
+            Spacing = 4,
+            Children = { pages, new Label { Text = "Shorter links with GitHub Pages", VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.WordWrap }.Fg(Theme.OnSurface) },
+        };
+        var pagesSetup = Theme.TextButton("Switch on Pages on GitHub", Theme.Icons.OpenInNew);
+        pagesSetup.Clicked += async (_, _) =>
+        {
+            SaveRepo();
+            if (_config.LibraryRepo.Contains('/')) await Launcher.Default.OpenAsync(new Uri($"{_github.WebUrl}/settings/pages"));
+        };
+        card.Add(Theme.SectionTitle("QR code links"));
+        card.Add(Theme.Secondary("A QR code can hold a link instead of all the details: when printing, LabelForge saves a page for each label in the l/ folder of this repository, and any phone camera opens it. Anyone with the link can read a public repository's pages, so keep anything confidential off the label."));
+        card.Add(pagesRow);
+        card.Add(Theme.Secondary("A shorter address makes a smaller QR code, which leaves more room for text on narrow tape. On GitHub: Settings → Pages → Deploy from a branch → main, / (root) → Save. Pages appear a minute or two after printing."));
+        card.Add(pagesSetup);
+
         Children.Add(Theme.Card(card));
     }
 

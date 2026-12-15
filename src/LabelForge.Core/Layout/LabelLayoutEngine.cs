@@ -112,7 +112,12 @@ public sealed class LabelLayoutEngine
         string? qrText = null;
         if (qr is not null)
         {
-            qrText = qr.Content == "all" ? rec.AllData : TemplateString.Render(qr.Text, rec.Vars);
+            qrText = qr.Content switch
+            {
+                QrDef.Contents.All => rec.AllData,
+                QrDef.Contents.Link => rec.Link ?? rec.AllData, // no address yet: size it like the details it stands for
+                _ => TemplateString.Render(qr.Text, rec.Vars),
+            };
             if (qrText.Length == 0) qrText = null;
         }
         if (qrText is null || qr is null) return LayoutWith(g, lines, texts, null, null, rec, tapeW, separate: false);
@@ -153,7 +158,13 @@ public sealed class LabelLayoutEngine
         var bytes = System.Text.Encoding.UTF8.GetByteCount(text);
         var version = Array.FindIndex(QrCapacityM, c => c >= bytes) + 1;
         if (version == 0) return maxSize;
-        return Math.Min(maxSize, Math.Round((17 + 4 * version) * (qr.CellMm ?? limits.TargetCellMm), 2));
+        var modules = 17 + 4 * version;
+        var target = Math.Round(modules * (qr.CellMm ?? limits.TargetCellMm), 2);
+        if (target <= maxSize) return target;
+        // Too big for the tape: cells are printed in whole dots, so a code of maxSize prints with the largest whole
+        // number of dots that fits anyway. Size it to exactly that and give the rest to the text.
+        var dots = (int)Math.Floor(maxSize / (modules * limits.DotMm) + 1e-6);
+        return dots >= 3 ? Math.Min(maxSize, Math.Ceiling(modules * dots * limits.DotMm * 100 - 1e-6) / 100) : maxSize;
     }
 
     /// <summary>Whole printer dots per QR cell for this code at this size (cells are drawn in whole dots).</summary>

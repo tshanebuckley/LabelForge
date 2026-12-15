@@ -210,8 +210,15 @@ public sealed class LineDef
 public sealed class QrDef
 {
     /// <summary>"template" (default): encode <see cref="Text"/>. "all": encode every value of the label, including
-    /// lines that are switched off and full multi-field details (each condition's detail format).</summary>
+    /// lines that are switched off and full multi-field details (each condition's detail format). "link": the address
+    /// of a web page with all the details (saved to a GitHub repository when printing): a short code that any phone
+    /// camera opens in the browser.</summary>
     public string Content { get; set; } = "template";
+
+    public static class Contents
+    {
+        public const string Template = "template", All = "all", Link = "link";
+    }
     public string Text { get; set; } = "";
     public string? ShowIf { get; set; }
 

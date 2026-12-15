@@ -16,6 +16,7 @@ public sealed class ScanPage : ContentPage
 {
     private readonly TemplateRepository _templates;
     private readonly ConditionRepository _conditions;
+    private readonly GitHubLibraryService _github;
     private readonly CameraBarcodeReaderView _camera;
     private readonly VerticalStackLayout _result = new() { Spacing = 10 };
     private readonly Label _hint;
@@ -23,8 +24,9 @@ public sealed class ScanPage : ContentPage
     private readonly Grid _cameraBox;
     private string _lastText = "";
 
-    public ScanPage(TemplateRepository templates, ConditionRepository conditions)
+    public ScanPage(TemplateRepository templates, ConditionRepository conditions, GitHubLibraryService github)
     {
+        _github = github;
         _templates = templates;
         _conditions = conditions;
         this.Bg(Theme.Background);
@@ -154,7 +156,58 @@ public sealed class ScanPage : ContentPage
         _cameraBox.IsVisible = false; // room for the details; "Scan another" brings the camera back
         _again.IsVisible = _copy.IsVisible = true;
 
-        var data = QrData.Parse(text);
+        // A link QR code: one of this library's label pages is read here; other web addresses open in the browser.
+        if (_github.PageIdFrom(text) is { } pageId) { _ = ShowPageAsync(text, pageId); return; }
+        if (Uri.TryCreate(text.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+        {
+            var open = Theme.Tonal("Open in the browser", Theme.Icons.OpenInNew);
+            open.HorizontalOptions = LayoutOptions.Start;
+            open.Clicked += async (_, _) => await Launcher.Default.OpenAsync(uri);
+            _result.Add(Theme.Card(new VerticalStackLayout
+            {
+                Spacing = 8,
+                Children =
+                {
+                    Theme.Secondary("This code is a web address:"),
+                    new Label { Text = text, FontSize = 15, LineBreakMode = LineBreakMode.CharacterWrap }.Fg(Theme.OnSurface),
+                    open,
+                },
+            }));
+            return;
+        }
+        ShowDetails(QrData.Parse(text), text);
+    }
+
+    private async Task ShowPageAsync(string url, string id)
+    {
+        var loading = Theme.Secondary("Reading the label's page on GitHub…");
+        _result.Add(loading);
+        QrData? data = null;
+        string? error = null;
+        try { data = await _github.ReadPageAsync(id); }
+        catch (Exception ex) { error = ex.Message; }
+        if (_lastText != url) return; // scanned something else meanwhile
+        _result.Clear();
+        if (data is not null) { ShowDetails(data, url); return; }
+        var open = Theme.Tonal("Open in the browser", Theme.Icons.OpenInNew);
+        open.HorizontalOptions = LayoutOptions.Start;
+        open.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri(url));
+        _result.Add(Theme.Card(new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                Theme.Secondary(error is null
+                    ? "This label links to a page that isn't in the library (it may have been deleted, or the label was printed with another library)."
+                    : "Couldn't read the label's page: " + error),
+                new Label { Text = url, FontSize = 15, LineBreakMode = LineBreakMode.CharacterWrap }.Fg(Theme.OnSurface),
+                open,
+            },
+        }));
+    }
+
+    private void ShowDetails(QrData? data, string text)
+    {
         if (data is null)
         {
             _result.Add(Theme.Card(new VerticalStackLayout

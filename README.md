@@ -232,15 +232,18 @@ The APK contains Brady's SDK; check Brady's SDK licence before making the reposi
 
 ## Connecting the printer
 
-Printer tab → **Find printer**. Printers appear as they're found (the M511's name starts with M511); tap **Connect** next to yours. Next time, **Reconnect to …** skips the search.
+Printer tab → **Find printer**. Printers appear as they're found (named after the model, e.g. M211-… or M511-…); tap **Connect** next to yours. Next time, **Reconnect to …** skips the search.
 
 If it isn't found or won't connect:
 
-- Turn the M511 on (hold the power button for one second); its Bluetooth light pulses when it's ready. Keep it within a few metres.
-- If Brady's Express Labels app is open on screen on any phone, switch away from it: while it's in front it keeps the printer busy.
+- Turn the printer on; its Bluetooth light pulses when it's ready. Keep it within a few metres.
+- **M211 (and M610): one phone or app at a time.** The first phone or app that connects "owns" the printer and every other one is refused, even after it disconnects. To release it: close Brady Express Labels, hold the printer's **power button for 5 seconds** until the Bluetooth light pulses, then tap Connect in LabelForge straight away.
+- M511: if Brady's Express Labels app is open on screen on any phone, switch away from it.
 - Turn on Bluetooth **and** Location, and allow "Nearby devices" and "Location" when LabelForge asks.
 - Don't pair the printer in Android's Bluetooth settings (Brady advises against it); if it's listed there, Forget it.
 - Still stuck: Printer tab → **Connection log** → *Copy log*, and send it along with what you tried.
+
+**M211 limits.** It prints at 203 dpi and covers only the middle 15.75 mm of 19 mm tape. LabelForge keeps text and QR codes inside that band and sizes QR cells in whole printer dots; an all-details QR code is too dense for it (the preview warns), so use a QR link (below) or the short QR text.
 
 ## QR codes on small labels
 
@@ -250,6 +253,14 @@ The organoid template adds a QR code with every detail by default (switch it off
 - **Where it goes:** *Beside the text; on its own piece if the text won't fit* (the default), *Always beside the text*, or *Always on its own piece*. On its own piece, the QR code prints first, followed by a dashed cut line: cut there and stick the QR code on the other side of the slide. The text then gets the whole label length.
 - **Smaller content:** set-up values (slides per panel, first number, replicate) are left out, and infections and treatments are written compactly ("Zika virus; MOI 0.1; 3 days post infection; infected 2026-11-27"). If a code still gets too dense to scan (cells under 3 printer dots), the preview warns you.
 - **Colours** print as short codes (R, G, B, FR, M, C, Y, W, DAB); the QR code keeps the full names.
+
+## QR codes that link to a web page
+
+Instead of all the details, a QR code can hold a short link: *Print → Adjust layout → QR code → What the QR code holds → A link to a web page with all the details* (or set it in the template). When you print, LabelForge saves one page per label in the `l/` folder of the shared library repository (one commit per print run), then prints the labels with each page's address. Any phone camera opens the page in the browser; LabelForge's own scanner shows the details without leaving the app.
+
+- **Needs** the shared library set up and GitHub connected (below). If saving fails, LabelForge offers to print with all the details in the code instead.
+- **Public:** anyone with a label's link can read its page, and anyone can browse a public repository. Keep confidential information off the labels, or use a private repository (then only people with GitHub access to it can open the pages).
+- **Smaller code:** github.com addresses work with no set-up. For shorter addresses (a smaller code, more room for text), switch on GitHub Pages for the repository (Settings → Pages → Deploy from a branch → main, / (root)) and tick *Shorter links with GitHub Pages* in Library settings. On the M211, the organoid label with a Pages link fits beside the text in 25 mm; a github.com link needs its own piece.
 
 ## Tape left
 

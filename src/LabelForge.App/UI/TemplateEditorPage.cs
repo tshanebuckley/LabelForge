@@ -238,16 +238,13 @@ public sealed class TemplateEditorPage : ContentPage
         if (s.Qr is { } qr)
         {
             var innerH = g.TapeWidthMm - 2 * (qr.EdgeMm ?? g.MarginMm);
-            var content = new Picker { Title = "QR content", ItemsSource = new List<string> { "Every value of the label", "The template's QR text" } };
-            content.SelectedIndex = qr.Content == "all" ? 0 : 1;
-            content.SelectedIndexChanged += (_, _) => qr.Content = content.SelectedIndex == 0 ? "all" : "template";
             _form.Add(Theme.Card(new VerticalStackLayout
             {
                 Spacing = 12,
                 Children =
                 {
                     Theme.SectionTitle("QR code"),
-                    Theme.Field("Contents", content, null, out _),
+                    QrControls.Content(qr, _ => { }),
                     Theme.LengthStepper("Space around the QR code", "Between the label's edges and the QR code (default: the label margin).",
                         () => qr.EdgeMm ?? g.MarginMm, v => qr.EdgeMm = v, 0.1, 0, 4),
                     Theme.LengthStepper("Gap between QR code and text", "Default: the label margin.",
@@ -349,7 +346,7 @@ public sealed class TemplateEditorPage : ContentPage
           size: relative height; align: left|center|right
           showIf: a bool field key
         qr: { content, text, showIf, sizeMm }   (square on the left)
-          content: "all" (every value) | "template" (uses text)
+          content: "all" (every value) | "template" (uses text) | "link" (web page with every value)
 
         PLACEHOLDERS
           {condition} {field} {axis} {n}  plus built-ins {index} {total} {copy} {today}

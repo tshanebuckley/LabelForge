@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
+using LabelForge.Core.Jobs;
 
 namespace LabelForge.App.Services;
 
@@ -102,13 +103,7 @@ public sealed class GitHubLibraryService
     /// <summary>Creates or updates templates/{id}.json or conditions/{id}.json. Returns the commit's web URL.</summary>
     public async Task<string?> PublishAsync(string kind, string id, string json, string message, CancellationToken ct = default)
     {
-        var token = await CloudConfig.GetSecretAsync(TokenKey);
-        if (token is null)
-        {
-            // E.g. after restoring the phone from a backup: settings come back, the secure token doesn't.
-            Preferences.Remove(UserKey);
-            throw new UnauthorizedAccessException("Connect GitHub first: Templates → Shared library → Library settings.");
-        }
+        var token = await RequireTokenAsync();
         var path = $"{kind}/{id}.json";
         var existing = await GetFileAsync(path, ct);
         if (existing?.Text == json) return null; // nothing changed
@@ -124,6 +119,85 @@ public sealed class GitHubLibraryService
     }
 
     public string WebUrl => $"https://github.com/{_config.LibraryRepo}";
+
+    // ------------------------------------------------------------------ label pages (QR codes that link to the details)
+
+    /// <summary>The web address of label page <paramref name="id"/>, or null without a library repository.</summary>
+    public string? LinkFor(string id) =>
+        HasLibrary ? LabelPages.Url(_config.LibraryRepo, _config.LibraryBranch, _config.PagesLinks, id) : null;
+
+    /// <summary>The page id if a scanned address is one of this library's label pages.</summary>
+    public string? PageIdFrom(string url) => HasLibrary ? LabelPages.IdFromUrl(url, _config.LibraryRepo) : null;
+
+    /// <summary>True if the library repository is private (scanned links then need a GitHub sign-in to open).</summary>
+    public async Task<bool> IsPrivateAsync(CancellationToken ct = default) =>
+        (await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Repo}", null, ct))?["private"]?.GetValue<bool>() == true;
+
+    /// <summary>The details on a label page, or null if there's no such page.</summary>
+    public async Task<QrData?> ReadPageAsync(string id, CancellationToken ct = default) =>
+        LabelPages.ParseMarkdown((await GetFileAsync(LabelPages.PathFor(id), ct))?.Text);
+
+    /// <summary>
+    /// Saves new files in one commit (a batch of label pages is one change in the repository's history).
+    /// A brand-new, empty repository has no commit to build on: then each file is saved on its own.
+    /// </summary>
+    public async Task SaveFilesAsync(IReadOnlyList<(string Path, string Text)> files, string message, CancellationToken ct = default)
+    {
+        var token = await RequireTokenAsync();
+        var branch = Uri.EscapeDataString(_config.LibraryBranch);
+        string head;
+        try
+        {
+            head = (await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/git/ref/heads/{branch}", null, ct, token))
+                   ?["object"]?["sha"]?.ToString() ?? throw new InvalidOperationException("GitHub didn't say where the branch is.");
+        }
+        catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict)
+        {
+            foreach (var (path, text) in files)
+            {
+                var body = new JsonObject
+                {
+                    ["message"] = message,
+                    ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(text)),
+                    ["branch"] = _config.LibraryBranch,
+                };
+                await SendAsync(HttpMethod.Put, $"https://api.github.com/repos/{Repo}/contents/{path}", body, ct, token);
+            }
+            return;
+        }
+
+        for (var attempt = 0; ; attempt++)
+        {
+            var baseTree = (await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/git/commits/{head}", null, ct, token))?["tree"]?["sha"]?.ToString();
+            var entries = new JsonArray();
+            foreach (var (path, text) in files)
+                entries.Add(new JsonObject { ["path"] = path, ["mode"] = "100644", ["type"] = "blob", ["content"] = text });
+            var tree = (await SendAsync(HttpMethod.Post, $"https://api.github.com/repos/{Repo}/git/trees",
+                new JsonObject { ["base_tree"] = baseTree, ["tree"] = entries }, ct, token))?["sha"]?.ToString();
+            var commit = (await SendAsync(HttpMethod.Post, $"https://api.github.com/repos/{Repo}/git/commits",
+                new JsonObject { ["message"] = message, ["tree"] = tree, ["parents"] = new JsonArray(head) }, ct, token))?["sha"]?.ToString();
+            try
+            {
+                await SendAsync(HttpMethod.Patch, $"https://api.github.com/repos/{Repo}/git/refs/heads/{branch}",
+                    new JsonObject { ["sha"] = commit, ["force"] = false }, ct, token);
+                return;
+            }
+            catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.UnprocessableEntity && attempt < 2)
+            {
+                // Someone saved to the library at the same moment: build on their change and try again.
+                head = (await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/git/ref/heads/{branch}", null, ct, token))
+                       ?["object"]?["sha"]?.ToString() ?? head;
+            }
+        }
+    }
+
+    private async Task<string> RequireTokenAsync()
+    {
+        var token = await CloudConfig.GetSecretAsync(TokenKey);
+        if (token is not null) return token;
+        Preferences.Remove(UserKey); // e.g. restored from a backup: settings come back, the secure token doesn't
+        throw new UnauthorizedAccessException("Connect GitHub first: Templates → Shared library → Library settings.");
+    }
 
     // ------------------------------------------------------------------ http
 

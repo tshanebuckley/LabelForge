@@ -26,6 +26,25 @@ public static class QrControls
             "On its own piece, the QR code is printed first with a dashed cut line after it: cut there and stick it on the other side of the slide. The text then gets the whole label length.", out _);
     }
 
+    /// <summary>What the code holds: the template's own text (if it has one), all the details, or a link to a page with them.</summary>
+    public static View Content(QrDef qr, Action<string> changed)
+    {
+        var options = new List<(string Value, string Label)>();
+        if (qr.Text.Length > 0 || qr.Content == QrDef.Contents.Template) options.Add((QrDef.Contents.Template, "The template's QR text"));
+        options.Add((QrDef.Contents.All, "All the details"));
+        options.Add((QrDef.Contents.Link, "A link to a web page with all the details"));
+        var picker = new Picker { Title = "What the QR code holds", ItemsSource = options.Select(o => o.Label).ToList() };
+        picker.SelectedIndex = Math.Max(0, options.FindIndex(o => o.Value == qr.Content));
+        picker.SelectedIndexChanged += (_, _) =>
+        {
+            if (picker.SelectedIndex < 0) return;
+            qr.Content = options[picker.SelectedIndex].Value;
+            changed(qr.Content);
+        };
+        return Theme.Field("What the QR code holds", picker,
+            "A link makes a much smaller code (best on narrow tape or the M211). When printing, each label's details are saved as a page in the shared library repository on GitHub; phones open it in the browser. Needs GitHub connected (Templates → Shared library).", out _);
+    }
+
     /// <summary>"Automatic size" switch, with a size stepper shown when it's off.</summary>
     public static View Size(QrDef qr, LabelGeometry g, Action<double?> changed)
     {

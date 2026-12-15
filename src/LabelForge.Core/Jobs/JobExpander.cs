@@ -19,6 +19,12 @@ public sealed class LabelRecord
 
     /// <summary>Every value of this label in one compact text, for an "all data" QR code.</summary>
     public string AllData { get; init; } = "";
+
+    /// <summary>
+    /// What a "link" QR code holds: the address of this label's page (see <see cref="LabelPages"/>). Set by the app
+    /// before layout; a placeholder of the same length for the preview, the real address when printing.
+    /// </summary>
+    public string? Link { get; set; }
 }
 
 public sealed class ExpansionResult

@@ -29,6 +29,7 @@ public sealed class JobPage : TabView
     private readonly IPrinterService _printer;
     private readonly ITextMeasurer _measurer;
     private readonly StripRenderer _renderer;
+    private readonly GitHubLibraryService _github;
 
     // top bar
     private readonly Picker _templatePicker = new() { Title = "Choose a template", MinimumWidthRequest = 260 };
@@ -85,8 +86,10 @@ public sealed class JobPage : TabView
     private bool _suppressPicker;
 
     public JobPage(TemplateRepository repo, ConditionRepository conditions, AppState state, AppSettings settings,
-                   IPrinterService printer, ITextMeasurer measurer, StripRenderer renderer, RunRepository runs, TapeTracker tape)
+                   IPrinterService printer, ITextMeasurer measurer, StripRenderer renderer, RunRepository runs, TapeTracker tape,
+                   GitHubLibraryService github)
     {
+        _github = github;
         _repo = repo; _conditions = conditions; _state = state; _settings = settings; _runs = runs; _tape = tape;
         _printer = printer; _measurer = measurer; _renderer = renderer;
         Title = "Print";
@@ -387,7 +390,7 @@ public sealed class JobPage : TabView
         }
         if (_schema.Qr?.ShowIf is { } qrKey && _schema.Fields.FirstOrDefault(f => f.Key == qrKey) is { } qrField)
         {
-            var note = _schema.Qr.Content == "all" ? " (all details)" : "";
+            var note = _schema.Qr.Content switch { QrDef.Contents.All => " (all details)", QrDef.Contents.Link => " (link to the details)", _ => "" };
             _onLabelHost.Add(SwitchRow(qrField.DisplayLabel + note, _values[qrKey] is true, on => { _values[qrKey] = on; QueueReplan(); }));
         }
         _onLabelCard.IsVisible = _onLabelHost.Children.Count > 0;
@@ -414,6 +417,7 @@ public sealed class JobPage : TabView
         public double? QrGap { get; set; }
         public bool? QrAutoSize { get; set; }
         public string? QrPlacement { get; set; }
+        public string? QrContent { get; set; }
     }
 
     private sealed class LineStyle
@@ -462,6 +466,7 @@ public sealed class JobPage : TabView
             if (o.QrAutoSize == true) q.SizeMm = null;
             else if (o.QrSize is double qs && qs >= 5) q.SizeMm = qs;
             if (o.QrPlacement is { Length: > 0 } qp && QrDef.Placements.All.Contains(qp)) q.Placement = qp;
+            if (o.QrContent is QrDef.Contents.All or QrDef.Contents.Link or QrDef.Contents.Template) q.Content = o.QrContent;
             if (o.QrEdge is double qe && qe >= 0) q.EdgeMm = qe;
             if (o.QrGap is double qg && qg >= 0) q.GapMm = qg;
         }
@@ -495,6 +500,7 @@ public sealed class JobPage : TabView
         if (stored.Qr is not null && _schema.Qr is { } q)
         {
             stored.Qr.SizeMm = q.SizeMm; stored.Qr.EdgeMm = q.EdgeMm; stored.Qr.GapMm = q.GapMm; stored.Qr.Placement = q.Placement;
+            stored.Qr.Content = q.Content;
         }
         for (var i = 0; i < Math.Min(stored.Lines.Count, _schema.Lines.Count); i++)
         {
@@ -573,6 +579,7 @@ public sealed class JobPage : TabView
         if (_schema.Qr is { } qr)
         {
             panel.Add(Theme.SectionTitle("QR code"));
+            panel.Add(QrControls.Content(qr, v => { Changed(x => x.QrContent = v); Dispatcher.Dispatch(BuildOnLabel); })); // after the picker closes: this rebuilds the panel
             panel.Add(QrControls.Placement(qr, v => Changed(x => x.QrPlacement = v)));
             panel.Add(QrControls.Size(qr, g, v => Changed(x => { x.QrAutoSize = v is null; x.QrSize = v; })));
             panel.Add(Theme.LengthStepper("Space around the QR code", "Between the label's edges and the QR code. Less space allows a bigger code; keep about 0.5 mm so phones can find it.",
@@ -808,12 +815,16 @@ public sealed class JobPage : TabView
             return;
         }
 
+        // Link QR codes: the preview uses a stand-in address of the same length (the real pages are made when printing).
+        var linkWarning = LinkMode ? PreviewLinks(expansion.Labels) : null;
+
         var tapeW = TapeWidthFor(_schema);
         _plan = PrintPlanner.Build(_schema, expansion.Labels, _values, tapeW, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
         _records = expansion.Labels;
         _planTapeWidth = tapeW;
 
         var warnings = new List<string>(expansion.Warnings);
+        if (linkWarning is not null) warnings.Add(linkWarning);
         if (_printer.IsConnected && _printer.TapeWidthMm is double pw && Math.Abs(pw - _schema.Label.TapeWidthMm) > 1)
             warnings.Add($"This template is designed for {_schema.Label.TapeWidthMm:0.##} mm tape, but the printer has {pw:0.##} mm loaded.");
         if (_printer.IsDieCut == true)
@@ -1004,6 +1015,15 @@ public sealed class JobPage : TabView
             check.Warns ? "Print anyway" : "Print", "Cancel");
         if (!ok) return;
 
+        // Link QR codes: save each label's page first, then lay out with the real addresses (same length as the
+        // preview's stand-in, so the labels come out exactly as previewed).
+        if (LinkMode)
+        {
+            var linked = await SaveLabelPagesAsync(records.Take(plan.Labels.Count).ToList(), plan);
+            if (linked is null) return;
+            plan = linked;
+        }
+
         _busy = true; UpdatePrintButton();
         var progress = new Progress<string>(m => _status.Text = m);
         _tape.BeginPrint();
@@ -1014,6 +1034,88 @@ public sealed class JobPage : TabView
         _tape.EndPrint(result.Success ? est : 0); // count this job's tape, then read the new percentage
         if (!result.Success) { UpdateStatus(); await DisplayAlert("Print failed", result.Message, "OK"); }
         else _status.Text = "✓ " + result.Message;
+    }
+
+    // ------------------------------------------------ QR links (label pages on GitHub)
+
+    /// <summary>True when this job prints QR codes that link to label pages.</summary>
+    private bool LinkMode =>
+        _schema?.Qr is { Content: QrDef.Contents.Link } q && _values is not null && (q.ShowIf is null || _values[q.ShowIf] is true);
+
+    /// <summary>Gives every label the preview's stand-in address; returns a warning if links can't be made yet.</summary>
+    private string? PreviewLinks(IReadOnlyList<LabelRecord> labels)
+    {
+        var url = _github.LinkFor(LabelPages.PlaceholderId)
+                  ?? LabelPages.Url("your-account/labelforge-library", "main", false, LabelPages.PlaceholderId);
+        foreach (var r in labels) r.Link = url;
+        if (!_github.HasLibrary)
+            return "QR links: choose a repository for the label pages in Templates → Shared library → Library settings.";
+        if (_github.SignedInAs is null)
+            return "QR links: connect GitHub in Templates → Shared library → Library settings, so LabelForge can save the label pages when printing.";
+        return null;
+    }
+
+    /// <summary>
+    /// Saves a page for each label (one commit) and returns the plan with the real addresses in the QR codes.
+    /// If that can't be done, offers to print with all the details in the codes instead. Null = cancelled.
+    /// </summary>
+    private async Task<PrintPlan?> SaveLabelPagesAsync(List<LabelRecord> recs, PrintPlan preview)
+    {
+        var schema = _schema!;
+        var values = _values!;
+        PrintPlan Build() => PrintPlanner.Build(schema, recs, values, _planTapeWidth, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
+        async Task<PrintPlan?> OfferDetails(string title, string why)
+        {
+            if (!await DisplayAlert(title, why + "\n\nPrint with all the details in the QR code instead? (A bigger code: it may need its own piece of label.)",
+                                    "Print with details", "Cancel")) return null;
+            foreach (var r in recs) r.Link = r.AllData;
+            return Build();
+        }
+
+        if (!_github.HasLibrary || _github.SignedInAs is null)
+            return await OfferDetails("QR links need GitHub",
+                "LabelForge saves each label's page in the shared library repository. Set it up in Templates → Shared library → Library settings.");
+
+        _busy = true; UpdatePrintButton();
+        _status.Text = "Saving the label pages on GitHub…";
+        try
+        {
+            if (await _github.IsPrivateAsync())
+            {
+                _busy = false; UpdatePrintButton();
+                if (!await DisplayAlert("The library repository is private",
+                        "Only people with access to it on GitHub can open these labels' pages. Save them there anyway?", "Save & print", "Cancel"))
+                { UpdateStatus(); return null; }
+                _busy = true; UpdatePrintButton();
+            }
+            var printed = DateTime.Now;
+            var files = new List<(string Path, string Text)>();
+            for (var i = 0; i < recs.Count; i++)
+            {
+                var id = LabelPages.NewId();
+                recs[i].Link = _github.LinkFor(id);
+                var heading = i < preview.Labels.Count ? preview.Labels[i].Ops.OfType<TextOp>().FirstOrDefault()?.Text ?? "" : "";
+                files.Add((LabelPages.PathFor(id), LabelPages.Markdown(recs[i], heading, schema.Name, printed, k => DetailName(schema, k))));
+            }
+            await _github.SaveFilesAsync(files, $"Label pages: {schema.Name}, {recs.Count} label{S(recs.Count)}");
+        }
+        catch (Exception ex)
+        {
+            _busy = false; UpdatePrintButton(); UpdateStatus();
+            return await OfferDetails("Couldn't save the label pages", ex.Message);
+        }
+        finally { _busy = false; UpdatePrintButton(); }
+        return Build();
+    }
+
+    /// <summary>A readable name for a detail on a label page ("Antibody stain" rather than "stain").</summary>
+    private string DetailName(LabelSchema schema, string key)
+    {
+        if (schema.Fields.FirstOrDefault(f => f.Key == key) is { } f) return f.DisplayLabel;
+        if (schema.Repeat.Counter?.Name == key) return "Number";
+        var refDef = schema.Conditions.FirstOrDefault(c => (c.Key ?? c.Ref) == key);
+        if (_conditions.Library.Find(refDef?.Ref ?? key) is { } def) return def.DisplayName;
+        return QrData.Humanize(key);
     }
 
     /// <summary>The same job with only its first <paramref name="n"/> labels.</summary>
