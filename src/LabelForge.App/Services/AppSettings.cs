@@ -28,7 +28,30 @@ public sealed class AppSettings
         set => Preferences.Set(nameof(DefaultAppLabelMm), value);
     }
 
-    /// <summary>0 = use the printer's reported resolution (M511: 300 dpi).</summary>
+    /// <summary>0 = use the printer's reported resolution (M211: 203 dpi, M511: 300 dpi).</summary>
+    /// <summary>The last connected printer's resolution and printable band (0 = unknown / whole tape), so the
+    /// preview matches that printer even before connecting.</summary>
+    public int LastPrinterDpi
+    {
+        get => Preferences.Get(nameof(LastPrinterDpi), 0);
+        set => Preferences.Set(nameof(LastPrinterDpi), value);
+    }
+    public double LastPrintableWidthMm
+    {
+        get => Preferences.Get(nameof(LastPrintableWidthMm), 0.0);
+        set => Preferences.Set(nameof(LastPrintableWidthMm), value);
+    }
+
+    /// <summary>Layout limits for the current (or last) printer.</summary>
+    public LabelForge.Core.Layout.PrinterLimits Limits(IPrinterService printer)
+    {
+        var dpi = DpiOverride > 0 ? DpiOverride
+                : printer.IsConnected && printer.Dpi > 0 ? printer.Dpi
+                : LastPrinterDpi > 0 ? LastPrinterDpi : 300;
+        double? band = printer.IsConnected ? printer.PrintableWidthMm : LastPrintableWidthMm > 0 ? LastPrintableWidthMm : null;
+        return new LabelForge.Core.Layout.PrinterLimits(band, dpi);
+    }
+
     public int DpiOverride
     {
         get => Preferences.Get(nameof(DpiOverride), 0);

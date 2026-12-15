@@ -83,3 +83,34 @@ foreach (var (id, width, qr) in new[] { ("slide-standard", 19.05, false), ("tube
         File.WriteAllBytes(Path.Combine(outDir, $"{id}-viewer.png"), StripRenderer.ToPng(over));
     foreach (var t in plan.Labels[0].Ops.OfType<TextOp>()) Console.WriteLine($"    {(t.IsClipped ? "CLIPPED " : "")}{t.Text}");
 }
+
+// M211 check: 203 dpi, prints only the middle 15.75 mm of 19.05 mm tape. Rendered as the printer would draw it,
+// with the unprintable edges shaded so it's obvious what gets lost.
+foreach (var (name, setup) in new (string, Action<LabelSchema>)[]
+{
+    ("m211-all-details", _ => { }),
+    ("m211-short-qr", sc => { sc.Qr!.Content = "template"; sc.Qr.Text = "LabelForge {n} {cell_line} {date_collected}"; }),
+})
+{
+    var lib2 = lib;
+    var sc = SchemaJson.Parse(File.ReadAllText(Path.Combine(tpl, "slide-organoid.json")));
+    setup(sc);
+    var v2 = FieldValues.FromDefaults(sc, lib2, today);
+    v2["cell_line"] = "H9"; v2["organoid_type"] = "Cortical"; v2["organoid_age"] = "45";
+    var st = v2.SetRecords("panel")[0].Items("sections")[0].Items("stains")[0];
+    st.Values["target"] = "SOX2"; st.Values["color"] = "Red"; st.Values["dilution"] = "500"; st.Values["host"] = "Rabbit";
+    var ex2 = JobExpander.Expand(sc, v2, today, lib2);
+    var limits = new PrinterLimits(15.75, 203);
+    var p2 = PrintPlanner.Build(sc, ex2.Labels, v2, 19.05, measurer, 12, limits);
+    Console.WriteLine($"{name}: {p2.PrintedLengthMm:0.0} mm, warnings {p2.Warnings.Count}");
+    foreach (var w in p2.Warnings.Distinct()) Console.WriteLine("    WARNING " + w);
+    foreach (var q in p2.Labels[0].Ops.OfType<QrOp>())
+        Console.WriteLine($"    QR {q.SizeMm:0.00} mm, {System.Text.Encoding.UTF8.GetByteCount(q.Text)} bytes, {LabelLayoutEngine.QrDotsPerCell(q.Text, q.SizeMm, limits)} dots/cell");
+    using var bmp = renderer.Render(p2.Strips[0], 203);
+    using var canvas = new SkiaSharp.SKCanvas(bmp);
+    using var shade = new SkiaSharp.SKPaint { Color = new SkiaSharp.SKColor(255, 0, 0, 60) };
+    var band = (float)((19.05 - 15.75) / 2 * 203 / 25.4);
+    canvas.DrawRect(0, 0, bmp.Width, band, shade);
+    canvas.DrawRect(0, bmp.Height - band, bmp.Width, band, shade);
+    File.WriteAllBytes(Path.Combine(outDir, $"{name}.png"), StripRenderer.ToPng(bmp));
+}

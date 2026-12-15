@@ -14,7 +14,7 @@ public sealed record PrinterJob(
 
 /// <summary>
 /// Turns a print plan into printer jobs. Shared by the real Brady adapter and the desktop simulator,
-/// so the simulator writes exactly what the M511 would receive.
+/// so the simulator writes exactly what the printer would receive.
 /// </summary>
 public static class PrintJobBuilder
 {

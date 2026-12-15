@@ -809,7 +809,7 @@ public sealed class JobPage : TabView
         }
 
         var tapeW = TapeWidthFor(_schema);
-        _plan = PrintPlanner.Build(_schema, expansion.Labels, _values, tapeW, _measurer, _settings.LeaderMm);
+        _plan = PrintPlanner.Build(_schema, expansion.Labels, _values, tapeW, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
         _records = expansion.Labels;
         _planTapeWidth = tapeW;
 
@@ -918,13 +918,13 @@ public sealed class JobPage : TabView
         _printButton.Opacity = _printButton.IsEnabled ? 1 : 0.5;
     }
 
-    private (bool Connected, double? TapeWidth, bool? DieCut) _layoutInputs;
+    private (bool Connected, double? TapeWidth, bool? DieCut, int Dpi, double? Band) _layoutInputs;
 
     private void OnPrinterChanged(object? sender, PropertyChangedEventArgs e)
     {
         UpdateStatus();
         // Re-plan only when something the layout depends on changed (not for battery or tape-left updates).
-        var now = (_printer.IsConnected, _printer.TapeWidthMm, _printer.IsDieCut);
+        var now = (_printer.IsConnected, _printer.TapeWidthMm, _printer.IsDieCut, _printer.Dpi, _printer.PrintableWidthMm);
         if (now == _layoutInputs || _busy) return; // while printing, the status refresh after the job catches up
         _layoutInputs = now;
         Replan();
@@ -1018,7 +1018,7 @@ public sealed class JobPage : TabView
 
     /// <summary>The same job with only its first <paramref name="n"/> labels.</summary>
     private PrintPlan PartialPlan(IReadOnlyList<LabelRecord> records, int n) =>
-        PrintPlanner.Build(_schema!, records.Take(n).ToList(), _values!, _planTapeWidth, _measurer, _settings.LeaderMm);
+        PrintPlanner.Build(_schema!, records.Take(n).ToList(), _values!, _planTapeWidth, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
 
     /// <summary>
     /// Tape for the first n labels, quickly and on the safe side: their own lengths plus ALL of the full job's

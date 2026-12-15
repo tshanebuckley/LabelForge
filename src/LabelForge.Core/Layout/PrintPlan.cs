@@ -50,10 +50,10 @@ public static class PrintPlanner
     /// lengths cost a job each; a shorter strip is padded to a longer one when that wastes less than a lead-in.
     /// </param>
     public static PrintPlan Build(LabelSchema schema, IReadOnlyList<LabelRecord> records, FieldValues values,
-                                  double tapeWidthMm, ITextMeasurer measurer, double leaderMmPerJob = 12)
+                                  double tapeWidthMm, ITextMeasurer measurer, double leaderMmPerJob = 12, PrinterLimits? limits = null)
     {
         var plan = new PrintPlan { Schema = schema, TapeWidthMm = tapeWidthMm };
-        plan.Labels.AddRange(new LabelLayoutEngine(measurer).LayoutAll(schema, records, values, tapeWidthMm));
+        plan.Labels.AddRange(new LabelLayoutEngine(measurer).LayoutAll(schema, records, values, tapeWidthMm, limits));
         foreach (var l in plan.Labels) { plan.Warnings.AddRange(l.Warnings); plan.Notes.AddRange(l.Notes); }
 
         var g = schema.Label;

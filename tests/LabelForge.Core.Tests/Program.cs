@@ -656,7 +656,7 @@ Test("QR beside the text when it fits; automatic size follows the content", () =
     var l = p.Labels[0];
     var qr = l.Ops.OfType<QrOp>().Single();
     Eq(0.0, l.QrPieceMm, "inline");
-    Eq(Math.Round(21 * QrDef.DefaultCellMm, 2), qr.SizeMm, "automatic size: 21 cells of 0.34 mm");
+    Eq(Math.Round(21 * PrinterLimits.Default.TargetCellMm, 2), qr.SizeMm, "automatic size: 21 cells of 4 dots at 300 dpi");
     True(!l.Ops.OfType<LineOp>().Any(o => o.DashMm > 0 && o.X1 > 0 && o.X1 < l.LengthMm), "no cut line inside the label");
     s.Qr.Placement = "separate";
     var forced = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer).Labels[0];
@@ -738,6 +738,28 @@ Test("saved run with a damaged condition still opens", () =>
     var back = SavedRun.FromJson(run.ToJson());
     var restored = back.Restore(s, lib, today, out var notes);
     True(restored is not null, "restore didn't throw");
+});
+
+
+Test("M211: content stays in the 15.75 mm printable band; QR cells follow 203 dpi", () =>
+{
+    var m211 = new PrinterLimits(15.75, 203);
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer, 12, m211);
+    var l = p.Labels[0];
+    var dead = (19.05 - 15.75) / 2;
+    foreach (var t in l.Ops.OfType<TextOp>())
+    {
+        True(t.BaselineY - t.FontSizeMm * 0.8 >= dead - 1e-6, $"'{t.Text}' top inside the band");
+        True(t.BaselineY + t.FontSizeMm * 0.25 <= 19.05 - dead + 1e-6, $"'{t.Text}' bottom inside the band");
+    }
+    var qr = l.Ops.OfType<QrOp>().Single();
+    True(qr.Y >= dead - 1e-6 && qr.Y + qr.SizeMm <= 19.05 - dead + 1e-6, "QR inside the band");
+    // The all-details code is too dense for 203 dpi on this band: the preview must say so.
+    True(p.Warnings.Any(w => w.Contains("printer dot")), string.Join(" | ", p.Warnings));
+    True(LabelLayoutEngine.QrDotsPerCell("S001", 8.0, m211) >= 3 && LabelLayoutEngine.QrDotsPerCell("S001", 7.5, m211) < 3, "21 cells need 7.9 mm for 3 dots at 203 dpi");
+    Eq(Math.Round(4 * 25.4 / 203, 4), Math.Round(m211.TargetCellMm, 4), "automatic cells are 4 dots");
 });
 
 // Export display lists for visual inspection (rendered by tools/render_preview.py).

@@ -3,7 +3,35 @@ using LabelForge.Core.Layout;
 
 namespace LabelForge.App.Services;
 
-public sealed record PrinterInfo(string Name, string Connection, object Native);
+public sealed record PrinterInfo(string Name, string Connection, object Native, string? Model = null)
+{
+    /// <summary>M211 and M610 belong to one phone at a time (see <see cref="PrinterModels.HasOwnership"/>).</summary>
+    public bool OnePhoneAtATime => PrinterModels.HasOwnership(Model ?? Name);
+}
+
+/// <summary>Facts about Brady models that the SDK doesn't report directly.</summary>
+public static class PrinterModels
+{
+    /// <summary>
+    /// M211 and M610: the first phone (app) to try to connect owns the printer; nobody else can connect until the
+    /// power button is held for 5 seconds (Brady SDK, HasOwnership). Disconnecting doesn't release it.
+    /// </summary>
+    public static bool HasOwnership(string modelOrName) =>
+        modelOrName.StartsWith("M211", StringComparison.OrdinalIgnoreCase) || modelOrName.StartsWith("M610", StringComparison.OrdinalIgnoreCase);
+
+    public const string ReleaseOwnership =
+        "Hold the printer's power button for 5 seconds until its Bluetooth light pulses, then tap Connect within a few seconds.";
+
+    /// <summary>
+    /// Width the print head covers across the tape, in mm (Brady spec sheets). On 19 mm tape the M211 prints only the
+    /// middle 15.75 mm (0.62 in), so text and QR codes must stay inside it. Null = no known limit (the whole tape).
+    /// </summary>
+    public static double? MaxPrintWidthMm(string? model) => model switch
+    {
+        { } m when m.StartsWith("M211", StringComparison.OrdinalIgnoreCase) || m.StartsWith("M210", StringComparison.OrdinalIgnoreCase) => 15.75,
+        _ => null,
+    };
+}
 
 public sealed record PrintResult(bool Success, string Message);
 
@@ -39,6 +67,10 @@ public interface IPrinterService : INotifyPropertyChanged
     int Dpi { get; }
 
     IReadOnlyList<PrinterInfo> Discovered { get; }
+    /// <summary>The connected printer's model (e.g. "M211"), if known.</summary>
+    string? Model { get; }
+    /// <summary>How much of the tape's width the printer can print (mm), if it can't print all of it.</summary>
+    double? PrintableWidthMm { get; }
 
     Task StartDiscoveryAsync();
     void StopDiscovery();

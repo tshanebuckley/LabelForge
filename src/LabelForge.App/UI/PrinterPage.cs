@@ -6,7 +6,7 @@ using LabelForge.Core.Layout;
 
 namespace LabelForge.App.UI;
 
-/// <summary>Find and connect the M511, check the loaded tape, and set print calibration.</summary>
+/// <summary>Find and connect the Brady printer, check the loaded tape, and set print calibration.</summary>
 public sealed class PrinterPage : TabView
 {
     private readonly IPrinterService _printer;
@@ -55,7 +55,7 @@ public sealed class PrinterPage : TabView
                     calibrate,
                     Labeled("Turn the image before sending (Brady expects its width across the tape)", rotation),
                     Labeled("Send explicit size (mm) with each job", new HorizontalStackLayout { Children = { explicitSize, new Label { Text = "On", VerticalOptions = LayoutOptions.Center } } }),
-                    Labeled("Resolution override (dpi, 0 = printer's own; M511 is 300)", NumberEntry(_settings.DpiOverride, v => _settings.DpiOverride = (int)v)),
+                    Labeled("Resolution override (dpi, 0 = printer's own: M211 203, M511 300)", NumberEntry(_settings.DpiOverride, v => _settings.DpiOverride = (int)v)),
 
                     Header("Tape estimate"),
                     Note("Used only for the estimate on the Print tab. To measure lead-in: print the calibration label and subtract 30 mm from the length of tape that came out."),
@@ -129,16 +129,19 @@ public sealed class PrinterPage : TabView
                 var connect = Theme.FilledButton("Connect", Theme.Icons.Bluetooth);
                 connect.Clicked += async (_, _) => await _printer.ConnectAsync(p);
                 var row = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
-                row.Add(new VerticalStackLayout
+                var info = new VerticalStackLayout
                 {
                     Spacing = 0, VerticalOptions = LayoutOptions.Center,
-                    Children = { new Label { Text = p.Name, FontSize = 16, FontAttributes = FontAttributes.Bold }.Fg(Theme.OnSurface), Theme.Secondary(p.Connection) },
-                }, 0, 0);
+                    Children = { new Label { Text = p.Name, FontSize = 16, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.WordWrap }.Fg(Theme.OnSurface), Theme.Secondary(p.Connection) },
+                };
+                if (p.OnePhoneAtATime)
+                    info.Add(Theme.Secondary("Connects to one phone or app at a time. If it was used with Brady's app or another phone: " + PrinterModels.ReleaseOwnership));
+                row.Add(info, 0, 0);
                 row.Add(connect, 1, 0);
                 card.Add(Theme.Card(row, 10));
             }
             if (_printer.IsDiscovering && _printer.Discovered.Count == 0)
-                card.Add(Theme.Secondary("Nothing yet. The M511 usually appears within 10 seconds; its name starts with M511."));
+                card.Add(Theme.Secondary("Nothing yet. Printers usually appear within 10 seconds; the name starts with the model (e.g. M211-…, M511-…)."));
             var stop = _printer.IsDiscovering ? Theme.Outlined("Stop searching", Theme.Icons.Close) : Theme.Outlined("Search again", Theme.Icons.Search);
             stop.Clicked += async (_, _) => { if (_printer.IsDiscovering) _printer.StopDiscovery(); else await _printer.StartDiscoveryAsync(); };
             card.Add(stop);
@@ -178,8 +181,9 @@ public sealed class PrinterPage : TabView
         Children =
         {
             Theme.Secondary("Before searching:"),
-            Theme.Secondary("•  Turn the M511 on: press and hold the power button for one second. Its Bluetooth light pulses when it's ready to connect."),
-            Theme.Secondary("•  If Brady's Express Labels app is open on screen on any phone, switch away from it: while it's in front it keeps the printer busy."),
+            Theme.Secondary("•  Turn the printer on (press the power button; on the M511 hold it for one second). Its Bluetooth light pulses when it's ready to connect."),
+            Theme.Secondary("•  M211 / M610: these belong to the first phone or app that connects, even after it disconnects. If it was used with Brady's Express Labels app or another phone, hold the power button for 5 seconds until the light pulses, then connect here."),
+            Theme.Secondary("•  M511: if Brady's Express Labels app is open on screen on any phone, switch away from it; while it's in front it keeps the printer busy."),
             Theme.Secondary("•  Turn on Bluetooth and Location, and allow \"Nearby devices\" and \"Location\" when LabelForge asks."),
             Theme.Secondary("•  Don't pair the printer in Android's Bluetooth settings (Brady advises against it). If it's listed there, tap it → Forget."),
         },
@@ -210,7 +214,7 @@ public sealed class PrinterPage : TabView
         var values = FieldValues.FromDefaults(schema, DateTime.Today);
         var exp = JobExpander.Expand(schema, values, DateTime.Today);
         var width = _printer.TapeWidthMm ?? schema.Label.TapeWidthMm;
-        var plan = PrintPlanner.Build(schema, exp.Labels, values, width, _measurer, _settings.LeaderMm);
+        var plan = PrintPlanner.Build(schema, exp.Labels, values, width, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
         var r = await _printer.PrintAsync(plan);
         await DisplayAlert(r.Success ? "Sent" : "Failed", r.Message, "OK");
     }
@@ -246,7 +250,7 @@ public sealed class PrinterPage : TabView
             Children =
             {
                 Header("Simulated printer (desktop test build)"),
-                Note("Brady's SDK only runs on Android and iOS, so this build saves the exact images and PrintAsync arguments the M511 would receive, one folder per print."),
+                Note("Brady's SDK only runs on Android and iOS, so this build saves the exact images and PrintAsync arguments the printer would receive, one folder per print."),
                 Labeled("Simulated tape width", picker),
                 Theme.Wrap(newRoll, open),
             },

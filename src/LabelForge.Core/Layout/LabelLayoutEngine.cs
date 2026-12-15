@@ -19,8 +19,9 @@ public sealed class LabelLayoutEngine
 
     public LabelLayoutEngine(ITextMeasurer measurer) => _measure = measurer;
 
-    public List<LabelLayout> LayoutAll(LabelSchema schema, IReadOnlyList<LabelRecord> labels, FieldValues values, double tapeWidthMm)
+    public List<LabelLayout> LayoutAll(LabelSchema schema, IReadOnlyList<LabelRecord> labels, FieldValues values, double tapeWidthMm, PrinterLimits? limits = null)
     {
+        _limits = limits ?? PrinterLimits.Default;
         var g = schema.Label;
         var activeLines = schema.Lines
             .Where((l, i) => IsShown(l.ShowIf, values) && !(l.Toggle && values.HiddenLines.Contains(FieldValues.LineId(schema, i))))
@@ -103,6 +104,8 @@ public sealed class LabelLayoutEngine
         return sizeMm / modules;
     }
 
+    private PrinterLimits _limits = PrinterLimits.Default;
+
     private LabelLayout LayoutOne(LabelGeometry g, List<LineDef> templateLines, QrDef? qr, LabelRecord rec, double tapeW, string? placementOverride)
     {
         var (lines, texts) = ExpandLines(templateLines, rec);
@@ -139,15 +142,25 @@ public sealed class LabelLayoutEngine
         }
     }
 
-    /// <summary>Automatic QR size: cells of <see cref="QrDef.CellMm"/>, at most the tape height inside the edges.</summary>
-    public static double QrSizeFor(QrDef qr, string text, double tapeW, double edge)
+    /// <summary>
+    /// QR size: fixed, or automatic (cells of <see cref="QrDef.CellMm"/>, default 4 printer dots), at most the printable
+    /// height inside the edges.
+    /// </summary>
+    public static double QrSizeFor(QrDef qr, string text, double maxSize, PrinterLimits? limits = null)
     {
-        var max = tapeW - 2 * edge;
-        if (qr.SizeMm is double fixedSize) return Math.Min(max, fixedSize);
+        limits ??= PrinterLimits.Default;
+        if (qr.SizeMm is double fixedSize) return Math.Min(maxSize, fixedSize);
         var bytes = System.Text.Encoding.UTF8.GetByteCount(text);
         var version = Array.FindIndex(QrCapacityM, c => c >= bytes) + 1;
-        if (version == 0) return max;
-        return Math.Min(max, Math.Round((17 + 4 * version) * (qr.CellMm ?? QrDef.DefaultCellMm), 2));
+        if (version == 0) return maxSize;
+        return Math.Min(maxSize, Math.Round((17 + 4 * version) * (qr.CellMm ?? limits.TargetCellMm), 2));
+    }
+
+    /// <summary>Whole printer dots per QR cell for this code at this size (cells are drawn in whole dots).</summary>
+    public static int QrDotsPerCell(string text, double sizeMm, PrinterLimits limits)
+    {
+        var module = QrModuleMm(text, sizeMm);
+        return module is null ? 0 : (int)Math.Floor(module.Value / limits.DotMm + 1e-6);
     }
 
     private LabelLayout LayoutWith(LabelGeometry g, List<LineDef> lines, List<string> texts, QrDef? qr, string? qrText,
@@ -155,7 +168,11 @@ public sealed class LabelLayoutEngine
     {
         var layout = new LabelLayout { Index = rec.Index, WidthMm = tapeW };
         var m = g.MarginMm;
-        var innerH = tapeW - 2 * m;
+        // Across the tape, keep inside what the print head covers (e.g. the middle 15.75 mm of 19 mm tape on the M211).
+        var dead = _limits.PrintableWidthMm is double pw && pw < tapeW ? (tapeW - pw) / 2 : 0;
+        var my = Math.Max(m, dead + 0.3);
+        if (dead == 0) my = m;
+        var innerH = tapeW - 2 * my;
 
         // QR block at the start of the label. Inline: beside the text. Separate: its own piece, ending in a cut line;
         // the text then starts a fresh label with its own margins and gets the whole length.
@@ -164,7 +181,7 @@ public sealed class LabelLayoutEngine
         {
             var edge = qr.EdgeMm ?? m;
             var gap = qr.GapMm ?? Math.Max(m, 0.4);
-            qrSize = QrSizeFor(qr, qrText, tapeW, edge);
+            qrSize = QrSizeFor(qr, qrText, tapeW - 2 * Math.Max(edge, dead), _limits);
             qrX = edge;
             if (separate)
             {
@@ -177,8 +194,8 @@ public sealed class LabelLayoutEngine
             var module = QrModuleMm(qrText, qrSize);
             if (module is null)
                 layout.Warnings.Add($"Label {rec.Index}: the QR code holds too much text ({System.Text.Encoding.UTF8.GetByteCount(qrText)} bytes) to fit.");
-            else if (module < MinCellMm)
-                layout.Warnings.Add($"Label {rec.Index}: QR cells are only {module:0.00} mm (under 3 printer dots); phones may not scan it. Make the QR code bigger, or put less in it (switch off conditions or shorten values).");
+            else if (QrDotsPerCell(qrText, qrSize, _limits) < 3)
+                layout.Warnings.Add($"Label {rec.Index}: QR cells are only {QrDotsPerCell(qrText, qrSize, _limits)} printer dot(s) ({module:0.00} mm at {_limits.Dpi} dpi); phones may not scan it. Put less in the code (switch it to the template's short QR text, or switch off conditions), or use wider tape.");
         }
 
         // Share the height between lines by weight.
@@ -245,7 +262,7 @@ public sealed class LabelLayoutEngine
             layout.Ops.Add(new LineOp(piece, tapeW - 1.2, piece, tapeW, 0.25));
             layout.QrPieceMm = Math.Round(piece, 2);
         }
-        var y = m + (innerH - shares.Sum()) / 2;
+        var y = my + (innerH - shares.Sum()) / 2;
         for (var i = 0; i < lines.Count; i++)
         {
             var share = shares[i];

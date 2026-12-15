@@ -7,7 +7,7 @@ using LabelForge.Core.Layout;
 namespace LabelForge.App.Services;
 
 /// <summary>
-/// Desktop stand-in for the M511 (Brady's SDK has no Windows binding). Behaves like a connected printer
+/// Desktop stand-in for a Brady printer (an M511 here) (Brady's SDK has no Windows binding). Behaves like a connected printer
 /// with the tape width set on the Printer tab. "Printing" runs the same PrintJobBuilder as the real adapter
 /// and saves, per job, the turned PNGs the printer would receive plus job.txt with the PrintAsync arguments.
 /// </summary>
@@ -29,6 +29,8 @@ public sealed class SimulatedPrinterService : IPrinterService
     public bool IsDiscovering { get; private set; }
     public bool IsConnected { get; private set; }
     public bool IsConnecting => false;
+    public string? Model => IsConnected ? "M511" : null;
+    public double? PrintableWidthMm => null;
     public string? Alert => null;
     public string? LastPrinterName => null;
     public IReadOnlyList<string> Log { get; } = new List<string> { "Simulated printer: no Bluetooth on this build." };

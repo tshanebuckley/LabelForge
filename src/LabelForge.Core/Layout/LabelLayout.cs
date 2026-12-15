@@ -25,6 +25,20 @@ public sealed record QrOp(string Text, double X, double Y, double SizeMm) : Draw
 public sealed record LineOp(double X1, double Y1, double X2, double Y2, double WidthMm, double DashMm = 0) : DrawOp;
 
 /// <summary>One laid-out label, with ops relative to its own top-left corner.</summary>
+/// <summary>
+/// What the printer can do, for layout: the band of the tape it can print (the M211 prints only the middle 15.75 mm of
+/// 19 mm tape) and its resolution (QR cells are drawn in whole dots).
+/// </summary>
+public sealed record PrinterLimits(double? PrintableWidthMm = null, int Dpi = 300)
+{
+    public static readonly PrinterLimits Default = new();
+    public double DotMm => 25.4 / Math.Max(100, Dpi);
+    /// <summary>Smallest QR cell phones read reliably: 3 dots.</summary>
+    public double MinCellMm => 3 * DotMm;
+    /// <summary>Cell the automatic QR size aims for: 4 dots (0.34 mm at 300 dpi, 0.50 mm at 203 dpi).</summary>
+    public double TargetCellMm => 4 * DotMm;
+}
+
 public sealed class LabelLayout
 {
     public int Index { get; init; }

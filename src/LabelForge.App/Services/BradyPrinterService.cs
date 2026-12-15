@@ -20,7 +20,7 @@ namespace LabelForge.App.Services;
 ///     its lead-in/trailer once per job instead of once per label.
 ///   • Strips that must be cut apart (template cutBetween) go in the same job with CutOption.EndOfLabel.
 ///     PrintAsync takes one length per call, so strips of different lengths need separate calls.
-///   • printTrailer=false (Brady documents it for the M211; harmless on the M511).
+///   • printTrailer=false (Brady documents it for the M211; harmless on other models).
 /// </summary>
 public sealed class BradyPrinterService : IPrinterService
 {
@@ -59,6 +59,9 @@ public sealed class BradyPrinterService : IPrinterService
     private readonly List<string> _log = new();
     public IReadOnlyList<string> Log => _log;
     public bool IsConnecting { get; private set; }
+    public string? Model { get; private set; }
+    public double? PrintableWidthMm => Model is null ? null
+        : PrinterModels.MaxPrintWidthMm(Model) is { } w && TapeWidthMm is { } tape && w < tape ? w : null;
     public string? Alert { get; private set; }
     public string? LastPrinterName { get { try { return _sdk.LastConnectedPrinterName; } catch { return null; } } }
 
@@ -101,7 +104,7 @@ public sealed class BradyPrinterService : IPrinterService
             _sdk.StartDiscovery(); // Bluetooth LE + Wi-Fi
             IsDiscovering = true;
             Note("Scanning (Bluetooth and Wi-Fi).");
-            SetStatus("Searching… switch the M511 on and keep it within a few metres.");
+            SetStatus("Searching… switch the printer on and keep it within a few metres.");
             _poll ??= Application.Current!.Dispatcher.CreateTimer();
             _poll.Interval = TimeSpan.FromSeconds(1);
             _poll.Tick -= OnPoll;
@@ -151,7 +154,7 @@ public sealed class BradyPrinterService : IPrinterService
     private void OnFound(DiscoveredPrinterInformation? p)
     {
         if (p is null) return;
-        if (!_seen.ContainsKey(Key(p))) Note($"Found {p.Name} ({Friendly(p.ConnectionType)}).");
+        if (!_seen.ContainsKey(Key(p))) Note($"Found {p.Name} ({Friendly(p.ConnectionType)}, model {Safe(() => p.Model.ToString())}).");
         _seen[Key(p)] = p;
         RefreshDiscovered();
     }
@@ -173,7 +176,7 @@ public sealed class BradyPrinterService : IPrinterService
         catch (Exception ex) { Note("Reading the printer list failed: " + Describe(ex)); }
         var list = _seen.Values
             .OrderBy(p => Friendly(p.ConnectionType) == "Bluetooth" ? 0 : 1).ThenBy(p => p.Name)
-            .Select(p => new PrinterInfo(p.Name ?? "(unnamed)", Friendly(p.ConnectionType), p))
+            .Select(p => new PrinterInfo(p.Name ?? "(unnamed)", Friendly(p.ConnectionType), p, Safe(() => p.Model.ToString())))
             .ToList();
         if (list.Select(p => p.Name + p.Connection).SequenceEqual(_discovered.Select(p => p.Name + p.Connection))) return;
         _discovered = list;
@@ -192,9 +195,9 @@ public sealed class BradyPrinterService : IPrinterService
             // Brady's sample connects while discovery is still running; stopping first can drop the BLE handle.
             var ok = await _sdk.ConnectToPrinterAsync(native);
             Note(ok ? $"Connected: {Safe(() => _sdk.PrinterName)} via {Safe(() => _sdk.ConnectionType.ToString())}." : "Connect returned false (the printer refused or didn't answer).");
-            if (ok) StopDiscovery();
-            AfterConnect(ok, printer.Name, ok ? null : "the printer didn't accept the connection. Is it connected to another phone or Brady's app?");
-            return ok;
+            if (ok) { StopDiscovery(); AfterConnect(true, printer.Name); return true; }
+            AfterConnect(false, printer.Name, WhyRefused(printer.OnePhoneAtATime));
+            return false;
         }
         catch (Exception ex)
         {
@@ -211,6 +214,24 @@ public sealed class BradyPrinterService : IPrinterService
 
     private static string Safe(Func<string?> f) { try { return f() ?? "?"; } catch { return "?"; } }
 
+    /// <summary>
+    /// After a refused connection: logs what the printer reported and explains it. On the M211/M610 the usual cause
+    /// is ownership (another phone or app connected first), released only by holding the power button for 5 s.
+    /// </summary>
+    private string WhyRefused(bool onePhoneModel)
+    {
+        bool? owns = null;
+        try { owns = _sdk.HasOwnership; } catch { }
+        var title = Safe(() => _sdk.PrinterStatusMessageTitle);
+        var message = Safe(() => _sdk.PrinterStatusMessage);
+        var remedy = Safe(() => _sdk.PrinterStatusRemedyExplanationMessage);
+        Note($"Ownership: {(owns is null ? "unknown" : owns == true ? "this phone" : "another phone or app")}. Printer says: {title} / {message} / {remedy}.");
+        if (owns == false || onePhoneModel)
+            return (owns == false ? "another phone or app owns this printer (it connects to one at a time). " : "this printer connects to one phone or app at a time, and another one may own it. ")
+                   + PrinterModels.ReleaseOwnership;
+        return remedy != "?" ? remedy : "the printer didn't accept the connection. Switch away from Brady's app on any phone and try again.";
+    }
+
     public async Task<bool> ReconnectLastAsync()
     {
         Note($"Reconnecting to the last printer ({LastPrinterName ?? "none saved"}).");
@@ -223,7 +244,7 @@ public sealed class BradyPrinterService : IPrinterService
         {
             var ok = await _sdk.ConnectToPrinterAsync(null!); // null = last printer (documented)
             Note(ok ? $"Reconnected: {Safe(() => _sdk.PrinterName)}." : "Reconnect returned false.");
-            AfterConnect(ok, LastPrinterName, ok ? null : "the printer didn't answer. Is it on and nearby? Otherwise use Find printer.");
+            AfterConnect(ok, LastPrinterName, ok ? null : WhyRefused(PrinterModels.HasOwnership(LastPrinterName ?? "")) ?? "the printer didn't answer. Is it on and nearby? Otherwise use Find printer.");
             return ok;
         }
         catch (Exception ex)
@@ -242,7 +263,12 @@ public sealed class BradyPrinterService : IPrinterService
     private void AfterConnect(bool ok, string? name, string? error = null)
     {
         IsConnected = ok;
-        if (ok) RefreshStatus();
+        if (ok)
+        {
+            RefreshStatus();
+            Note($"Printer: model {Model ?? "?"}, {Dpi} dpi, tape {TapeWidthMm?.ToString("0.##") ?? "?"} mm" +
+                 (PrintableWidthMm is { } band ? $", prints the middle {band:0.##} mm" : "") + $", supply {SupplyName ?? "?"}.");
+        }
         else SetStatus($"Couldn't connect{(name is null ? "" : " to " + name)}{(error is null ? "." : ": " + error)}");
         Changed(nameof(IsConnected));
     }
@@ -252,7 +278,7 @@ public sealed class BradyPrinterService : IPrinterService
         Note("Disconnecting.");
         try { await _sdk.DisconnectAsync(); } catch (Exception ex) { Note("Disconnect: " + Describe(ex)); }
         IsConnected = false;
-        TapeWidthMm = null; IsDieCut = null; SupplyName = null; BatteryPercent = null; Alert = null; IsCharging = null; TapePercent = null; IsSupplyValid = null; SupplyDimensions = null;
+        TapeWidthMm = null; IsDieCut = null; SupplyName = null; BatteryPercent = null; Alert = null; IsCharging = null; TapePercent = null; IsSupplyValid = null; SupplyDimensions = null; Model = null;
         SetStatus("Disconnected");
         ChangedAll();
     }
@@ -262,6 +288,7 @@ public sealed class BradyPrinterService : IPrinterService
         try
         {
             PrinterName = _sdk.PrinterName;
+            Model = _sdk.PrinterModel?.ToString();
             SupplyName = _sdk.SupplyName;
             TapeWidthMm = SupplyWidthToMm(_sdk.SupplyWidth);
             IsDieCut = _sdk.IsSupplyPreSized;
@@ -272,6 +299,9 @@ public sealed class BradyPrinterService : IPrinterService
             SupplyDimensions = _sdk.SupplyDimensions;
             var dpi = _settings.DpiOverride > 0 ? _settings.DpiOverride : _sdk.DotsPerInch ?? 300;
             Dpi = dpi > 0 ? dpi : 300;
+            // Remembered so the preview matches this printer before the next connection.
+            _settings.LastPrinterDpi = _sdk.DotsPerInch ?? 0;
+            _settings.LastPrintableWidthMm = PrintableWidthMm ?? 0;
 
             var parts = new List<string> { $"Connected: {PrinterName ?? "printer"}" };
             if (SupplyName is not null) parts.Add(SupplyName);
