@@ -4,9 +4,9 @@ namespace LabelForge.App.Services;
 public sealed class AppSettings
 {
     /// <summary>
-    /// Clockwise turn applied to each strip image before sending: 90 or 270. Brady sizes the bitmap's pixel width
-    /// across the tape, so the readable strip must be turned; which way round depends on the feed. Set it with the
-    /// calibration label (if the text comes out upside down, switch).
+    /// Clockwise turn applied to each strip image before sending: 90 or 270 (Brady's documented sizing puts the
+    /// bitmap's width across the tape), or 0 (sent as read). A print that comes out small, squashed or sideways means
+    /// the wrong one; Printer tab → Compare shows Brady's preview for each. Upside down: switch 90 ↔ 270.
     /// </summary>
     public int RotationDegrees
     {

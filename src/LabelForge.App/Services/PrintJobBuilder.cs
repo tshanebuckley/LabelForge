@@ -22,8 +22,9 @@ public static class PrintJobBuilder
 
     public static List<PrinterJob> Build(PrintPlan plan, StripRenderer renderer, int dpi, int rotationDegrees, string? imageStyle = null)
     {
-        // Brady sizes the bitmap's pixel width across the tape, so readable strips are turned a quarter turn.
-        var rotation = rotationDegrees is 270 ? 270 : 90;
+        // 90/270: turned a quarter turn, so the image's width runs across the tape (Brady's documented sizing).
+        // 0: sent as read (width along the tape), for printers/SDK versions that lay images out that way.
+        var rotation = rotationDegrees is 0 or 270 ? rotationDegrees : 90;
         var jobs = new List<PrinterJob>();
         foreach (var group in plan.JobGroups())
         {

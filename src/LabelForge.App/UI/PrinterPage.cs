@@ -15,6 +15,8 @@ public sealed class PrinterPage : TabView
     private readonly ITextMeasurer _measurer;
     private readonly StripRenderer _renderer;
     private readonly VerticalStackLayout _compareHost = new() { Spacing = 8 };
+    private readonly Picker _rotation = new() { Title = "Rotation" };
+    private static readonly int[] Rotations = { 90, 270, 0 };
 
     private readonly VerticalStackLayout _connection = new() { Spacing = 10 };
     private readonly Label _logText = new() { FontFamily = "monospace", FontSize = 12, LineBreakMode = LineBreakMode.WordWrap };
@@ -33,10 +35,10 @@ public sealed class PrinterPage : TabView
         calibrate.Clicked += async (_, _) => await PrintCalibrationAsync();
 
         // Settings
-        var rotations = new[] { 90, 270 };
-        var rotation = new Picker { Title = "Rotation", ItemsSource = rotations.Select(r => $"{r}°").ToList() };
-        rotation.SelectedIndex = Math.Max(0, Array.IndexOf(rotations, _settings.RotationDegrees));
-        rotation.SelectedIndexChanged += (_, _) => _settings.RotationDegrees = rotations[Math.Max(0, rotation.SelectedIndex)];
+        var rotation = _rotation;
+        rotation.ItemsSource = Rotations.Select(r => r == 0 ? "0° (as read)" : $"{r}°").ToList();
+        rotation.SelectedIndex = Math.Max(0, Array.IndexOf(Rotations, _settings.RotationDegrees));
+        rotation.SelectedIndexChanged += (_, _) => { if (rotation.SelectedIndex >= 0) _settings.RotationDegrees = Rotations[rotation.SelectedIndex]; };
 
         var styles = StripRenderer.ImageStyles.All;
         var style = new Picker { Title = "Image coding", ItemsSource = styles.Select(x => x.Label).ToList() };
@@ -63,12 +65,12 @@ public sealed class PrinterPage : TabView
                     Header("Calibration"),
                     Note("Print this once after setup. It should read upright with TOP EDGE at the top of the tape and measure 30 mm. If it's upside down, switch Rotation between 90° and 270° and print again. If it isn't 30 mm long, try turning off \"Send explicit size\"."),
                     calibrate,
-                    Labeled("Turn the image before sending (Brady expects its width across the tape)", rotation),
+                    Labeled("Turn the image before sending (if the print is small, squashed or sideways, try another: Compare below shows all three)", rotation),
                     Labeled("Send explicit size (mm) with each job", new HorizontalStackLayout { Children = { explicitSize, new Label { Text = "On", VerticalOptions = LayoutOptions.Center } } }),
                     Labeled("Resolution override (dpi, 0 = printer's own: M211 203, M511 300)", NumberEntry(_settings.DpiOverride, v => _settings.DpiOverride = (int)v)),
 
                     Header("Prints come out black, blank or garbled"),
-                    Note("Brady's printer software turns LabelForge's picture of the label into dots by its own rules. \"Compare\" shows the calibration label as LabelForge sends it next to the printer software's own preview, without printing. If the preview is wrong (e.g. all black), choose another image coding, compare again, then print the calibration label. The coding you choose is used for every print. Copy the connection log above if none of them work."),
+                    Note("Brady's printer software sizes and turns LabelForge's picture of the label by its own rules. A print that is only a small black block usually means the picture was turned the wrong way and shrunk to fit. \"Compare\" shows Brady's own preview of the calibration label for each way of turning it, without printing: tap \"Use this\" under the one that reads TOP EDGE along the label and fills it, then print the calibration label. If every preview is black, try another image coding. Copy the connection log above if nothing works."),
                     Labeled("Image coding", style),
                     compare,
                     _compareHost,
@@ -235,7 +237,9 @@ public sealed class PrinterPage : TabView
         await DisplayAlert(r.Success ? "Sent" : "Failed", r.Message, "OK");
     }
 
-    /// <summary>The calibration label as sent (current coding) beside the printer software's preview of it.</summary>
+    /// <summary>
+    /// Brady's own preview of the calibration label for each way of turning it (current coding), with "Use this".
+    /// </summary>
     private async Task CompareAsync()
     {
         _compareHost.Children.Clear();
@@ -247,23 +251,41 @@ public sealed class PrinterPage : TabView
             var exp = JobExpander.Expand(schema, values, DateTime.Today);
             var width = _printer.TapeWidthMm ?? schema.Label.TapeWidthMm;
             var plan = PrintPlanner.Build(schema, exp.Labels, values, width, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
-            var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, _printer.Dpi, _settings.RotationDegrees, _settings.PrintImageStyle));
-            var png = jobs[0].PngImages[0];
-            var preview = await _printer.PrinterPreviewAsync(png);
-            _compareHost.Add(Picture("What LabelForge sends (turned for the printer)", png));
-            if (preview is null) _compareHost.Add(Theme.Secondary("The printer software gave no preview (see the connection log)."));
-            else _compareHost.Add(Picture("The printer software's preview", preview));
+            var style = _settings.PrintImageStyle;
+            foreach (var rot in Rotations)
+            {
+                var jobs = await Task.Run(() => PrintJobBuilder.Build(plan, _renderer, _printer.Dpi, rot, style));
+                var png = jobs[0].PngImages[0];
+                var preview = await _printer.PrinterPreviewAsync(png);
+                var use = Theme.Outlined(_settings.RotationDegrees == rot ? "In use" : "Use this", Theme.Icons.Check);
+                use.HorizontalOptions = LayoutOptions.Start;
+                var turn = rot;
+                use.Clicked += (_, _) =>
+                {
+                    _settings.RotationDegrees = turn;
+                    _rotation.SelectedIndex = Array.IndexOf(Rotations, turn);
+                    _ = CompareAsync();
+                };
+                var row = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Start };
+                row.Add(Picture("Sent", png, 120));
+                row.Add(preview is null ? Theme.Secondary("No preview from the printer software (see the connection log).") : Picture("Brady's preview", preview, 160));
+                _compareHost.Add(Theme.Card(new VerticalStackLayout
+                {
+                    Spacing = 6,
+                    Children = { Theme.SectionTitle(rot == 0 ? "Turned 0° (as read)" : $"Turned {rot}°"), row, use },
+                }));
+            }
         }
         catch (Exception ex) { _compareHost.Add(Theme.Secondary("Couldn't compare: " + ex.Message)); }
     }
 
-    private static View Picture(string caption, byte[] png)
+    private static View Picture(string caption, byte[] png, double height = 220)
     {
-        var image = new Image { Source = ImageSource.FromStream(() => new MemoryStream(png)), HeightRequest = 220, Aspect = Aspect.AspectFit, HorizontalOptions = LayoutOptions.Start };
+        var image = new Image { Source = ImageSource.FromStream(() => new MemoryStream(png)), HeightRequest = height, Aspect = Aspect.AspectFit, HorizontalOptions = LayoutOptions.Start };
         SemanticProperties.SetDescription(image, caption);
         // A light frame so a white image is visible on the white card.
         var frame = new Border { Content = image, Padding = 4, StrokeThickness = 1, HorizontalOptions = LayoutOptions.Start, BackgroundColor = Colors.LightGray };
-        return new VerticalStackLayout { Spacing = 4, Children = { Theme.Secondary(caption), frame } };
+        return new VerticalStackLayout { Spacing = 4, Margin = new Thickness(0, 0, 12, 8), Children = { Theme.Secondary(caption), frame } };
     }
 
     /// <summary>Only on the desktop test build: choose the simulated tape width.</summary>
