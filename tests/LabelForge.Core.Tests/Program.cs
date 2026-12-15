@@ -674,6 +674,24 @@ Test("QR content leaves out set-up values and omitted keys", () =>
     True(all.Contains("n = 001") && all.Contains("cell_line = H9"), all);
 });
 
+
+Test("automatic QR placement is one decision for the whole batch", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    s.Qr!.Content = "template"; s.Qr.Text = "S{n}";            // small code: fits beside short text
+    v["slides"] = 2;
+    var r = JobExpander.Expand(s, v, today, lib);
+    var short1 = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
+    True(short1.Labels.All(l => l.QrPieceMm == 0), "all beside the text when all fit");
+    // Make only the second slide's text long: the batch must switch together.
+    var recs = r.Labels.ToList();
+    var vars = new Dictionary<string, VarValue>(recs[1].Vars) { ["cell_line"] = new VarValue("A-very-long-cell-line-name-that-cannot-fit", null) };
+    recs[1] = new LabelRecord { Index = recs[1].Index, Vars = vars, AxisValues = recs[1].AxisValues, Lists = recs[1].Lists, AllData = recs[1].AllData };
+    var mixed = PrintPlanner.Build(s, recs, v, 19.05, measurer);
+    True(mixed.Labels.All(l => l.QrPieceMm > 0), "one label needs its own piece, so every label gets one");
+});
+
 // Export display lists for visual inspection (rendered by tools/render_preview.py).
 var outDir = Path.Combine(Directory.GetCurrentDirectory(), "preview-out");
 Directory.CreateDirectory(outDir);

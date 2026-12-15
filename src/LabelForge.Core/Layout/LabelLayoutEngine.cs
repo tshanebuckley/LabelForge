@@ -27,7 +27,12 @@ public sealed class LabelLayoutEngine
             .ToList();
         var qr = schema.Qr is { } q && IsShown(q.ShowIf, values) ? q : null;
 
-        var layouts = labels.Select(l => LayoutOne(g, activeLines, qr, l, tapeWidthMm)).ToList();
+        var layouts = labels.Select(l => LayoutOne(g, activeLines, qr, l, tapeWidthMm, null)).ToList();
+
+        // "Automatic" QR placement is one decision for the batch: if any label needs the QR code on its own piece,
+        // all of them get it, so the slides match and are cut the same way.
+        if (qr?.EffectivePlacement == QrDef.Placements.Auto && layouts.Any(l => l.QrPieceMm > 0) && layouts.Any(l => l.QrPieceMm == 0 && l.Ops.OfType<QrOp>().Any()))
+            layouts = labels.Select(l => LayoutOne(g, activeLines, qr, l, tapeWidthMm, QrDef.Placements.Separate)).ToList();
 
         if (g.UniformLength && g.LengthMode == "auto" && layouts.Count > 1)
         {
@@ -98,7 +103,7 @@ public sealed class LabelLayoutEngine
         return sizeMm / modules;
     }
 
-    private LabelLayout LayoutOne(LabelGeometry g, List<LineDef> templateLines, QrDef? qr, LabelRecord rec, double tapeW)
+    private LabelLayout LayoutOne(LabelGeometry g, List<LineDef> templateLines, QrDef? qr, LabelRecord rec, double tapeW, string? placementOverride)
     {
         var (lines, texts) = ExpandLines(templateLines, rec);
         string? qrText = null;
@@ -109,10 +114,13 @@ public sealed class LabelLayoutEngine
         }
         if (qrText is null || qr is null) return LayoutWith(g, lines, texts, null, null, rec, tapeW, separate: false);
 
-        switch (qr.EffectivePlacement)
+        switch (placementOverride ?? qr.EffectivePlacement)
         {
             case QrDef.Placements.Separate:
-                return LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: true);
+                var sep = LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: true);
+                if (placementOverride is not null)
+                    sep.Notes.Add("The text doesn't fit beside the QR code, so the QR code is printed on its own piece: cut at the dashed line and stick it on the other side of the slide.");
+                return sep;
             case QrDef.Placements.Auto:
                 // Beside the text if every line fits at the smallest text size; otherwise on its own piece.
                 var inline = LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: false);

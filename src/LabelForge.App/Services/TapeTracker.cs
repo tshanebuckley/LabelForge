@@ -49,11 +49,21 @@ public sealed class TapeTracker
     public TapeCheck Check(PrintPlan plan, double leaderMm, Func<int, double>? tapeForFirst = null) =>
         TapeGauge.Check(Estimate(), _printer.IsSupplyValid, plan.EstimatedTapeMm(leaderMm), plan.Labels.Count, tapeForFirst);
 
-    /// <summary>Call after a successful print with the tape it used (lead-in included).</summary>
-    public void RecordPrinted(double mm)
+    private bool _printing;
+
+    /// <summary>
+    /// Call before sending a job. While printing, new percentages aren't learned from: the printer reports the drop
+    /// before LabelForge has counted the job's tape, and that drop would wrongly look like another app's.
+    /// </summary>
+    public void BeginPrint() => _printing = true;
+
+    /// <summary>Call when the job is done, with the tape it used (lead-in included; 0 if it failed).</summary>
+    public void EndPrint(double mmUsed)
     {
+        _printing = false;
         if (Stats is not { } s) return;
-        TapeGauge.AddPrinted(s, mm);
+        TapeGauge.AddPrinted(s, mmUsed);
+        TapeGauge.Observe(s, _printer.TapePercent);
         Save();
     }
 
@@ -74,7 +84,7 @@ public sealed class TapeTracker
 
     private void OnPrinterChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (Stats is { } s && _printer.TapePercent is { } p && p != s.LastPercent)
+        if (!_printing && Stats is { } s && _printer.TapePercent is { } p && p != s.LastPercent)
         {
             TapeGauge.Observe(s, p);
             Save();

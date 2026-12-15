@@ -940,14 +940,30 @@ public sealed class JobPage : TabView
         string? tapeNote = null;
         if (check.Blocks)
         {
-            if (check.LabelsThatFit > 0 && check.Verdict == TapeVerdict.NotEnough)
+            if (check.Verdict == TapeVerdict.NotEnough)
             {
+                // A learned roll length is an estimate; let it be overridden (a typed-in length is trusted).
+                var learned = _tape.Estimate().Source == TapeLengthSource.Learned;
                 var fit = check.LabelsThatFit;
-                if (!await DisplayAlert("Not enough tape",
-                        $"{check.Message}\n\nPrint the first {fit} of {plan.Labels.Count} labels now, and the rest after loading a new cartridge?",
-                        $"Print {fit} label{S(fit)}", "Cancel")) return;
-                plan = PartialPlan(fit);
-                tapeNote = $"Printing {fit} of {_plan.Labels.Count}: the rest won't fit on this cartridge.";
+                var printFit = fit > 0 ? $"Print the first {fit} label{S(fit)}" : null;
+                const string printAll = "Print all anyway";
+                var options = new List<string>();
+                if (printFit is not null) options.Add(printFit);
+                if (learned) options.Add(printAll);
+                var detail = check.Message + (learned ? " (The roll length was learned from earlier prints; if it's off, set it in the tape report.)" : "");
+                string? choice = options.Count switch
+                {
+                    0 => null,
+                    _ => await DisplayActionSheet("Not enough tape. " + detail, "Cancel", null, options.ToArray()),
+                };
+                if (options.Count == 0) { await DisplayAlert("Not enough tape", detail, "OK"); return; }
+                if (choice == printFit && printFit is not null)
+                {
+                    plan = PartialPlan(fit);
+                    tapeNote = $"Printing {fit} of {_plan.Labels.Count}: the rest won't fit on this cartridge.";
+                }
+                else if (choice == printAll) tapeNote = "The tape estimate says this job won't fit; printing anyway.";
+                else return;
             }
             else
             {
@@ -969,15 +985,14 @@ public sealed class JobPage : TabView
 
         _busy = true; UpdatePrintButton();
         var progress = new Progress<string>(m => _status.Text = m);
-        var result = await _printer.PrintAsync(plan, progress);
-        _busy = false; UpdatePrintButton();
+        _tape.BeginPrint();
+        PrintResult result;
+        try { result = await _printer.PrintAsync(plan, progress); }
+        finally { _busy = false; UpdatePrintButton(); }
+        _printer.RefreshStatus();
+        _tape.EndPrint(result.Success ? est : 0); // count this job's tape, then read the new percentage
         if (!result.Success) { UpdateStatus(); await DisplayAlert("Print failed", result.Message, "OK"); }
-        else
-        {
-            _tape.RecordPrinted(est);
-            _printer.RefreshStatus();
-            _status.Text = "✓ " + result.Message;
-        }
+        else _status.Text = "✓ " + result.Message;
     }
 
     /// <summary>The same job with only its first <paramref name="n"/> labels.</summary>

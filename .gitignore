@@ -12,3 +12,5 @@ release/
 *.keystore
 *.jks
 LabelForge-signing/
+tests/render-out/
+tests/LabelForge.Core.Tests/preview-out/

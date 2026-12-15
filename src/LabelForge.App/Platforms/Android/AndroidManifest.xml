@@ -15,7 +15,7 @@
   <!-- Scan screen: reads label QR codes with the camera. -->
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-feature android:name="android.hardware.camera" android:required="false" />
-  <!-- Lets the Accounts screen check whether the Google Drive app is installed (Android 11+ package visibility). -->
+  <!-- Lets Saved runs check whether the Google Drive app is installed (Android 11+ package visibility). -->
   <queries>
     <package android:name="com.google.android.apps.docs" />
   </queries>
