@@ -583,6 +583,46 @@ Test("saved run: template changed since saving", () =>
     True(JobExpander.Expand(changed, restored, today, lib).Ok, "still prints");
 });
 
+
+Test("tape gauge: learning the roll length from prints", () =>
+{
+    var s = new RollStats();
+    TapeGauge.Observe(s, 80);
+    Eq<double?>(null, TapeGauge.LearnedLengthMm(s), "nothing learned yet");
+    TapeGauge.AddPrinted(s, 150); TapeGauge.Observe(s, 78);   // 150 mm → 2 points
+    Eq<double?>(null, TapeGauge.LearnedLengthMm(s), "2 points is too coarse");
+    TapeGauge.AddPrinted(s, 80); TapeGauge.Observe(s, 77);    // 230 mm → 3 points
+    Eq(230.0 * 100 / 3, TapeGauge.LearnedLengthMm(s)!.Value, "learned after 3 points");
+    TapeGauge.Observe(s, 75);                                   // drop with nothing printed by us: ignored
+    Eq(3, s.PercentDropped, "drops from other apps don't count");
+    TapeGauge.Observe(s, 100);                                  // new roll
+    Eq(100, s.LastPercent!.Value); Eq(0.0, s.MmSinceLastPercent);
+    Eq(3, s.PercentDropped, "same part: what was learned is kept");
+});
+
+Test("tape gauge: estimates and print checks", () =>
+{
+    var s = new RollStats { EnteredLengthMm = 7620 };          // 7.62 m roll
+    TapeGauge.Observe(s, 10);
+    var e = TapeGauge.Estimate(10, s);
+    Eq(762.0, e.RemainingMm!.Value); Eq(685.8, e.RemainingLowMm!.Value); Eq(TapeLengthSource.Entered, e.Source);
+    Func<int, double> perLabel = n => 12 + 25.0 * n;            // 12 mm lead-in + 25 mm a label
+    True(TapeGauge.Check(e, true, perLabel(20), 20, perLabel).Verdict == TapeVerdict.Ok, "fits");
+    var tight = TapeGauge.Check(e, true, perLabel(28), 28, perLabel);
+    Eq(TapeVerdict.MayRunOut, tight.Verdict, tight.Message);
+    var over = TapeGauge.Check(e, true, perLabel(40), 40, perLabel);
+    True(over.Blocks, over.Message);
+    Eq(26, over.LabelsThatFit, "labels that fit in the pessimistic estimate");
+    TapeGauge.AddPrinted(s, 500);
+    Eq(262.0, TapeGauge.Estimate(10, s).RemainingMm!.Value, "printed since the last reading counts");
+    True(TapeGauge.Check(TapeGauge.Estimate(0, s), true, 10, 1).Blocks, "empty blocks");
+    True(TapeGauge.Check(e, false, 10, 1).Verdict == TapeVerdict.Invalid, "rejected tape blocks");
+    Eq(TapeVerdict.Unknown, TapeGauge.Check(TapeGauge.Estimate(null, s), true, 10, 1).Verdict);
+    var unknownRoll = TapeGauge.Estimate(4, new RollStats());
+    True(unknownRoll.RemainingMm is null && TapeGauge.Check(unknownRoll, true, 100, 3).Verdict == TapeVerdict.Low, "low % with unknown roll warns");
+    True(!TapeGauge.Check(TapeGauge.Estimate(50, new RollStats()), true, 100, 3).Blocks, "unknown roll never blocks above 0%");
+});
+
 // Export display lists for visual inspection (rendered by tools/render_preview.py).
 var outDir = Path.Combine(Directory.GetCurrentDirectory(), "preview-out");
 Directory.CreateDirectory(outDir);

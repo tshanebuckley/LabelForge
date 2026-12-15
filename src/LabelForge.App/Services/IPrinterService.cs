@@ -28,6 +28,14 @@ public interface IPrinterService : INotifyPropertyChanged
     /// <summary>True for die-cut (pre-sized) labels; this app is built around continuous tape.</summary>
     bool? IsDieCut { get; }
     int? BatteryPercent { get; }
+    /// <summary>True while the printer is on its charger; null if unknown.</summary>
+    bool? IsCharging { get; }
+    /// <summary>Tape left, 0–100 %, as the printer reports it; null if not connected or the cartridge doesn't track it.</summary>
+    int? TapePercent { get; }
+    /// <summary>False when the printer rejects the loaded cartridge (missing, damaged, unknown); null if not connected.</summary>
+    bool? IsSupplyValid { get; }
+    /// <summary>The printer's own description of the cartridge size, for display.</summary>
+    string? SupplyDimensions { get; }
     int Dpi { get; }
 
     IReadOnlyList<PrinterInfo> Discovered { get; }

@@ -29,6 +29,8 @@ public static class Theme
     public static readonly (Color L, Color D) Outline = (Color.FromArgb("#74777F"), Color.FromArgb("#8E9099"));
     public static readonly (Color L, Color D) OutlineVariant = (Color.FromArgb("#C4C6D0"), Color.FromArgb("#44474E"));
     public static readonly (Color L, Color D) Error = (Color.FromArgb("#BA1A1A"), Color.FromArgb("#FFB4AB"));
+    /// <summary>Amber for "running low" (≥ 4.5:1 on the light and dark surfaces).</summary>
+    public static readonly (Color L, Color D) Warning = (Color.FromArgb("#8A5100"), Color.FromArgb("#FFB870"));
     public static readonly (Color L, Color D) ErrorContainer = (Color.FromArgb("#FFDAD6"), Color.FromArgb("#93000A"));
     public static readonly (Color L, Color D) OnErrorContainer = (Color.FromArgb("#410002"), Color.FromArgb("#FFDAD6"));
     public static readonly (Color L, Color D) WarningContainer = (Color.FromArgb("#FFEFC7"), Color.FromArgb("#5B4300"));

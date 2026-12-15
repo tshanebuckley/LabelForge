@@ -59,6 +59,9 @@ public sealed class JobPage : TabView
     private readonly Button _runsWide = Theme.Outlined("Saved runs", Theme.Icons.History);
     private readonly Button _runsIcon = Theme.TextButton("Saved runs", Theme.Icons.History);
     private readonly RunRepository _runs;
+    private readonly TapeTracker _tape;
+    private IReadOnlyList<LabelRecord>? _records; // the expanded labels behind _plan (for "print only what fits")
+    private double _planTapeWidth;
     private string? _currentRunId;   // the saved run this screen was opened from, if any
     private string? _currentRunName;
     private bool? _compactTop;
@@ -81,9 +84,9 @@ public sealed class JobPage : TabView
     private bool _suppressPicker;
 
     public JobPage(TemplateRepository repo, ConditionRepository conditions, AppState state, AppSettings settings,
-                   IPrinterService printer, ITextMeasurer measurer, StripRenderer renderer, RunRepository runs)
+                   IPrinterService printer, ITextMeasurer measurer, StripRenderer renderer, RunRepository runs, TapeTracker tape)
     {
-        _repo = repo; _conditions = conditions; _state = state; _settings = settings; _runs = runs;
+        _repo = repo; _conditions = conditions; _state = state; _settings = settings; _runs = runs; _tape = tape;
         _printer = printer; _measurer = measurer; _renderer = renderer;
         Title = "Print";
         this.Bg(Theme.Background);
@@ -175,12 +178,13 @@ public sealed class JobPage : TabView
         ToolTipProperties.SetText(_printButton, "Print (Ctrl+P)");
         var bottom = new Grid
         {
-            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
-            ColumnSpacing = 16, Padding = new Thickness(20, 10),
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 12, Padding = new Thickness(14, 10, 20, 10),
         }.Bg(Theme.Surface);
-        bottom.Add(_status, 0, 0);
+        bottom.Add(new TapeIndicator(_printer, _tape, () => _plan), 0, 0); // tap for the tape report
+        bottom.Add(_status, 1, 0);
         _status.VerticalOptions = LayoutOptions.Center;
-        bottom.Add(_printButton, 1, 0);
+        bottom.Add(_printButton, 2, 0);
 
         var divider1 = new BoxView { HeightRequest = 1 }.Bg(Theme.OutlineVariant);
         var divider2 = new BoxView { HeightRequest = 1 }.Bg(Theme.OutlineVariant);
@@ -790,6 +794,8 @@ public sealed class JobPage : TabView
 
         var tapeW = TapeWidthFor(_schema);
         _plan = PrintPlanner.Build(_schema, expansion.Labels, _values, tapeW, _measurer, _settings.LeaderMm);
+        _records = expansion.Labels;
+        _planTapeWidth = tapeW;
 
         var warnings = new List<string>(expansion.Warnings);
         if (_printer.IsConnected && _printer.TapeWidthMm is double pw && Math.Abs(pw - _schema.Label.TapeWidthMm) > 1)
@@ -920,20 +926,67 @@ public sealed class JobPage : TabView
             if (_plan is null) return;
         }
 
-        var est = _plan.EstimatedTapeMm(_settings.LeaderMm);
-        var first = _plan.Labels.First().Ops.OfType<TextOp>().FirstOrDefault()?.Text ?? "";
-        var last = _plan.Labels.Last().Ops.OfType<TextOp>().FirstOrDefault()?.Text ?? "";
-        var ok = await DisplayAlert($"Print {_plan.Labels.Count} label{S(_plan.Labels.Count)}?",
-            $"From \"{first}\" to \"{last}\".\nAbout {est / 10:0.0} cm of {_plan.TapeWidthMm:0.##} mm tape, in {_plan.JobGroups().Count} job{S(_plan.JobGroups().Count)}.",
-            "Print", "Cancel");
+        // Tape check: never start a job that can't fit; offer to print the labels that do.
+        _printer.RefreshStatus();
+        var plan = _plan;
+        var check = _tape.Check(plan, _settings.LeaderMm, PartialTape);
+        string? tapeNote = null;
+        if (check.Blocks)
+        {
+            if (check.LabelsThatFit > 0 && check.Verdict == TapeVerdict.NotEnough)
+            {
+                var fit = check.LabelsThatFit;
+                if (!await DisplayAlert("Not enough tape",
+                        $"{check.Message}\n\nPrint the first {fit} of {plan.Labels.Count} labels now, and the rest after loading a new cartridge?",
+                        $"Print {fit} label{S(fit)}", "Cancel")) return;
+                plan = PartialPlan(fit);
+                tapeNote = $"Printing {fit} of {_plan.Labels.Count}: the rest won't fit on this cartridge.";
+            }
+            else
+            {
+                await DisplayAlert(check.Verdict == TapeVerdict.Invalid ? "Tape not recognised" : "Out of tape", check.Message, "OK");
+                return;
+            }
+        }
+        else if (check.Warns)
+            tapeNote = check.Message + (check.LabelsThatFit > 0 && check.LabelsThatFit < plan.Labels.Count ? $" About {check.LabelsThatFit} labels surely fit." : "");
+
+        var est = plan.EstimatedTapeMm(_settings.LeaderMm);
+        var first = plan.Labels.First().Ops.OfType<TextOp>().FirstOrDefault()?.Text ?? "";
+        var last = plan.Labels.Last().Ops.OfType<TextOp>().FirstOrDefault()?.Text ?? "";
+        var ok = await DisplayAlert($"Print {plan.Labels.Count} label{S(plan.Labels.Count)}?",
+            $"From \"{first}\" to \"{last}\".\nAbout {est / 10:0.0} cm of {plan.TapeWidthMm:0.##} mm tape, in {plan.JobGroups().Count} job{S(plan.JobGroups().Count)}." +
+            (tapeNote is null ? "" : "\n\n⚠ " + tapeNote),
+            check.Warns ? "Print anyway" : "Print", "Cancel");
         if (!ok) return;
 
         _busy = true; UpdatePrintButton();
         var progress = new Progress<string>(m => _status.Text = m);
-        var result = await _printer.PrintAsync(_plan, progress);
+        var result = await _printer.PrintAsync(plan, progress);
         _busy = false; UpdatePrintButton();
         if (!result.Success) { UpdateStatus(); await DisplayAlert("Print failed", result.Message, "OK"); }
-        else _status.Text = "✓ " + result.Message;
+        else
+        {
+            _tape.RecordPrinted(est);
+            _printer.RefreshStatus();
+            _status.Text = "✓ " + result.Message;
+        }
+    }
+
+    /// <summary>The same job with only its first <paramref name="n"/> labels.</summary>
+    private PrintPlan PartialPlan(int n) =>
+        PrintPlanner.Build(_schema!, _records!.Take(n).ToList(), _values!, _planTapeWidth, _measurer, _settings.LeaderMm);
+
+    /// <summary>
+    /// Tape for the first n labels, quickly and on the safe side: their own lengths plus ALL of the full job's
+    /// overhead (lead-ins, gaps), so the count it allows always fits.
+    /// </summary>
+    private double PartialTape(int n)
+    {
+        if (n <= 0 || _plan is null) return 0;
+        var labels = _plan.Labels;
+        var overhead = Math.Max(0, _plan.EstimatedTapeMm(_settings.LeaderMm) - labels.Sum(l => l.LengthMm));
+        return labels.Take(n).Sum(l => l.LengthMm) + overhead;
     }
 
     private async Task SaveAsTemplateAsync()

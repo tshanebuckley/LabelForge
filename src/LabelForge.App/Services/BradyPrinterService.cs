@@ -48,6 +48,10 @@ public sealed class BradyPrinterService : IPrinterService
     public double? TapeWidthMm { get; private set; }
     public bool? IsDieCut { get; private set; }
     public int? BatteryPercent { get; private set; }
+    public bool? IsCharging { get; private set; }
+    public int? TapePercent { get; private set; }
+    public bool? IsSupplyValid { get; private set; }
+    public string? SupplyDimensions { get; private set; }
     public int Dpi { get; private set; } = 300;
     public IReadOnlyList<PrinterInfo> Discovered => _discovered;
 
@@ -248,7 +252,7 @@ public sealed class BradyPrinterService : IPrinterService
         Note("Disconnecting.");
         try { await _sdk.DisconnectAsync(); } catch (Exception ex) { Note("Disconnect: " + Describe(ex)); }
         IsConnected = false;
-        TapeWidthMm = null; IsDieCut = null; SupplyName = null; BatteryPercent = null; Alert = null;
+        TapeWidthMm = null; IsDieCut = null; SupplyName = null; BatteryPercent = null; Alert = null; IsCharging = null; TapePercent = null; IsSupplyValid = null; SupplyDimensions = null;
         SetStatus("Disconnected");
         ChangedAll();
     }
@@ -262,6 +266,10 @@ public sealed class BradyPrinterService : IPrinterService
             TapeWidthMm = SupplyWidthToMm(_sdk.SupplyWidth);
             IsDieCut = _sdk.IsSupplyPreSized;
             BatteryPercent = _sdk.BatteryLevelPercentage;
+            IsCharging = _sdk.IsAcConnected;
+            TapePercent = _sdk.SupplyRemainingPercentage is { } pct ? Math.Clamp(pct, 0, 100) : null;
+            IsSupplyValid = _sdk.IsSupplyValid;
+            SupplyDimensions = _sdk.SupplyDimensions;
             var dpi = _settings.DpiOverride > 0 ? _settings.DpiOverride : _sdk.DotsPerInch ?? 300;
             Dpi = dpi > 0 ? dpi : 300;
 
@@ -269,6 +277,7 @@ public sealed class BradyPrinterService : IPrinterService
             if (SupplyName is not null) parts.Add(SupplyName);
             if (TapeWidthMm is not null) parts.Add($"{TapeWidthMm:0.##} mm tape");
             if (IsDieCut == true) parts.Add("die-cut labels loaded (lengths are set by the label, not this app)");
+            if (TapePercent is not null) parts.Add($"tape {TapePercent}% left");
             if (BatteryPercent is not null) parts.Add($"battery {BatteryPercent}%");
             Alert = _sdk.PrinterStatus is PrinterStatus.Warning or PrinterStatus.Error && !string.IsNullOrWhiteSpace(_sdk.PrinterStatusMessage)
                 ? $"{(_sdk.PrinterStatus == PrinterStatus.Error ? "Printer error" : "Printer warning")}: {_sdk.PrinterStatusMessage}"

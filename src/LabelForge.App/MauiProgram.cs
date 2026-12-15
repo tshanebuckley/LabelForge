@@ -48,6 +48,7 @@ public static class MauiProgram
 #endif
         builder.Services.AddSingleton<GitHubLibraryService>();
         builder.Services.AddSingleton<RunRepository>();
+        builder.Services.AddSingleton<TapeTracker>();
 
         builder.Services.AddSingleton<JobPage>();
         builder.Services.AddSingleton<TemplatesPage>();

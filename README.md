@@ -242,6 +242,13 @@ If it isn't found or won't connect:
 - Don't pair the printer in Android's Bluetooth settings (Brady advises against it); if it's listed there, Forget it.
 - Still stuck: Printer tab → **Connection log** → *Copy log*, and send it along with what you tried.
 
+## Tape left
+
+When the printer is connected, a battery-style gauge at the bottom left of the Print screen shows the tape left (also on the Printer tab). Tap it for the full report: tape left, how many more runs or labels it's enough for, the cartridge, the roll length and the printer's battery.
+
+- The printer reports a whole **percentage**, and only Brady's smart cartridges report it at all. To turn that into metres, LabelForge needs the roll's length: type it in on the report (it's on the cartridge box), or let LabelForge **learn** it. LabelForge knows exactly how much tape each print uses, so once the percentage has fallen 3 points it knows the roll length. It remembers this per cartridge type.
+- **Before every print** the job is checked against what's left. A job that can't fit isn't started; LabelForge offers to print the labels that do fit, so you can finish after loading a new cartridge. A job that might run out near the end asks you to confirm. Without a known roll length, only an empty or unrecognised cartridge blocks printing, and below 5% you're warned.
+
 ## Saved runs
 
 **Saved runs** at the top of the Print screen (Ctrl+O):

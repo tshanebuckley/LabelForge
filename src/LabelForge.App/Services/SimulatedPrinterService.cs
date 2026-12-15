@@ -38,6 +38,14 @@ public sealed class SimulatedPrinterService : IPrinterService
     public double? TapeWidthMm => IsConnected ? _settings.SimTapeWidthMm : null;
     public bool? IsDieCut => IsConnected ? false : null;
     public int? BatteryPercent => IsConnected ? 100 : null;
+    public bool? IsCharging => IsConnected ? true : null;
+    public const double SimRollMm = 7620;
+    public static double SimUsedMm { get => Preferences.Get("sim.tapeUsedMm", 0.0); set => Preferences.Set("sim.tapeUsedMm", value); }
+    public int? TapePercent => IsConnected ? (int)Math.Floor(Math.Max(0, 100 * (1 - SimUsedMm / SimRollMm))) : null;
+    public bool? IsSupplyValid => IsConnected ? true : null;
+    public string? SupplyDimensions => IsConnected ? $"{TapeWidthMm:0.##} mm × {SimRollMm / 1000:0.##} m (simulated)" : null;
+    /// <summary>Simulator only: put in a full roll.</summary>
+    public void LoadNewRoll() { SimUsedMm = 0; RefreshStatus(); }
     public int Dpi => _settings.DpiOverride > 0 ? _settings.DpiOverride : 300;
     public IReadOnlyList<PrinterInfo> Discovered => _discovered;
 
@@ -127,6 +135,8 @@ public sealed class SimulatedPrinterService : IPrinterService
                 }
             }
             await File.WriteAllTextAsync(Path.Combine(dir, "job.txt"), log.ToString());
+            SimUsedMm += plan.EstimatedTapeMm(_settings.LeaderMm);
+            RefreshStatus();
             return new(true, $"Simulated print: {plan.Labels.Count} label{(plan.Labels.Count == 1 ? "" : "s")} saved to {dir}");
         }
         catch (Exception ex)

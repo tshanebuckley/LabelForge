@@ -17,9 +17,12 @@ public sealed class PrinterPage : TabView
     private readonly VerticalStackLayout _connection = new() { Spacing = 10 };
     private readonly Label _logText = new() { FontFamily = "monospace", FontSize = 12, LineBreakMode = LineBreakMode.WordWrap };
 
-    public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer)
+    private readonly TapeIndicator _tapeGauge;
+
+    public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer, TapeTracker tape)
     {
         _printer = printer; _settings = settings; _repo = repo; _measurer = measurer;
+        _tapeGauge = new TapeIndicator(printer, tape, () => null) { HorizontalOptions = LayoutOptions.Start };
         Title = "Printer";
         this.Bg(Theme.Background);
 
@@ -87,6 +90,9 @@ public sealed class PrinterPage : TabView
             if (_printer.IsDieCut == true) facts.Add("Die-cut labels are loaded: their size is set by the label, not this app.");
             if (_printer.BatteryPercent is { } b) facts.Add($"Battery: {b}%");
             foreach (var f in facts) card.Add(Theme.Body(f));
+            if (_tapeGauge.Parent is Layout old) old.Remove(_tapeGauge);
+            card.Add(_tapeGauge);
+            card.Add(Theme.Secondary("Tap the tape gauge for the full report and the roll length."));
             if (_printer.Alert is { Length: > 0 } alert)
             {
                 card.Add(Theme.Notice(error: true, out var lines));
@@ -216,6 +222,8 @@ public sealed class PrinterPage : TabView
             _settings.SimTapeWidthMm = widths[Math.Max(0, picker.SelectedIndex)];
             _printer.RefreshStatus();
         };
+        var newRoll = Theme.Outlined("Load a new roll (simulated)");
+        newRoll.Clicked += (_, _) => ((SimulatedPrinterService)_printer).LoadNewRoll();
         var open = Theme.Outlined("Open prints folder");
         open.Clicked += async (_, _) =>
         {
@@ -235,7 +243,7 @@ public sealed class PrinterPage : TabView
                 Header("Simulated printer (desktop test build)"),
                 Note("Brady's SDK only runs on Android and iOS, so this build saves the exact images and PrintAsync arguments the M511 would receive, one folder per print."),
                 Labeled("Simulated tape width", picker),
-                open,
+                Theme.Wrap(newRoll, open),
             },
         };
     }
