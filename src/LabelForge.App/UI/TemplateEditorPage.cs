@@ -317,7 +317,7 @@ public sealed class TemplateEditorPage : ContentPage
           lineSpacing        line height / font size (1.0-1.2)
           font               "condensed" | "sans" | "mono" | "serif"
           uniformLength      all labels as long as the longest
-          cutGuides          "ticks" | "dashed" | "none"
+          cutGuides          "line" | "ticks" | "dashed" | "none"  (at the start of every label)
           cutBetween         "none" | "each" | <axis name>
           maxStripMm         split strips longer than this
 

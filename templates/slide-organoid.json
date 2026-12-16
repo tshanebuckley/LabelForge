@@ -15,7 +15,7 @@
     "condensed": true,
     "minFontMm": 1.4,
     "maxFontMm": 2.8,
-    "cutGuides": "ticks",
+    "cutGuides": "line",
     "cutBetween": "none",
     "maxStripMm": 400
   },

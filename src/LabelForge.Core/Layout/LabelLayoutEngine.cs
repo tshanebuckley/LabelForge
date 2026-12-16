@@ -269,8 +269,9 @@ public sealed class LabelLayoutEngine
         {
             // Where to cut the QR code off: a dashed line across the tape with solid ticks at both edges.
             layout.Ops.Add(new LineOp(piece, 0, piece, tapeW, 0.15, DashMm: 0.6));
-            layout.Ops.Add(new LineOp(piece, 0, piece, 1.2, 0.25));
-            layout.Ops.Add(new LineOp(piece, tapeW - 1.2, piece, tapeW, 0.25));
+            // Ticks inside the band the printer prints (on the M211 the outer 1.5 mm of each edge never prints).
+            layout.Ops.Add(new LineOp(piece, dead, piece, dead + 1.2, 0.25));
+            layout.Ops.Add(new LineOp(piece, tapeW - dead - 1.2, piece, tapeW - dead, 0.25));
             layout.QrPieceMm = Math.Round(piece, 2);
         }
         var y = my + (innerH - shares.Sum()) / 2;

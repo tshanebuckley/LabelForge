@@ -8,7 +8,7 @@ docked to a monitor and keyboard. Templates are JSON schemas; the input form is 
 
 | Waste source | What LabelForge does |
 |---|---|
-| Lead-in/trailer per label | A whole batch is drawn as **one continuous strip** and sent as one job, so the lead-in is paid once. Thin tick marks show where to cut with scissors. |
+| Lead-in/trailer per label | A whole batch is drawn as **one continuous strip** and sent as one job, so the lead-in is paid once. A dashed cut line at the start of every label (`cutGuides`: `line`, the default; or `ticks`, `dashed`, `none`) shows where to cut with scissors; the first one also marks where to trim off the printer's blank lead. |
 | Labels longer than needed | **Auto length**: each label is only as long as its text plus a 0.6–0.8 mm margin, within the template's min/max. A **condensed font** and a **max text size** keep labels short (tape width is already paid for; length isn't). |
 | Misprints and typos | **Live preview** of every strip while you type; form validation (ranges, required fields, max length); a **2000-label ceiling**; and a confirm dialog that shows the first and last label and the tape estimate. |
 
@@ -333,7 +333,7 @@ what you typed as the new defaults, e.g. "Tubes – mutant screen".
   "id": "tube-1-5ml",
   "name": "1.5 ml tube (side)",
   "label": { "tapeWidthMm": 12.7, "lengthMode": "auto", "minLengthMm": 8, "maxLengthMm": 28,
-             "maxFontMm": 3.0, "condensed": true, "cutGuides": "ticks", "cutBetween": "cond" },
+             "maxFontMm": 3.0, "condensed": true, "cutGuides": "line", "cutBetween": "cond" },
   "fields": [
     { "key": "conditions", "type": "list", "label": "Conditions (one per line)", "default": ["WT", "KO"], "required": true },
     { "key": "timepoints", "type": "list", "default": ["0h", "2h", "6h", "24h"] },

@@ -72,8 +72,12 @@ public sealed class LabelGeometry
     /// <summary>Text is never shrunk below this size; a warning is raised instead.</summary>
     public double MinFontMm { get; set; } = 1.3;
 
-    /// <summary>How label boundaries inside a strip are marked: "ticks", "dashed" or "none".</summary>
-    public string CutGuides { get; set; } = "ticks";
+    /// <summary>
+    /// Scissor guides at the start of every label (the first one too, which also marks where to trim the printer's
+    /// blank lead): "line" (dashed line across with ticks at the edges, like the QR code's cut line), "ticks",
+    /// "dashed" or "none".
+    /// </summary>
+    public string CutGuides { get; set; } = "line";
 
     /// <summary>
     /// Where the printer's cutter cuts: "none" (one strip per job, cut with scissors at the guides),

@@ -92,7 +92,7 @@ public static class PrintPlanner
         }
 
         if (!oneJob) EqualizeLengths(plan.Strips, leaderMmPerJob);
-        foreach (var s in plan.Strips) BuildOps(s, g.CutGuides);
+        foreach (var s in plan.Strips) BuildOps(s, g.CutGuides, limits?.PrintableWidthMm);
         return plan;
     }
 
@@ -108,7 +108,12 @@ public static class PrintPlanner
         }
     }
 
-    private static void BuildOps(Strip strip, string guides)
+    /// <summary>
+    /// Copies the labels' drawing into the strip and marks where to cut with scissors: at the start of every label,
+    /// the first one included (that line also shows where to trim off the blank lead the printer feeds before a run).
+    /// Marks stay inside the band the printer prints (<paramref name="printableMm"/>).
+    /// </summary>
+    private static void BuildOps(Strip strip, string guides, double? printableMm)
     {
         for (var k = 0; k < strip.Labels.Count; k++)
         {
@@ -124,17 +129,26 @@ public static class PrintPlanner
                 });
             }
 
-            // Guides only between labels: the printer cuts the strip's ends itself.
-            if (k == 0 || guides == "none") continue;
+            if (guides == "none") continue;
             var w = strip.WidthMm;
-            if (guides == "ticks")
+            var dead = printableMm is double pw && pw < w ? (w - pw) / 2 : 0;
+            double top = dead, bottom = w - dead;
+            // At the very start of the strip the line sits just inside the picture so none of it is cut off.
+            var x = k == 0 ? GuideWidthMm : off;
+            switch (guides)
             {
-                strip.Ops.Add(new LineOp(off, 0, off, TickMm, GuideWidthMm));
-                strip.Ops.Add(new LineOp(off, w - TickMm, off, w, GuideWidthMm));
-            }
-            else
-            {
-                strip.Ops.Add(new LineOp(off, 0, off, w, GuideWidthMm, DashMm: 0.8));
+                case "ticks":
+                    strip.Ops.Add(new LineOp(x, top, x, top + TickMm, GuideWidthMm));
+                    strip.Ops.Add(new LineOp(x, bottom - TickMm, x, bottom, GuideWidthMm));
+                    break;
+                case "dashed":
+                    strip.Ops.Add(new LineOp(x, top, x, bottom, GuideWidthMm, DashMm: 0.8));
+                    break;
+                default: // "line": like the QR code's cut line, a dashed line across with solid ticks at the edges
+                    strip.Ops.Add(new LineOp(x, top, x, bottom, 0.15, DashMm: 0.6));
+                    strip.Ops.Add(new LineOp(x, top, x, top + TickMm, GuideWidthMm));
+                    strip.Ops.Add(new LineOp(x, bottom - TickMm, x, bottom, GuideWidthMm));
+                    break;
             }
         }
     }

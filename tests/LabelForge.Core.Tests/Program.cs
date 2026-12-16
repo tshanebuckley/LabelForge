@@ -148,12 +148,23 @@ Test("strips: none = one strip; each = one per label; split at maxStrip", () =>
     True(p.Strips.Count > 1, "split");
 });
 
-Test("cut guides only between labels", () =>
+Test("cut guides at the start of every label, the first one too, inside the printable band", () =>
 {
     var s = Load("slide-standard");
     var v = FieldValues.FromDefaults(s, lib, today);
+    s.Label.CutGuides = "ticks";
     var p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
-    Eq(5 * 2, p.Strips[0].Ops.OfType<LineOp>().Count(), "2 ticks per internal boundary");
+    var n = p.Strips[0].Labels.Count;
+    Eq(n * 2, p.Strips[0].Ops.OfType<LineOp>().Count(), "2 ticks per label start");
+
+    s.Label.CutGuides = "line";
+    var m = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer, 9, new PrinterLimits(16.0, 203));
+    var strip = m.Strips[0];
+    var dashed = strip.Ops.OfType<LineOp>().Where(o => o.DashMm > 0).ToList();
+    Eq(strip.Labels.Count, dashed.Count, "a dashed line at each label start");
+    True(dashed[0].X1 > 0 && dashed[0].X1 < 0.5, "the first one just inside the strip (marks where to trim the lead)");
+    var band = (19.05 - 16.0) / 2;
+    True(strip.Ops.OfType<LineOp>().All(o => Math.Min(o.Y1, o.Y2) >= band - 1e-6 && Math.Max(o.Y1, o.Y2) <= 19.05 - band + 1e-6), "all marks inside the 16 mm band");
 });
 
 Test("tape estimate beats one-job-per-label", () =>

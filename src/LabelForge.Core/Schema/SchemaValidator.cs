@@ -185,7 +185,7 @@ public static partial class SchemaValidator
         if (g.MinFontMm <= 0) r.Errors.Add("label.minFontMm must be greater than 0.");
         if (g.Font is not null && LabelFontNames.All.All(f => f.Id != g.Font)) r.Errors.Add("label.font must be condensed, sans, mono or serif.");
         if (g.MaxFontMm < g.MinFontMm) r.Errors.Add("label.maxFontMm must be at least minFontMm.");
-        if (g.CutGuides is not ("ticks" or "dashed" or "none")) r.Errors.Add("label.cutGuides must be ticks, dashed or none.");
+        if (g.CutGuides is not ("line" or "ticks" or "dashed" or "none")) r.Errors.Add("label.cutGuides must be line, ticks, dashed or none.");
         if (g.MaxStripMm < g.MaxLengthMm) r.Warnings.Add("label.maxStripMm is shorter than maxLengthMm; long labels will each get their own strip.");
     }
 

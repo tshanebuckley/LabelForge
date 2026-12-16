@@ -45,6 +45,12 @@ public sealed class TemplateRepository
             RestoreBuiltIns(overwrite: true);
             Preferences.Set("seeded-v7", true);
         }
+        // v8: scissor guides at the start of every label ("line"), the first one marking where to trim the lead.
+        if (!Preferences.Get("seeded-v8", false))
+        {
+            RestoreBuiltIns(overwrite: true);
+            Preferences.Set("seeded-v8", true);
+        }
     }
 
     /// <summary>Copies the bundled templates into the store. With overwrite=false, existing files are kept.</summary>

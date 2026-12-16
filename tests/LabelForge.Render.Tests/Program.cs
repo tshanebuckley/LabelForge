@@ -203,3 +203,14 @@ foreach (var (name, setup) in new (string, Action<LabelSchema>)[]
     }
     Console.WriteLine($"first print: {w4}x{h4} px, ink {inkAll} px, in the left third {inkLeft} px");
 }
+
+// Scissor guides at every label start (M211, 16 mm band), as the printer receives them.
+{
+    var ss = SchemaJson.Parse(File.ReadAllText(Path.Combine(tpl, "slide-standard.json")));
+    ss.Label.CutGuides = "line";
+    var vs = FieldValues.FromDefaults(ss, lib, today);
+    var ps = PrintPlanner.Build(ss, JobExpander.Expand(ss, vs, today, lib).Labels, vs, 19.05, measurer, 9, new PrinterLimits(16.0, 203), oneJob: true);
+    var bytes = PrintJobBuilder.StripPng(ps.Strips[0], renderer, 203, 0, null, 16.0, out var ws, out var hs, StripRenderer.ImageFormats.PngRgba);
+    File.WriteAllBytes(Path.Combine(outDir, "guides-m211.png"), bytes);
+    Console.WriteLine($"guides: {ps.Strips[0].Labels.Count} labels, {ws}x{hs} px");
+}
