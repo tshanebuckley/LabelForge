@@ -520,6 +520,16 @@ Test("QR edge and gap spacing; clipped text is flagged", () =>
     s.Label.MinFontMm = 2.5; s.Label.MaxLengthMm = 14; s.Label.LengthMode = "auto";
     p = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer);
     True(p.Labels[0].Ops.OfType<TextOp>().Any(t => t.IsClipped && t.FullWidthMm > t.WidthMm), "long text marked as clipped");
+
+    // The same on the M211 (16 mm band, 203 dpi): the label keeps its max length, and the overflow is flagged.
+    var m211 = new PrinterLimits(16.0, 203);
+    var pm = PrintPlanner.Build(s, JobExpander.Expand(s, v, today, lib).Labels, v, 19.05, measurer, 12, m211);
+    var lm = pm.Labels[0];
+    True(lm.LengthMm - lm.QrPieceMm <= s.Label.MaxLengthMm + 1e-6, $"M211: text part within the max length ({lm.LengthMm - lm.QrPieceMm:0.0} mm)");
+    True(lm.Ops.OfType<TextOp>().Any(t => t.IsClipped), "M211: overflow marked");
+    True(pm.Warnings.Any(w => w.Contains("doesn't fit")), "M211: warned");
+    var band = (19.05 - 16.0) / 2;
+    True(lm.Ops.OfType<TextOp>().All(t => t.BaselineY - t.FontSizeMm >= band - 0.5 && t.BaselineY <= 19.05 - band + 0.01), "M211: text inside the printable band");
 });
 
 
@@ -805,6 +815,19 @@ Test("Link QR: a short address that fits the M211 at 3+ dots per cell; page roun
     Eq(orig.TemplateId, back.TemplateId);
     Eq(orig.Entries.Count, back.Entries.Count);
     True(md.Contains("| Detail | Value |") && !md.Contains("{{"), "readable table, Liquid-safe");
+});
+
+Test("One job: strips of different lengths share a job, in order, unpadded", () =>
+{
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    s.Label.CutBetween = "each";
+    var labels = JobExpander.Expand(s, v, today, lib).Labels;
+    var split = PrintPlanner.Build(s, labels, v, 19.05, measurer, 9, new PrinterLimits(16.0, 203));
+    var one = PrintPlanner.Build(s, labels, v, 19.05, measurer, 9, new PrinterLimits(16.0, 203), oneJob: true);
+    Eq(1, one.JobGroups().Count);
+    Eq(one.Strips.Count, one.JobGroups()[0].Count);
+    True(one.EstimatedTapeMm(9) <= split.EstimatedTapeMm(9) + 1e-6, $"one job uses no more tape ({one.EstimatedTapeMm(9):0.0} vs {split.EstimatedTapeMm(9):0.0} mm)");
 });
 
 // Export display lists for visual inspection (rendered by tools/render_preview.py).

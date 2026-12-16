@@ -184,7 +184,9 @@ foreach (var (name, setup) in new (string, Action<LabelSchema>)[]
     v4["cell_line"] = "H1"; v4["organoid_type"] = "Cortical"; v4["organoid_age"] = "30";
     var st4 = v4.SetRecords("panel")[0].Items("sections")[0].Items("stains")[0];
     st4.Values["target"] = "MAP2"; st4.Values["color"] = "Red"; st4.Values["dilution"] = "500"; st4.Values["host"] = "Rabbit";
+    v4["qr"] = false;
     var p4 = PrintPlanner.Build(sc, JobExpander.Expand(sc, v4, today, lib).Labels, v4, 19.05, measurer, 12, new PrinterLimits(16.0, 203));
+    foreach (var t in p4.Labels[0].Ops.OfType<TextOp>()) Console.WriteLine($"first print text: '{t.Text}' x {t.X:0.0} base {t.BaselineY:0.0} size {t.FontSizeMm:0.0} w {t.WidthMm:0.0}");
     Console.WriteLine("first print: " + string.Join(" | ", p4.Warnings.Concat(p4.Notes)));
     var l4 = p4.Labels[0];
     Console.WriteLine($"first print: length {l4.LengthMm:0.0} mm, QR {(l4.Ops.OfType<QrOp>().FirstOrDefault() is { } q4 ? $"{q4.SizeMm:0.0} mm at x {q4.X:0.0}, {q4.Text.Length} chars" : "none")}, cut line {l4.Ops.OfType<LineOp>().Any()}");

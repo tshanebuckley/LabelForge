@@ -31,7 +31,14 @@ public sealed class PrintPlan
     /// of equal length share a job; each job costs one lead-in/trailer.
     /// </summary>
     public List<List<Strip>> JobGroups() =>
-        Strips.GroupBy(s => Math.Round(s.LengthMm, 1)).Select(g => g.ToList()).ToList();
+        OneJob ? (Strips.Count == 0 ? new() : new() { Strips.ToList() })
+               : Strips.GroupBy(s => Math.Round(s.LengthMm, 1)).Select(g => g.ToList()).ToList();
+
+    /// <summary>
+    /// All strips in one job, whatever their lengths (in order): possible when the printer sizes each picture from
+    /// its own shape (no explicit size sent). One blank lead per run, and no padding of short strips.
+    /// </summary>
+    public bool OneJob { get; init; }
 
     /// <summary>Printed length plus the printer's per-job lead-in (measure yours and set it in Printer settings).</summary>
     public double EstimatedTapeMm(double leaderMmPerJob) => PrintedLengthMm + leaderMmPerJob * JobGroups().Count;
@@ -49,10 +56,12 @@ public static class PrintPlanner
     /// Tape the printer wastes per job. Brady's PrintAsync takes one label length per call, so strips of different
     /// lengths cost a job each; a shorter strip is padded to a longer one when that wastes less than a lead-in.
     /// </param>
+    /// <param name="oneJob">Print every strip in one job (see <see cref="PrintPlan.OneJob"/>); then nothing is padded.</param>
     public static PrintPlan Build(LabelSchema schema, IReadOnlyList<LabelRecord> records, FieldValues values,
-                                  double tapeWidthMm, ITextMeasurer measurer, double leaderMmPerJob = 12, PrinterLimits? limits = null)
+                                  double tapeWidthMm, ITextMeasurer measurer, double leaderMmPerJob = 12, PrinterLimits? limits = null,
+                                  bool oneJob = false)
     {
-        var plan = new PrintPlan { Schema = schema, TapeWidthMm = tapeWidthMm };
+        var plan = new PrintPlan { Schema = schema, TapeWidthMm = tapeWidthMm, OneJob = oneJob };
         plan.Labels.AddRange(new LabelLayoutEngine(measurer).LayoutAll(schema, records, values, tapeWidthMm, limits));
         foreach (var l in plan.Labels) { plan.Warnings.AddRange(l.Warnings); plan.Notes.AddRange(l.Notes); }
 
@@ -82,7 +91,7 @@ public static class PrintPlanner
             lastGroup = group;
         }
 
-        EqualizeLengths(plan.Strips, leaderMmPerJob);
+        if (!oneJob) EqualizeLengths(plan.Strips, leaderMmPerJob);
         foreach (var s in plan.Strips) BuildOps(s, g.CutGuides);
         return plan;
     }

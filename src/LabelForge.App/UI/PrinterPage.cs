@@ -84,7 +84,7 @@ public sealed class PrinterPage : TabView
 
                     Header("Tape estimate"),
                     Note("Used only for the estimate on the Print tab. To measure lead-in: print the calibration label and subtract 30 mm from the length of tape that came out."),
-                    Labeled("Lead-in/trailer per job (mm)", NumberEntry(_settings.LeaderMm, v => _settings.LeaderMm = v)),
+                    Labeled("Blank lead per print run (mm; the printhead-to-cutter distance, used for estimates)", NumberEntry(_settings.LeaderMm, v => _settings.LeaderMm = v)),
                     Labeled("Label length the stock app would use (mm), for comparison", NumberEntry(_settings.DefaultAppLabelMm, v => _settings.DefaultAppLabelMm = v)),
                 },
             },
@@ -121,7 +121,7 @@ public sealed class PrinterPage : TabView
             if (_printer.PrintableWidthMm is { } pw) facts.Add($"Prints the middle {pw:0.##} mm ({_printer.PrintableWidthSource}); labels are sized to fit it.");
             else if (_printer.TapeWidthMm is null) facts.Add("The printer didn't report the tape width: labels use the template's tape width.");
             if (_printer.IsDieCut == true) facts.Add("Die-cut labels are loaded: their size is set by the label, not this app.");
-            if (_printer.BatteryPercent is { } b) facts.Add($"Battery: {b}%");
+            if (_printer.BatteryPercent is { } b) facts.Add($"Battery: {b}%{(_printer.IsCharging == true ? " (charging)" : "")}");
             foreach (var f in facts) card.Add(Theme.Body(f));
             if (_tapeGauge.Parent is Layout old) old.Remove(_tapeGauge);
             card.Add(_tapeGauge);
@@ -242,7 +242,7 @@ public sealed class PrinterPage : TabView
         var values = FieldValues.FromDefaults(schema, DateTime.Today);
         var exp = JobExpander.Expand(schema, values, DateTime.Today);
         var width = _printer.TapeWidthMm ?? schema.Label.TapeWidthMm;
-        var plan = PrintPlanner.Build(schema, exp.Labels, values, width, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
+        var plan = PrintPlanner.Build(schema, exp.Labels, values, width, _measurer, _settings.LeaderMm, _settings.Limits(_printer), !_settings.SendExplicitSize);
         var r = await _printer.PrintAsync(plan);
         await DisplayAlert(r.Success ? "Sent" : "Failed", r.Message, "OK");
     }
@@ -278,7 +278,7 @@ public sealed class PrinterPage : TabView
             var values = FieldValues.FromDefaults(schema, DateTime.Today);
             var exp = JobExpander.Expand(schema, values, DateTime.Today);
             var width = _printer.TapeWidthMm ?? schema.Label.TapeWidthMm;
-            var plan = PrintPlanner.Build(schema, exp.Labels, values, width, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
+            var plan = PrintPlanner.Build(schema, exp.Labels, values, width, _measurer, _settings.LeaderMm, _settings.Limits(_printer), !_settings.SendExplicitSize);
             var style = _settings.PrintImageStyle;
             foreach (var rot in Rotations)
             {

@@ -17,11 +17,16 @@ public sealed class AppSettings
         set => Preferences.Set("RotationDegrees.v2", value);
     }
 
-    /// <summary>Tape the printer feeds or cuts off per job (lead-in/trailer). Only used for the estimate; measure yours.</summary>
+    /// <summary>
+    /// Blank tape at the start of each print run: the distance from the printhead to the cutter (the M211 cuts the
+    /// previous run's last label there, so the next run starts that far back). It can't be printed on; LabelForge
+    /// keeps it to once per run by sending a whole batch as one job. Used for tape estimates (and to decide whether
+    /// padding short strips to join them into one job saves tape). 1.0.12: measured ≈ 9 mm on the M211.
+    /// </summary>
     public double LeaderMm
     {
-        get => Preferences.Get(nameof(LeaderMm), 12.0);
-        set => Preferences.Set(nameof(LeaderMm), value);
+        get => Preferences.Get("LeaderMm.v2", 9.0);
+        set => Preferences.Set("LeaderMm.v2", value);
     }
 
     /// <summary>Label length the stock app would use per label, for the savings comparison.</summary>

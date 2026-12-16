@@ -142,7 +142,7 @@ public sealed class LabelLayoutEngine
             default:
                 var l = LayoutWith(g, lines, texts, qr, qrText, rec, tapeW, separate: false);
                 if (l.Ops.OfType<TextOp>().Any(t => t.IsClipped))
-                    l.Warnings.Add($"Label {rec.Index}: the text doesn't fit beside the QR code. Turn on \"QR code on its own piece\" (Text & margins → QR code) or make the QR code smaller.");
+                    l.Warnings.Add($"Label {rec.Index}: the text doesn't fit beside the QR code. Under the QR code switch (On the label), set \"Where the QR code goes\" to its own piece, or make the QR code smaller.");
                 return l;
         }
     }

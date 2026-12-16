@@ -186,7 +186,11 @@ public sealed class JobPage : TabView
             ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
             ColumnSpacing = 12, Padding = new Thickness(14, 10, 20, 10),
         }.Bg(Theme.Surface);
-        bottom.Add(new TapeIndicator(_printer, _tape, () => _plan), 0, 0); // tap for the tape report
+        bottom.Add(new HorizontalStackLayout
+        {
+            Spacing = 4, VerticalOptions = LayoutOptions.Center,
+            Children = { new TapeIndicator(_printer, _tape, () => _plan), new BatteryIndicator(_printer, _tape, () => _plan) }, // tap for the report
+        }, 0, 0);
         bottom.Add(_status, 1, 0);
         _status.VerticalOptions = LayoutOptions.Center;
         bottom.Add(_printButton, 2, 0);
@@ -389,13 +393,50 @@ public sealed class JobPage : TabView
                 QueueReplan();
             }));
         }
-        if (_schema.Qr?.ShowIf is { } qrKey && _schema.Fields.FirstOrDefault(f => f.Key == qrKey) is { } qrField)
+        if (_schema.Qr is { } qr)
         {
-            var note = _schema.Qr.Content switch { QrDef.Contents.All => " (all details)", QrDef.Contents.Link => " (link to the details)", _ => "" };
-            _onLabelHost.Add(SwitchRow(qrField.DisplayLabel + note, _values[qrKey] is true, on => { _values[qrKey] = on; QueueReplan(); }));
+            // QR on/off, and below it (while on) what it holds, where it goes (beside the text or on its own piece
+            // with a cut line) and its size.
+            var sub = QrSubPanel(qr);
+            if (qr.ShowIf is { } qrKey && _schema.Fields.FirstOrDefault(f => f.Key == qrKey) is { } qrField)
+            {
+                sub.IsVisible = _values[qrKey] is true;
+                _onLabelHost.Add(SwitchRow(qrField.DisplayLabel, _values[qrKey] is true, on =>
+                {
+                    _values[qrKey] = on;
+                    sub.IsVisible = on;
+                    QueueReplan();
+                }));
+            }
+            else _onLabelHost.Add(Theme.Body("QR code"));
+            _onLabelHost.Add(sub);
         }
         _onLabelCard.IsVisible = _onLabelHost.Children.Count > 0;
         BuildLengthControl();
+    }
+
+    /// <summary>The QR code's options, indented under its switch: contents, placement (own piece + cut line), size.</summary>
+    private View QrSubPanel(QrDef qr)
+    {
+        // Read the stored adjustments afresh on each change: the Text & margins panel saves its own.
+        void Changed(Action<LabelOverrides> remember) { var cur = LoadOverrides(); remember(cur); SaveOverrides(cur); QueueReplan(); }
+        var g = _schema!.Label;
+        var stack = new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                QrControls.Content(qr, v => Changed(x => x.QrContent = v)),
+                QrControls.Placement(qr, v => Changed(x => x.QrPlacement = v)),
+                QrControls.Size(qr, g, v => Changed(x => { x.QrAutoSize = v is null; x.QrSize = v; })),
+            },
+        };
+        // Indented with a rule on the left: these belong to the QR code switch above.
+        var rule = new BoxView { WidthRequest = 3, CornerRadius = 1.5, HorizontalOptions = LayoutOptions.Start }.Bg(Theme.OutlineVariant);
+        var grid = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12, Margin = new Thickness(8, 0, 0, 8) };
+        grid.Add(rule, 0, 0);
+        grid.Add(stack, 1, 0);
+        return grid;
     }
 
     // ------------------------------------------------ size, text & margins
@@ -525,9 +566,9 @@ public sealed class JobPage : TabView
         _lengthHost.Children.Clear();
         if (_schema is null) return;
         var g = _schema.Label;
-        var o = LoadOverrides();
         var isFixed = g.LengthMode == "fixed";
-        void Changed(Action<LabelOverrides> remember) { remember(o); SaveOverrides(o); QueueReplan(); }
+        // Read the stored adjustments afresh on each change: the QR code panel saves its own.
+        void Changed(Action<LabelOverrides> remember) { var cur = LoadOverrides(); remember(cur); SaveOverrides(cur); QueueReplan(); }
 
         _lengthHost.Add(Theme.UnitToggle(BuildLengthControl));
 
@@ -579,10 +620,8 @@ public sealed class JobPage : TabView
         // QR code spacing: the QR may use the full tape height minus its own edge space.
         if (_schema.Qr is { } qr)
         {
-            panel.Add(Theme.SectionTitle("QR code"));
-            panel.Add(QrControls.Content(qr, v => { Changed(x => x.QrContent = v); Dispatcher.Dispatch(BuildOnLabel); })); // after the picker closes: this rebuilds the panel
-            panel.Add(QrControls.Placement(qr, v => Changed(x => x.QrPlacement = v)));
-            panel.Add(QrControls.Size(qr, g, v => Changed(x => { x.QrAutoSize = v is null; x.QrSize = v; })));
+            panel.Add(Theme.SectionTitle("QR code spacing"));
+            panel.Add(Theme.Secondary("What the QR code holds, where it goes and its size: under the QR code switch in \"On the label\"."));
             panel.Add(Theme.LengthStepper("Space around the QR code", "Between the label's edges and the QR code. Less space allows a bigger code; keep about 0.5 mm so phones can find it.",
                 () => qr.EdgeMm ?? g.MarginMm, v => { qr.EdgeMm = v; Changed(x => x.QrEdge = v); }, 0.1, 0, 4));
             panel.Add(Theme.LengthStepper("Gap between QR code and text", "Space between the QR code and the first letter of each line.",
@@ -820,7 +859,7 @@ public sealed class JobPage : TabView
         var linkWarning = LinkMode ? PreviewLinks(expansion.Labels) : null;
 
         var tapeW = TapeWidthFor(_schema);
-        _plan = PrintPlanner.Build(_schema, expansion.Labels, _values, tapeW, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
+        _plan = PrintPlanner.Build(_schema, expansion.Labels, _values, tapeW, _measurer, _settings.LeaderMm, _settings.Limits(_printer), !_settings.SendExplicitSize);
         _records = expansion.Labels;
         _planTapeWidth = tapeW;
 
@@ -1087,7 +1126,7 @@ public sealed class JobPage : TabView
     {
         var schema = _schema!;
         var values = _values!;
-        PrintPlan Build() => PrintPlanner.Build(schema, recs, values, _planTapeWidth, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
+        PrintPlan Build() => PrintPlanner.Build(schema, recs, values, _planTapeWidth, _measurer, _settings.LeaderMm, _settings.Limits(_printer), !_settings.SendExplicitSize);
         async Task<PrintPlan?> OfferDetails(string title, string why)
         {
             if (!await DisplayAlert(title, why + "\n\nPrint with all the details in the QR code instead? (A bigger code: it may need its own piece of label.)",
@@ -1146,7 +1185,7 @@ public sealed class JobPage : TabView
 
     /// <summary>The same job with only its first <paramref name="n"/> labels.</summary>
     private PrintPlan PartialPlan(IReadOnlyList<LabelRecord> records, int n) =>
-        PrintPlanner.Build(_schema!, records.Take(n).ToList(), _values!, _planTapeWidth, _measurer, _settings.LeaderMm, _settings.Limits(_printer));
+        PrintPlanner.Build(_schema!, records.Take(n).ToList(), _values!, _planTapeWidth, _measurer, _settings.LeaderMm, _settings.Limits(_printer), !_settings.SendExplicitSize);
 
     /// <summary>
     /// Tape for the first n labels, quickly and on the safe side: their own lengths plus ALL of the full job's

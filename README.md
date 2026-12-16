@@ -12,8 +12,11 @@ docked to a monitor and keyboard. Templates are JSON schemas; the input form is 
 | Labels longer than needed | **Auto length**: each label is only as long as its text plus a 0.6–0.8 mm margin, within the template's min/max. A **condensed font** and a **max text size** keep labels short (tape width is already paid for; length isn't). |
 | Misprints and typos | **Live preview** of every strip while you type; form validation (ranges, required fields, max length); a **2000-label ceiling**; and a confirm dialog that shows the first and last label and the tape estimate. |
 
-Brady's `PrintAsync` takes one label length per call, so strips of different lengths would each cost a job and a
-lead-in. Strips that differ by less than one lead-in are padded to the same length so they share one job.
+Every print run starts with about 9 mm of blank tape on the M211: the distance from the printhead to the cutter (the
+printer cuts the previous run's last label there). It can't be printed on, so LabelForge sends a whole batch as one job
+and pays it once per run. Since 1.0.12 strips of different lengths share that one job too (Brady sizes each picture
+from its own shape); only with *Send explicit size* on does each length need its own job, and then strips that differ
+by less than one lead are padded to share one.
 
 You still choose where the printer's cutter cuts (`cutBetween`): `none` (one strip), `each`, or a
 repeat axis (for example one strip per condition, so each set of tubes stays together).
@@ -105,7 +108,7 @@ arguments. The real Android adapter uses the same job-building code (`Services/P
      picture's shape. On the M211 the picture is cut to the 16 mm the printer can print, so nothing is rescaled.
    - Upside down: Rotation 180°. Sideways, squashed or tiny: try 90° or 270° (Compare shows Brady's preview of each).
    - Wrong length: try switching **Send explicit size** on (off by default since 1.0.9).
-   - Measure the total tape that came out, subtract 30 mm, and enter the result as **Lead-in per job** so the
+   - Measure the total tape that came out, subtract 30 mm, and enter the result as **Blank lead per print run** (about 9 mm on the M211: the printhead-to-cutter distance) so the
      estimates are accurate.
 3. **Print tab:** pick a template, fill in the form, check the preview, press **Ctrl+P**.
 
@@ -279,7 +282,7 @@ The ⓘ tab (Ctrl+6) shows the app version, the device, how many labels this pho
 
 ## Tape left
 
-When the printer is connected, a battery-style gauge at the bottom left of the Print screen shows the tape left (also on the Printer tab). Tap it for the full report: tape left, how many more runs or labels it's enough for, the cartridge, the roll length and the printer's battery.
+When the printer is connected, a bar at the bottom left of the Print screen shows the tape left (also on the Printer tab), next to the printer's battery (battery icon). Tap it for the full report: tape left, how many more runs or labels it's enough for, the cartridge, the roll length and the printer's battery.
 
 - The printer reports a whole **percentage**, and only Brady's smart cartridges report it at all. To turn that into metres, LabelForge needs the roll's length: type it in on the report (it's on the cartridge box), or let LabelForge **learn** it. LabelForge knows exactly how much tape each print uses, so once the percentage has fallen 3 points it knows the roll length. It remembers this per cartridge type.
 - **Before every print** the job is checked against what's left. A job that can't fit isn't started; LabelForge offers to print the labels that do fit, so you can finish after loading a new cartridge. A job that might run out near the end asks you to confirm. Without a known roll length, only an empty or unrecognised cartridge blocks printing, and below 5% you're warned.

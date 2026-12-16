@@ -4,8 +4,9 @@ using LabelForge.Core.Layout;
 namespace LabelForge.App.UI;
 
 /// <summary>
-/// A battery-style gauge of tape left ("▮▮▮▯ 62%"). Tap it for the full tape and printer report.
-/// Hidden when no printer is connected or the cartridge doesn't report tape.
+/// A plain bar of tape left ("Tape ▬▬▬▭ 62% · 4.7 m"). Tap it for the full tape and printer report.
+/// Hidden when no printer is connected or the cartridge doesn't report tape. (The printer's battery has its own
+/// battery icon: <see cref="BatteryIndicator"/>.)
 /// </summary>
 public sealed class TapeIndicator : ContentView
 {
@@ -17,23 +18,23 @@ public sealed class TapeIndicator : ContentView
     private readonly Border _shell;
     private readonly Button _button;
 
-    public const double GaugeWidth = 30;
+    public const double GaugeWidth = 40;
 
     public TapeIndicator(IPrinterService printer, TapeTracker tape, Func<PrintPlan?> currentPlan)
     {
         _printer = printer; _tape = tape; _currentPlan = currentPlan;
-        var inner = new Grid { WidthRequest = GaugeWidth - 4, HeightRequest = 10 };
+        var inner = new Grid { WidthRequest = GaugeWidth - 4, HeightRequest = 6 };
         inner.Add(_fill);
         _shell = new Border
         {
-            WidthRequest = GaugeWidth, HeightRequest = 16, Padding = 2, StrokeThickness = 1.5, VerticalOptions = LayoutOptions.Center,
-            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 3 }, Content = inner,
+            WidthRequest = GaugeWidth, HeightRequest = 10, Padding = 1, StrokeThickness = 1, VerticalOptions = LayoutOptions.Center,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 2 }, Content = inner,
         };
-        var nub = new BoxView { WidthRequest = 2, HeightRequest = 6, VerticalOptions = LayoutOptions.Center }.Bg(Theme.OnSurfaceVariant);
+        var caption = new Label { Text = "Tape", FontSize = 13, VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurfaceVariant);
         var visual = new HorizontalStackLayout
         {
             Spacing = 6, Padding = new Thickness(6, 0), VerticalOptions = LayoutOptions.Center, InputTransparent = true,
-            Children = { new HorizontalStackLayout { Spacing = 0, VerticalOptions = LayoutOptions.Center, Children = { _shell, nub } }, _text },
+            Children = { caption, _shell, _text },
         };
         // A real (transparent) button on top: reachable with Tab on a docked keyboard and announced as a button.
         _button = new Button { BackgroundColor = Colors.Transparent, BorderWidth = 0, Text = "", Padding = 0, MinimumHeightRequest = Theme.Touch };
@@ -92,5 +93,53 @@ public sealed class TapeIndicator : ContentView
             return inches >= 36 ? $"{inches / 12:0.#} ft" : $"{inches:0} in";
         }
         return mm >= 1000 ? $"{mm / 1000:0.0} m" : $"{mm / 10:0} cm";
+    }
+}
+
+/// <summary>
+/// The printer's battery, with the battery icon for its level (or charging). Tap it for the printer report.
+/// Hidden when no printer is connected or it doesn't report a battery level.
+/// </summary>
+public sealed class BatteryIndicator : ContentView
+{
+    private readonly IPrinterService _printer;
+    private readonly Label _icon = new() { FontFamily = Theme.IconFont, FontSize = 20, VerticalOptions = LayoutOptions.Center, Rotation = 90 };
+    private readonly Label _text = new() { FontSize = 13, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center };
+    private readonly Button _button;
+
+    public BatteryIndicator(IPrinterService printer, TapeTracker tape, Func<PrintPlan?> currentPlan)
+    {
+        _printer = printer;
+        var visual = new HorizontalStackLayout { Spacing = 2, Padding = new Thickness(4, 0), VerticalOptions = LayoutOptions.Center, InputTransparent = true, Children = { _icon, _text } };
+        _button = new Button { BackgroundColor = Colors.Transparent, BorderWidth = 0, Text = "", Padding = 0, MinimumHeightRequest = Theme.Touch };
+        _button.Clicked += async (_, _) =>
+        {
+            var nav = Application.Current?.Windows[0].Page?.Navigation;
+            if (nav is null || nav.ModalStack.Count > 0) return;
+            await nav.PushModalAsync(new TapeReportPage(_printer, tape, currentPlan()), animated: false);
+        };
+        ToolTipProperties.SetText(_button, "Printer battery: tap for details");
+        var grid = new Grid { MinimumHeightRequest = Theme.Touch, VerticalOptions = LayoutOptions.Center };
+        grid.Add(visual);
+        grid.Add(_button);
+        Content = grid;
+        _printer.PropertyChanged += (_, _) => MainThread.BeginInvokeOnMainThread(Update);
+        Update();
+    }
+
+    private void Update()
+    {
+        IsVisible = _printer.IsConnected && _printer.BatteryPercent is not null;
+        if (!IsVisible) return;
+        var p = Math.Clamp(_printer.BatteryPercent ?? 0, 0, 100);
+        var charging = _printer.IsCharging == true;
+        // Material battery_0_bar … battery_6_bar, battery_full, battery_charging_full, battery_alert.
+        string[] bars = { "\uebdc", "\uebd9", "\uebe0", "\uebdd", "\uebe2", "\uebd4", "\uebd2" };
+        _icon.Text = charging ? "\ue1a3" : p <= 10 ? "\ue19c" : p >= 95 ? "\ue1a4" : bars[Math.Clamp((int)Math.Round(p / 100.0 * 6), 0, 6)];
+        var color = p <= 10 && !charging ? Theme.Error : p <= 20 && !charging ? Theme.Warning : Theme.OnSurfaceVariant;
+        _icon.Fg(color);
+        _text.Text = $"{p}%";
+        _text.Fg(p <= 10 && !charging ? Theme.Error : Theme.OnSurface);
+        SemanticProperties.SetDescription(_button, $"Printer battery {p} percent{(charging ? ", charging" : "")}. Tap for details.");
     }
 }
