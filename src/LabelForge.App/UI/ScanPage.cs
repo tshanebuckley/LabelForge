@@ -95,12 +95,25 @@ public sealed class ScanPage : ContentPage
         var body = new VerticalStackLayout
         {
             Padding = new Thickness(16, 0, 16 + Theme.ScrollGutter, 24), Spacing = 12,
-            Children = { Labeled("Zoom", _zoom), _hint, photo, _result, Theme.Wrap(_again, _copy) },
+            Children = { _result, Theme.Wrap(_again, _copy) },
         };
-        var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) } };
+
+        // Footer while scanning: tips, zoom and the camera-app fallback. Hidden while a result is shown.
+        _zoomRow = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12 };
+        _zoomRow.Add(new Label { Text = "Zoom", VerticalOptions = LayoutOptions.Center, FontSize = 14 }.Fg(Theme.OnSurfaceVariant), 0, 0);
+        _zoomRow.Add(_zoom, 1, 0);
+        photo.HorizontalOptions = LayoutOptions.Start;
+        _footer = new VerticalStackLayout
+        {
+            Spacing = 6, Padding = new Thickness(16, 8, 16, 10),
+            Children = { new BoxView { HeightRequest = 1, Margin = new Thickness(-16, -8, -16, 4) }.Bg(Theme.OutlineVariant), _hint, _zoomRow, photo },
+        }.Bg(Theme.Surface);
+
+        var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
         root.Add(top, 0, 0);
         root.Add(_cameraBox, 0, 1);
         root.Add(new ScrollView { Content = body }, 0, 2);
+        root.Add(_footer, 0, 3);
         Content = root;
     }
 
@@ -113,6 +126,7 @@ public sealed class ScanPage : ContentPage
         if (status != PermissionStatus.Granted)
         {
             _cameraBox.IsVisible = false;
+            _zoomRow.IsVisible = false; // the tip and "Take a photo instead" stay
             _hint.Text = "LabelForge needs the camera to read QR codes. Allow it in Android Settings → Apps → LabelForge → Permissions, then open Scan again.";
             return;
         }
@@ -142,6 +156,8 @@ public sealed class ScanPage : ContentPage
     }
 
     private readonly Slider _zoom;
+    private readonly Grid _zoomRow;
+    private readonly VerticalStackLayout _footer;
     private Microsoft.Maui.Dispatching.IDispatcherTimer? _focusTimer;
 
     private static View Labeled(string label, View v) =>
@@ -258,6 +274,7 @@ public sealed class ScanPage : ContentPage
         Interlocked.Exchange(ref _handling, 0);
         _result.Clear();
         _cameraBox.IsVisible = true;
+        _footer.IsVisible = _zoomRow.IsVisible = true;
         _again.IsVisible = _copy.IsVisible = false;
         _copy.Text = "Copy text";
         _camera.IsDetecting = true;
@@ -282,6 +299,7 @@ public sealed class ScanPage : ContentPage
         _lastText = text;
         _result.Clear();
         _cameraBox.IsVisible = false; // room for the details; "Scan another" brings the camera back
+        _footer.IsVisible = false;
         _again.IsVisible = _copy.IsVisible = true;
 
         // A link QR code: one of this library's label pages is read here; other web addresses open in the browser.
