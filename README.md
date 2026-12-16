@@ -282,7 +282,7 @@ The ⓘ tab (Ctrl+6) shows the app version, the device, how many labels this pho
 
 ## Tape left
 
-When the printer is connected, a bar at the bottom left of the Print screen shows the tape left (also on the Printer tab), next to the printer's battery (battery icon). Tap it for the full report: tape left, how many more runs or labels it's enough for, the cartridge, the roll length and the printer's battery.
+When the printer is connected, the Printer tab shows a bar of tape left next to the printer's battery (battery icon), and the Print screen's footer line sums them up (e.g. "● M211 · 19.05 mm · tape 62% · battery 100%"); the Print button is greyed out while no printer is connected. Tap the bar or the battery for the full report: tape left, how many more runs or labels it's enough for, the cartridge, the roll length and the printer's battery.
 
 - The printer reports a whole **percentage**, and only Brady's smart cartridges report it at all. To turn that into metres, LabelForge needs the roll's length: type it in on the report (it's on the cartridge box), or let LabelForge **learn** it. LabelForge knows exactly how much tape each print uses, so once the percentage has fallen 3 points it knows the roll length. It remembers this per cartridge type.
 - **Before every print** the job is checked against what's left. A job that can't fit isn't started; LabelForge offers to print the labels that do fit, so you can finish after loading a new cartridge. A job that might run out near the end asks you to confirm. Without a known roll length, only an empty or unrecognised cartridge blocks printing, and below 5% you're warned.

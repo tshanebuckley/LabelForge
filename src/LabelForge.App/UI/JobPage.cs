@@ -50,7 +50,7 @@ public sealed class JobPage : TabView
     private readonly VerticalStackLayout _warningLines;
     private readonly VerticalStackLayout _strips = new() { Spacing = 8 };
     // bottom bar
-    private readonly Label _status = Theme.Secondary("");
+    private readonly Label _status = new Label { FontSize = 13, MaxLines = 2, LineBreakMode = LineBreakMode.TailTruncation }.Fg(Theme.OnSurfaceVariant);
     private readonly Button _printButton = Theme.FilledButton("Print", Theme.Icons.Print);
 
     private readonly Grid _body = new() { ColumnSpacing = 24 };
@@ -183,17 +183,14 @@ public sealed class JobPage : TabView
         ToolTipProperties.SetText(_printButton, "Print (Ctrl+P)");
         var bottom = new Grid
         {
-            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
-            ColumnSpacing = 12, Padding = new Thickness(14, 10, 20, 10),
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 12, Padding = new Thickness(20, 8, 20, 8),
         }.Bg(Theme.Surface);
-        bottom.Add(new HorizontalStackLayout
-        {
-            Spacing = 4, VerticalOptions = LayoutOptions.Center,
-            Children = { new TapeIndicator(_printer, _tape, () => _plan), new BatteryIndicator(_printer, _tape, () => _plan) }, // tap for the report
-        }, 0, 0);
-        bottom.Add(_status, 1, 0);
+        // Footer: a short status line and the Print button (tape and battery details live on the Printer tab).
+        bottom.Add(_status, 0, 0);
         _status.VerticalOptions = LayoutOptions.Center;
-        bottom.Add(_printButton, 2, 0);
+        _printButton.VerticalOptions = LayoutOptions.Center;
+        bottom.Add(_printButton, 1, 0);
 
         var divider1 = new BoxView { HeightRequest = 1 }.Bg(Theme.OutlineVariant);
         var divider2 = new BoxView { HeightRequest = 1 }.Bg(Theme.OutlineVariant);
@@ -983,7 +980,7 @@ public sealed class JobPage : TabView
     {
         var n = _plan?.Labels.Count ?? 0;
         _printButton.Text = n > 0 ? $"Print {n} label{S(n)}" : "Print";
-        _printButton.IsEnabled = !_busy && n > 0;
+        _printButton.IsEnabled = !_busy && n > 0 && _printer.IsConnected; // greyed out without a printer
         _printButton.Opacity = _printButton.IsEnabled ? 1 : 0.5;
     }
 
@@ -992,6 +989,7 @@ public sealed class JobPage : TabView
     private void OnPrinterChanged(object? sender, PropertyChangedEventArgs e)
     {
         UpdateStatus();
+        UpdatePrintButton();
         // Re-plan only when something the layout depends on changed (not for battery or tape-left updates).
         var now = (_printer.IsConnected, _printer.TapeWidthMm, _printer.IsDieCut, _printer.Dpi, _printer.PrintableWidthMm);
         if (now == _layoutInputs || _busy) return; // while printing, the status refresh after the job catches up
@@ -1001,8 +999,16 @@ public sealed class JobPage : TabView
 
     private void UpdateStatus()
     {
-        var printer = _printer.IsConnected ? $"● {_printer.PrinterName ?? "Printer"} · {_printer.TapeWidthMm:0.##} mm tape" : "○ No printer connected (Printer tab)";
-        _status.Text = printer;
+        if (!_printer.IsConnected)
+        {
+            _status.Text = _printer.IsConnecting ? "Connecting to the printer…" : "No printer connected: Printer tab";
+            return;
+        }
+        var parts = new List<string> { $"● {_printer.Model ?? _printer.PrinterName ?? "Printer"}" };
+        if (_printer.TapeWidthMm is { } w) parts.Add($"{w:0.##} mm");
+        if (_tape.Estimate() is { Tracked: true, Percent: { } tp }) parts.Add($"tape {tp}%");
+        if (_printer.BatteryPercent is { } b) parts.Add($"battery {b}%");
+        _status.Text = string.Join(" · ", parts);
     }
 
     // =============================================================== actions

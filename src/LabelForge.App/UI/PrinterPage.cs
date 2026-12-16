@@ -23,12 +23,14 @@ public sealed class PrinterPage : TabView
     private readonly Label _logText = new() { FontFamily = "monospace", FontSize = 12, LineBreakMode = LineBreakMode.WordWrap };
 
     private readonly TapeIndicator _tapeGauge;
+    private readonly BatteryIndicator _battery;
 
     public PrinterPage(IPrinterService printer, AppSettings settings, TemplateRepository repo, ITextMeasurer measurer, TapeTracker tape,
                        StripRenderer renderer)
     {
         _printer = printer; _settings = settings; _repo = repo; _measurer = measurer; _renderer = renderer;
         _tapeGauge = new TapeIndicator(printer, tape, () => null) { HorizontalOptions = LayoutOptions.Start };
+        _battery = new BatteryIndicator(printer, tape, () => null) { HorizontalOptions = LayoutOptions.Start };
         Title = "Printer";
         this.Bg(Theme.Background);
 
@@ -121,11 +123,11 @@ public sealed class PrinterPage : TabView
             if (_printer.PrintableWidthMm is { } pw) facts.Add($"Prints the middle {pw:0.##} mm ({_printer.PrintableWidthSource}); labels are sized to fit it.");
             else if (_printer.TapeWidthMm is null) facts.Add("The printer didn't report the tape width: labels use the template's tape width.");
             if (_printer.IsDieCut == true) facts.Add("Die-cut labels are loaded: their size is set by the label, not this app.");
-            if (_printer.BatteryPercent is { } b) facts.Add($"Battery: {b}%{(_printer.IsCharging == true ? " (charging)" : "")}");
             foreach (var f in facts) card.Add(Theme.Body(f));
             if (_tapeGauge.Parent is Layout old) old.Remove(_tapeGauge);
-            card.Add(_tapeGauge);
-            card.Add(Theme.Secondary("Tap the tape gauge for the full report and the roll length."));
+            if (_battery.Parent is Layout oldB) oldB.Remove(_battery);
+            card.Add(new HorizontalStackLayout { Spacing = 16, Children = { _tapeGauge, _battery } });
+            card.Add(Theme.Secondary("Tap the tape bar or the battery for the full report and the roll length."));
             if (_printer.Alert is { Length: > 0 } alert)
             {
                 card.Add(Theme.Notice(error: true, out var lines));
@@ -155,7 +157,7 @@ public sealed class PrinterPage : TabView
             foreach (var p in _printer.Discovered)
             {
                 var connect = Theme.FilledButton("Connect", Theme.Icons.Bluetooth);
-                connect.Clicked += async (_, _) => await _printer.ConnectAsync(p);
+                connect.Clicked += async (_, _) => await Busy(connect, "Connecting…", () => _printer.ConnectAsync(p));
                 var row = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
                 var info = new VerticalStackLayout
                 {
@@ -181,12 +183,12 @@ public sealed class PrinterPage : TabView
             // One main action: reconnecting to the known printer if there is one, otherwise searching.
             var last = _printer.LastPrinterName is { Length: > 0 } n ? n : null;
             var find = last is null ? Theme.FilledButton("Find printer", Theme.Icons.Search) : Theme.Outlined("Find another printer", Theme.Icons.Search);
-            find.Clicked += async (_, _) => await _printer.StartDiscoveryAsync();
+            find.Clicked += async (_, _) => await Busy(find, "Searching…", () => _printer.StartDiscoveryAsync());
             var buttons = new List<View>();
             if (last is not null)
             {
                 var again = Theme.FilledButton($"Reconnect to {last}", Theme.Icons.Bluetooth);
-                again.Clicked += async (_, _) => await _printer.ReconnectLastAsync();
+                again.Clicked += async (_, _) => await Busy(again, "Connecting…", () => _printer.ReconnectLastAsync());
                 buttons.Add(again);
             }
             buttons.Add(find);
@@ -194,6 +196,21 @@ public sealed class PrinterPage : TabView
             card.Add(Checklist());
         }
         _connection.Add(Theme.Card(card));
+    }
+
+    /// <summary>
+    /// Greys out the button and shows what's happening at once, lets the screen draw, then runs the action (Brady's
+    /// connect can hold the app for several seconds). The card is rebuilt when the printer's state changes.
+    /// </summary>
+    private async Task Busy(Button button, string text, Func<Task> action)
+    {
+        if (!button.IsEnabled) return;
+        button.IsEnabled = false;
+        button.Opacity = 0.5;
+        button.Text = text;
+        await Task.Delay(80); // let the greyed-out button appear before the SDK call
+        try { await action(); }
+        finally { MainThread.BeginInvokeOnMainThread(Update); }
     }
 
     private static View Heading(string icon, string text, (Color L, Color D) color)

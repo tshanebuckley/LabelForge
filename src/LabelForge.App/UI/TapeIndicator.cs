@@ -103,7 +103,7 @@ public sealed class TapeIndicator : ContentView
 public sealed class BatteryIndicator : ContentView
 {
     private readonly IPrinterService _printer;
-    private readonly Label _icon = new() { FontFamily = Theme.IconFont, FontSize = 20, VerticalOptions = LayoutOptions.Center, Rotation = 90 };
+    private readonly Label _icon = new() { FontFamily = Theme.IconFont, FontSize = 22, VerticalOptions = LayoutOptions.Center };
     private readonly Label _text = new() { FontSize = 13, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center };
     private readonly Button _button;
 
