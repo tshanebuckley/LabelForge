@@ -214,7 +214,7 @@ In the preview, text that will be cut off is red with a red bar at the label's e
 
 ## Reading a label's QR code (Android)
 
-Phone camera apps treat plain text in a QR code as a web search. Use the scan button at the right of the tab bar (Ctrl+5 with a keyboard) instead: it reads the code with the camera and lists every field by name (Cell line, Date sectioned, Treatment…), with one section or record per line. *Copy text* puts the raw text on the clipboard. The first time, Android asks for camera permission.
+Phone camera apps treat plain text in a QR code as a web search. Use the scan button at the right of the tab bar (Ctrl+5 with a keyboard) instead: it reads the code with the camera and lists every field by name (Cell line, Date sectioned, Treatment…), with one section or record per line. *Copy text* puts the raw text on the clipboard. The first time, Android asks for camera permission. Small codes: phone cameras can't focus closer than about 10 cm, so hold the label 15–20 cm away and use the **Zoom** slider until the code fills the frame (the zoom is remembered); LabelForge refocuses on the frame every few seconds, and tapping the picture focuses there. If it still won't read, **Take a photo instead** opens your phone's camera app (which switches to its close-up lens on its own) and reads the code from the photo.
 
 ## Releases: install LabelForge from GitHub on any Android device
 

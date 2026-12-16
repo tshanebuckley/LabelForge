@@ -18,6 +18,9 @@
   <!-- Lets Saved runs check whether the Google Drive app is installed (Android 11+ package visibility). -->
   <queries>
     <package android:name="com.google.android.apps.docs" />
+    <intent>
+      <action android:name="android.media.action.IMAGE_CAPTURE" />
+    </intent>
   </queries>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

@@ -33,7 +33,7 @@ public sealed class ScanPage : ContentPage
 
         _camera = new CameraBarcodeReaderView
         {
-            Options = new BarcodeReaderOptions { Formats = BarcodeFormat.QrCode, AutoRotate = true, Multiple = false },
+            Options = new BarcodeReaderOptions { Formats = BarcodeFormat.QrCode, AutoRotate = true, Multiple = false, TryHarder = true },
             CameraLocation = CameraLocation.Rear,
             IsDetecting = false,
         };
@@ -64,8 +64,24 @@ public sealed class ScanPage : ContentPage
         _cameraBox = new Grid { HeightRequest = 300, BackgroundColor = Colors.Black, Margin = new Thickness(16, 8) };
         _cameraBox.Add(_camera);
         _cameraBox.Add(frame);
+        // Tap the picture to focus there.
+        var tapFocus = new TapGestureRecognizer();
+        tapFocus.Tapped += (_, e) =>
+        {
+            if (e.GetPosition(_cameraBox) is { } p && _cameraBox.Width > 0 && _cameraBox.Height > 0)
+                FocusAt((float)(p.X / _cameraBox.Width), (float)(p.Y / _cameraBox.Height));
+        };
+        _cameraBox.GestureRecognizers.Add(tapFocus);
 
-        _hint = Theme.Secondary("Hold the label 5–15 cm from the camera. Small codes read best with the light on.");
+        // Zoom: phone cameras can't focus closer than about 10 cm, which makes a 16 mm code small in the picture.
+        // Zooming in lets you hold the label further away, where the camera can focus.
+        _zoom = new Slider { Minimum = 0, Maximum = 1, Value = Preferences.Get("scan.zoom", 0.3) };
+        _zoom.ValueChanged += (_, e) => { Preferences.Set("scan.zoom", e.NewValue); SetZoom((float)e.NewValue); };
+        SemanticProperties.SetDescription(_zoom, "Camera zoom");
+        var photo = Theme.Outlined("Take a photo instead", Theme.Icons.Scan);
+        photo.Clicked += async (_, _) => await ScanFromPhotoAsync();
+
+        _hint = Theme.Secondary("Hold the label about 15–20 cm away and zoom in until the code fills the frame; tap the picture to focus. Still blurry? \"Take a photo instead\" uses your camera app, which focuses close up.");
         _again = Theme.Tonal("Scan another", Theme.Icons.Scan);
         _again.Clicked += (_, _) => StartScanning();
         _copy = Theme.Outlined("Copy text", Theme.Icons.Copy);
@@ -79,7 +95,7 @@ public sealed class ScanPage : ContentPage
         var body = new VerticalStackLayout
         {
             Padding = new Thickness(16, 0, 16 + Theme.ScrollGutter, 24), Spacing = 12,
-            Children = { _hint, _result, Theme.Wrap(_again, _copy) },
+            Children = { Labeled("Zoom", _zoom), _hint, photo, _result, Theme.Wrap(_again, _copy) },
         };
         var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) } };
         root.Add(top, 0, 0);
@@ -108,6 +124,7 @@ public sealed class ScanPage : ContentPage
         Shortcuts.Handler -= OnShortcut;
         _camera.IsDetecting = false;
         _camera.IsTorchOn = false;
+        _focusTimer?.Stop();
         base.OnDisappearing();
     }
 
@@ -124,6 +141,116 @@ public sealed class ScanPage : ContentPage
         await Navigation.PopModalAsync(animated: false);
     }
 
+    private readonly Slider _zoom;
+    private Microsoft.Maui.Dispatching.IDispatcherTimer? _focusTimer;
+
+    private static View Labeled(string label, View v) =>
+        new VerticalStackLayout { Spacing = 0, Children = { Theme.Secondary(label), v } };
+
+    /// <summary>
+    /// The CameraX camera behind ZXing's view. ZXing.Net.Maui's own AutoFocus/Focus do nothing on Android (0.6.0),
+    /// so LabelForge drives focus and zoom through CameraX directly.
+    /// </summary>
+    private AndroidX.Camera.Core.ICamera? CameraX()
+    {
+        try
+        {
+            var handler = _camera.Handler;
+            var manager = handler?.GetType().GetField("cameraManager", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(handler);
+            return manager?.GetType().GetField("_camera", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(manager)
+                as AndroidX.Camera.Core.ICamera;
+        }
+        catch { return null; }
+    }
+
+    private void SetZoom(float linear)
+    {
+        try { CameraX()?.CameraControl.SetLinearZoom(Math.Clamp(linear, 0f, 1f)); } catch { /* camera not ready */ }
+    }
+
+    /// <summary>Focuses (and meters) at a point of the picture, 0–1 across and down; stays until the next call.</summary>
+    private void FocusAt(float x, float y)
+    {
+        try
+        {
+            if (CameraX() is not { } cam) return;
+            using var factory = new AndroidX.Camera.Core.SurfaceOrientedMeteringPointFactory(1f, 1f);
+            using var point = factory.CreatePoint(x, y, 0.15f);
+            using var builder = new AndroidX.Camera.Core.FocusMeteringAction.Builder(point, AndroidX.Camera.Core.FocusMeteringAction.FlagAf);
+            builder.DisableAutoCancel();
+            using var action = builder.Build();
+            cam.CameraControl.StartFocusAndMetering(action);
+        }
+        catch { /* camera not ready, or no autofocus */ }
+    }
+
+    /// <summary>While scanning: apply the zoom once the camera is up, then refocus on the frame every 2.5 s.</summary>
+    private void StartFocusLoop()
+    {
+        _focusTimer?.Stop();
+        var zoomApplied = false;
+        _focusTimer = Dispatcher.CreateTimer();
+        _focusTimer.Interval = TimeSpan.FromMilliseconds(2500);
+        _focusTimer.Tick += (_, _) =>
+        {
+            if (!_camera.IsDetecting) return;
+            if (!zoomApplied && CameraX() is not null) { SetZoom((float)_zoom.Value); zoomApplied = true; }
+            FocusAt(0.5f, 0.5f);
+        };
+        _focusTimer.Start();
+        Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(800), () => { SetZoom((float)_zoom.Value); FocusAt(0.5f, 0.5f); });
+    }
+
+    /// <summary>Takes a photo with the phone's camera app (sharp close-ups) and reads the QR code in it.</summary>
+    private async Task ScanFromPhotoAsync()
+    {
+        try
+        {
+            if (!MediaPicker.Default.IsCaptureSupported) { _hint.Text = "This phone has no camera app LabelForge can use."; return; }
+            _camera.IsDetecting = false;
+            var file = await MediaPicker.Default.CapturePhotoAsync();
+            if (file is null) { StartScanning(); return; }
+            _hint.Text = "Reading the photo…";
+            string? text;
+            await using (var stream = await file.OpenReadAsync())
+                text = await Task.Run(() => DecodeQr(stream));
+            if (text is null)
+            {
+                _hint.Text = "No QR code found in the photo. Fill more of the picture with the code, keep it sharp, and try again.";
+                StartScanning();
+                return;
+            }
+            _hint.Text = "Read from a photo.";
+            Interlocked.Exchange(ref _handling, 1);
+            _cameraBox.IsVisible = false;
+            Show(text);
+        }
+        catch (Exception ex)
+        {
+            _hint.Text = "Couldn't use the camera app: " + ex.Message;
+            StartScanning();
+        }
+    }
+
+    /// <summary>The first QR code in an image, or null. Large photos are scaled down to 2400 px first (faster, still sharp).</summary>
+    private static string? DecodeQr(Stream stream)
+    {
+        using var original = SkiaSharp.SKBitmap.Decode(stream);
+        if (original is null) return null;
+        var scale = Math.Min(1.0, 2400.0 / Math.Max(original.Width, original.Height));
+        using var bmp = scale < 1
+            ? original.Resize(new SkiaSharp.SKImageInfo((int)(original.Width * scale), (int)(original.Height * scale), SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Premul), SkiaSharp.SKFilterQuality.Medium)
+            : original.Copy(SkiaSharp.SKColorType.Rgba8888);
+        if (bmp is null) return null;
+        var source = new ZXing.RGBLuminanceSource(bmp.Bytes, bmp.Width, bmp.Height, ZXing.RGBLuminanceSource.BitmapFormat.RGBA32);
+        var reader = new ZXing.BarcodeReaderGeneric
+        {
+            AutoRotate = true,
+            Options = { TryHarder = true, PossibleFormats = new[] { ZXing.BarcodeFormat.QR_CODE } },
+        };
+        return reader.Decode(source)?.Text;
+    }
+
     private int _handling; // 1 while a detected code is being shown
 
     private void StartScanning()
@@ -134,6 +261,7 @@ public sealed class ScanPage : ContentPage
         _again.IsVisible = _copy.IsVisible = false;
         _copy.Text = "Copy text";
         _camera.IsDetecting = true;
+        StartFocusLoop();
     }
 
     private void OnDetected(object? sender, BarcodeDetectionEventArgs e)
