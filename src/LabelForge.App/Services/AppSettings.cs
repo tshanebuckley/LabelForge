@@ -67,8 +67,9 @@ public sealed class AppSettings
     {
         // Default: PNG with an explicit, fully opaque alpha channel. A PNG without alpha (format 1, used up to 1.0.9)
         // printed as one solid block on the M211: Brady's raster code only leaves exactly 0xFFFFFFFF unprinted.
-        get => Preferences.Get(nameof(PrintImageFormat), StripRenderer.ImageFormats.PngRgba);
-        set => Preferences.Set(nameof(PrintImageFormat), value);
+        // New key in 1.0.12, so phones that tried format 1 while testing start again from the working default.
+        get => Preferences.Get("PrintImageFormat.v2", StripRenderer.ImageFormats.PngRgba);
+        set => Preferences.Set("PrintImageFormat.v2", value);
     }
 
     public int DpiOverride

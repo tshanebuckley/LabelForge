@@ -17,7 +17,6 @@ public sealed class PrinterPage : TabView
     private readonly VerticalStackLayout _compareHost = new() { Spacing = 8 };
     private readonly Picker _rotation = new() { Title = "Rotation" };
     private readonly Picker _format = new() { Title = "Image file format" };
-    private readonly VerticalStackLayout _formatHost = new() { Spacing = 8 };
     private static readonly int[] Rotations = { 0, 180, 90, 270 };
 
     private readonly VerticalStackLayout _connection = new() { Spacing = 10 };
@@ -50,17 +49,6 @@ public sealed class PrinterPage : TabView
         _format.ItemsSource = formats.Select(x => x.Label).ToList();
         _format.SelectedIndex = Math.Max(0, Array.FindIndex(formats, x => x.Value == _settings.PrintImageFormat));
         _format.SelectedIndexChanged += (_, _) => { if (_format.SelectedIndex >= 0) _settings.PrintImageFormat = formats[_format.SelectedIndex].Value; };
-        var formatTest = Theme.Tonal("Print the image format test (5 short labels)", Theme.Icons.Print);
-        formatTest.Clicked += async (_, _) => await PrintFormatTestAsync();
-        var alignment = Theme.Outlined("Brady's alignment label");
-        alignment.Clicked += async (_, _) =>
-        {
-            if (!_printer.IsConnected) { await DisplayAlert("No printer", "Connect to the printer first.", "OK"); return; }
-            var r = await _printer.PrintAlignmentLabelAsync();
-            await DisplayAlert(r.Success ? "Sent" : "Failed", r.Message + (r.Success ? "\n\nIf this label prints properly, the printer is fine and the problem is in how pictures are printed." : ""), "OK");
-        };
-        var blank = Theme.Outlined("Blank label (all white)");
-        blank.Clicked += async (_, _) => await PrintBlankAsync();
         var compare = Theme.Tonal("Compare with the printer's preview", Theme.Icons.Search);
         compare.Clicked += async (_, _) => await CompareAsync();
 
@@ -88,11 +76,7 @@ public sealed class PrinterPage : TabView
 
                     Header("Brady Printer Preview"),
                     Note("Brady's printer software sizes and turns LabelForge's picture of the label by its own rules. A print that is only a small black block means the picture was turned a quarter turn and shrunk to fit (Brady works out the label length from the picture's width ÷ height): use 0° or 180°. \"Compare\" shows Brady's own preview of the calibration label for each way of turning it, without printing: tap \"Use this\" under the one that reads TOP EDGE along the label and fills it, then print the calibration label. If every preview is black, try another image coding. Copy the connection log above if nothing works."),
-                    Note("Labels that print as one solid black block, whatever they contain, mean Brady's software reads every pixel as ink — usually a matter of the image file format. The format test prints 5 short labels, numbered 1–5, each in a different format. Pick the number whose label shows a frame and its number, then print the calibration label."),
-                    Note("Diagnostic prints: Brady's alignment label is drawn entirely by Brady's software (tests the printer). The blank label is an all-white 30 mm picture from LabelForge: it should come out blank; if it comes out black, the content of the picture doesn't matter to the result."),
-                    Theme.Wrap(alignment, blank),
-                    formatTest,
-                    _formatHost,
+                    Note("Image file format: how pictures are handed to Brady's software. On the M211, a PNG without an alpha channel (1) prints as one solid black block; keep the default (2) unless a printer needs another."),
                     Labeled("Image file format", _format),
                     Labeled("Image coding", style),
                     compare,
@@ -323,94 +307,6 @@ public sealed class PrinterPage : TabView
         catch (Exception ex) { _compareHost.Add(Theme.Secondary("Couldn't compare: " + ex.Message)); }
     }
 
-    /// <summary>
-    /// Five short labels, each with a frame, a big number and a stripe, in the five image formats (1–5, in order),
-    /// sized and turned like real labels. The one that prints correctly names the format to use.
-    /// </summary>
-    private async Task PrintFormatTestAsync()
-    {
-        _formatHost.Children.Clear();
-        if (!_printer.IsConnected) { _formatHost.Add(Theme.Secondary("Connect to the printer first.")); return; }
-        if (!await DisplayAlert("Image format test", "Prints 5 labels of 18 mm, numbered 1 to 5, each sent in a different image format.", "Print", "Cancel")) return;
-        const double lengthMm = 18;
-        var dpi = _printer.Dpi;
-        var across = _printer.PrintableWidthMm ?? _printer.TapeWidthMm ?? 12.7;
-        var rotation = PrintJobBuilder.Rotation(_settings.RotationDegrees);
-        var images = await Task.Run(() =>
-        {
-            var list = new List<byte[]>();
-            var formats = StripRenderer.ImageFormats.All;
-            for (var i = 0; i < formats.Length; i++)
-            {
-                using var bmp = TestImage(i + 1, formats[i].Value, lengthMm, across, dpi);
-                using var turned = StripRenderer.Rotate(bmp, rotation);
-                list.Add(StripRenderer.Encode(turned, formats[i].Value));
-            }
-            return list;
-        });
-        var bitmapWidth = rotation is 0 or 180 ? lengthMm : across;
-        var r = await _printer.PrintImagesAsync(images, bitmapWidth, lengthMm);
-        if (!r.Success) { _formatHost.Add(Theme.Secondary(r.Message)); return; }
-        _formatHost.Add(Theme.Body("Which label shows a frame and its number (not a solid block)? Tap it:"));
-        var row = Theme.Wrap();
-        var all = StripRenderer.ImageFormats.All;
-        for (var i = 0; i < all.Length; i++)
-        {
-            var value = all[i].Value;
-            var b = Theme.Outlined($"{i + 1}");
-            b.Clicked += (_, _) =>
-            {
-                _settings.PrintImageFormat = value;
-                _format.SelectedIndex = Array.FindIndex(all, x => x.Value == value);
-                _formatHost.Children.Clear();
-                _formatHost.Add(Theme.Body($"Using format {all[_format.SelectedIndex].Label}. Now print the calibration label."));
-            };
-            row.Add(b);
-        }
-        _formatHost.Add(row);
-        _formatHost.Add(Theme.Secondary("None of them? Copy the connection log and send it with a photo."));
-    }
-
-    /// <summary>An all-white 30 mm picture, sent like a real label.</summary>
-    private async Task PrintBlankAsync()
-    {
-        if (!_printer.IsConnected) { await DisplayAlert("No printer", "Connect to the printer first.", "OK"); return; }
-        const double lengthMm = 30;
-        var dpi = _printer.Dpi;
-        var across = _printer.PrintableWidthMm ?? _printer.TapeWidthMm ?? 12.7;
-        var rotation = PrintJobBuilder.Rotation(_settings.RotationDegrees);
-        var format = _settings.PrintImageFormat;
-        var png = await Task.Run(() =>
-        {
-            var pxPerMm = dpi / 25.4;
-            using var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo((int)Math.Round(lengthMm * pxPerMm), (int)Math.Round(across * pxPerMm), SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Opaque));
-            bmp.Erase(SkiaSharp.SKColors.White);
-            using var turned = StripRenderer.Rotate(bmp, rotation);
-            return StripRenderer.Encode(turned, format);
-        });
-        var r = await _printer.PrintImagesAsync(new[] { png }, rotation is 0 or 180 ? lengthMm : across, lengthMm);
-        await DisplayAlert(r.Success ? "Sent" : "Failed", r.Message, "OK");
-    }
-
-    /// <summary>Test label: frame, big number on the left, stripes on the right (readable, before turning).</summary>
-    private static SkiaSharp.SKBitmap TestImage(int number, string format, double lengthMm, double acrossMm, int dpi)
-    {
-        var pxPerMm = dpi / 25.4f;
-        var w = (int)Math.Round(lengthMm * pxPerMm);
-        var h = (int)Math.Round(acrossMm * pxPerMm);
-        var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(w, h, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Opaque));
-        using var canvas = new SkiaSharp.SKCanvas(bmp);
-        canvas.Clear(SkiaSharp.SKColors.White);
-        using var ink = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.Black, IsAntialias = false, Style = SkiaSharp.SKPaintStyle.Stroke, StrokeWidth = Math.Max(2, pxPerMm * 0.6f) };
-        var inset = ink.StrokeWidth / 2 + 1;
-        canvas.DrawRect(inset, inset, w - 2 * inset, h - 2 * inset, ink);
-        ink.Style = SkiaSharp.SKPaintStyle.Fill;
-        for (var x = w * 0.6f; x < w - pxPerMm * 1.5f; x += pxPerMm * 1.6f)
-            canvas.DrawRect(x, h * 0.25f, pxPerMm * 0.8f, h * 0.5f, ink);
-        using var font = new SkiaSharp.SKFont(SkiaSharp.SKTypeface.FromFamilyName(null, SkiaSharp.SKFontStyle.Bold), h * 0.7f) { Edging = SkiaSharp.SKFontEdging.Alias };
-        canvas.DrawText(number.ToString(), w * 0.12f, h * 0.78f, font, ink);
-        return bmp;
-    }
 
     private static View Picture(string caption, byte[] png, double height = 220)
     {

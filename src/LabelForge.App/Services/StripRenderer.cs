@@ -237,7 +237,7 @@ public sealed class StripRenderer
         public const string PngRgb = "png", PngRgba = "png-rgba", PngGray = "png-gray", Jpeg = "jpeg", Bmp = "bmp";
         public static readonly (string Value, string Label)[] All =
         {
-            (PngRgb, "1 · PNG, colour without alpha (up to 1.0.9)"),
+            (PngRgb, "1 · PNG without alpha (prints a black block on the M211)"),
             (PngRgba, "2 · PNG with an alpha channel (default)"),
             (PngGray, "3 · PNG greyscale"),
             (Jpeg, "4 · JPEG"),

@@ -175,3 +175,29 @@ foreach (var (name, setup) in new (string, Action<LabelSchema>)[]
         Console.WriteLine($"format {fmt}: {bytes.Length} bytes, {codec.EncodedFormat} {codec.Info.ColorType}/{codec.Info.AlphaType}, exact white {white:P1}, exact black {black:P1}, other {1 - white - black:P2}");
     }
 }
+
+// The label from the first successful M211 print (H1, cortical, day 30, MAP2 red), as sent, through Brady's
+// GetMonoImage rule (light and non-zero → no ink; else ink).
+{
+    var sc = SchemaJson.Parse(File.ReadAllText(Path.Combine(tpl, "slide-organoid.json")));
+    var v4 = FieldValues.FromDefaults(sc, lib, today);
+    v4["cell_line"] = "H1"; v4["organoid_type"] = "Cortical"; v4["organoid_age"] = "30";
+    var st4 = v4.SetRecords("panel")[0].Items("sections")[0].Items("stains")[0];
+    st4.Values["target"] = "MAP2"; st4.Values["color"] = "Red"; st4.Values["dilution"] = "500"; st4.Values["host"] = "Rabbit";
+    var p4 = PrintPlanner.Build(sc, JobExpander.Expand(sc, v4, today, lib).Labels, v4, 19.05, measurer, 12, new PrinterLimits(16.0, 203));
+    Console.WriteLine("first print: " + string.Join(" | ", p4.Warnings.Concat(p4.Notes)));
+    var l4 = p4.Labels[0];
+    Console.WriteLine($"first print: length {l4.LengthMm:0.0} mm, QR {(l4.Ops.OfType<QrOp>().FirstOrDefault() is { } q4 ? $"{q4.SizeMm:0.0} mm at x {q4.X:0.0}, {q4.Text.Length} chars" : "none")}, cut line {l4.Ops.OfType<LineOp>().Any()}");
+    var bytes = PrintJobBuilder.StripPng(p4.Strips[0], renderer, 203, 0, null, 16.0, out var w4, out var h4, StripRenderer.ImageFormats.PngRgba);
+    File.WriteAllBytes(Path.Combine(outDir, "first-print-sent.png"), bytes);
+    using var bm = SkiaSharp.SKBitmap.Decode(bytes);
+    int inkLeft = 0, inkAll = 0;
+    for (var y = 0; y < bm.Height; y++) for (var x = 0; x < bm.Width; x++)
+    {
+        var c = bm.GetPixel(x, y);
+        var lum = (int)(0.299 * c.Red + 0.587 * c.Green + 0.114 * c.Blue);
+        var ink = !((sbyte)lum < 0 && (uint)c != 0);
+        if (ink) { inkAll++; if (x < bm.Width / 3) inkLeft++; }
+    }
+    Console.WriteLine($"first print: {w4}x{h4} px, ink {inkAll} px, in the left third {inkLeft} px");
+}

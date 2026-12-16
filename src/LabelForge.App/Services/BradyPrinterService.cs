@@ -418,44 +418,6 @@ public sealed class BradyPrinterService : IPrinterService
         Note(FormattableString.Invariant($"Preview: dark {theirs:P0} in Brady's preview, ink {StripRenderer.InkShare(sent):P0} in the image sent."));
     }
 
-    public async Task<PrintResult> PrintAlignmentLabelAsync()
-    {
-        if (!IsConnected) return new(false, "No printer connected.");
-        if (_printing) return new(false, "A print is already running.");
-        _printing = true;
-        try
-        {
-            Note("Printing Brady's alignment label.");
-            var ok = await _sdk.PrintAlignmentLabelAsync();
-            Note(ok ? "Alignment label: printed." : "Alignment label: the SDK reported failure. " + Safe(() => _sdk.PrinterStatusMessage));
-            return new(ok, ok ? "Brady's alignment label was sent." : "Brady's alignment label failed: " + Safe(() => _sdk.PrinterStatusMessage));
-        }
-        catch (Exception ex) { Note("Alignment label: " + Describe(ex)); return new(false, "Alignment label failed: " + ex.Message); }
-        finally { _printing = false; }
-    }
-
-    public async Task<PrintResult> PrintImagesAsync(IReadOnlyList<byte[]> images, double bitmapWidthMm, double lengthMm)
-    {
-        if (!IsConnected) return new(false, "No printer connected.");
-        if (_printing) return new(false, "A print is already running.");
-        _printing = true;
-        try
-        {
-            Note(FormattableString.Invariant($"Test print: {images.Count} images ({string.Join(", ", images.Select(i => i.Length + " bytes"))}), {lengthMm:0.#} mm each, ") +
-                 (_settings.SendExplicitSize ? FormattableString.Invariant($"bitmapWidth {bitmapWidthMm / 25.4:0.###} in, length {lengthMm / 25.4:0.###} in.") : "printer's own sizing."));
-            _sdk.SetTemplatesWithBase64(images.Select(Convert.ToBase64String).ToList(), false);
-            var status = _settings.SendExplicitSize
-                ? await _sdk.PrintAsync(bitmapWidthMm / 25.4, lengthMm / 25.4, 1, CutOption.EndOfLabel, true, false)
-                : await _sdk.PrintAsync(1, CutOption.EndOfLabel, true, false);
-            RefreshStatus();
-            return status == PrintingStatus.PrintingSucceeded
-                ? new(true, $"Printed {images.Count} test labels.")
-                : new(false, "Test print failed: " + (string.IsNullOrWhiteSpace(_sdk.PrinterStatusMessage) ? status.ToString() : _sdk.PrinterStatusMessage));
-        }
-        catch (Exception ex) { return new(false, "Test print failed: " + ex.Message); }
-        finally { _printing = false; }
-    }
-
     public Task<byte[]?> PrinterPreviewAsync(byte[] png)
     {
         // Loading an image for a preview replaces the print job's images: never while a job is being sent.
