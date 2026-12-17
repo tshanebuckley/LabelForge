@@ -30,7 +30,7 @@ public sealed class TemplatesPage : TabView
         var restoreButton = Theme.TextButton("Restore built-in", Theme.Icons.Restore);
         restoreButton.Clicked += async (_, _) =>
         {
-            if (!await DisplayAlert("Restore built-in templates?", "This resets the built-in Organoid slide template to its original. Your own templates are kept.", "Restore", "Cancel")) return;
+            if (!await DisplayAlertAsync("Restore built-in templates?", "This resets the built-in Organoid slide template to its original. Your own templates are kept.", "Restore", "Cancel")) return;
             _repo.RestoreBuiltIns(overwrite: true);
             Changed();
         };
@@ -107,11 +107,11 @@ public sealed class TemplatesPage : TabView
             {
                 const string copyJson = "Copy as JSON", shareFile = "Share as a file", publishIt = "Publish to the shared library";
                 var options = e.LoadError is null ? new[] { copyJson, shareFile, publishIt } : new[] { copyJson, shareFile };
-                switch (await DisplayActionSheet(e.Name, "Cancel", null, options))
+                switch (await DisplayActionSheetAsync(e.Name, "Cancel", null, options))
                 {
                     case copyJson:
                         await Clipboard.SetTextAsync(File.ReadAllText(e.Path));
-                        await DisplayAlert("Copied", $"'{e.Name}' is on the clipboard as JSON.", "OK");
+                        await DisplayAlertAsync("Copied", $"'{e.Name}' is on the clipboard as JSON.", "OK");
                         break;
                     case shareFile:
                         await Share.RequestAsync(new ShareFileRequest { Title = e.Name, File = new ShareFile(e.Path, "application/json") });
@@ -124,7 +124,7 @@ public sealed class TemplatesPage : TabView
             var del = Theme.Icon(Theme.Icons.Delete, $"Delete {e.Name}", danger: true);
             del.Clicked += async (_, _) =>
             {
-                if (!await DisplayAlert("Delete template?", $"Delete '{e.Name}'? This can't be undone.", "Delete", "Cancel")) return;
+                if (!await DisplayAlertAsync("Delete template?", $"Delete '{e.Name}'? This can't be undone.", "Delete", "Cancel")) return;
                 _repo.Delete(e.Id);
                 Changed();
             };
@@ -169,7 +169,7 @@ public sealed class TemplatesPage : TabView
     private async Task ImportFromClipboardAsync()
     {
         var text = await Clipboard.GetTextAsync();
-        if (string.IsNullOrWhiteSpace(text)) { await DisplayAlert("Clipboard is empty", "Copy a template's JSON first.", "OK"); return; }
+        if (string.IsNullOrWhiteSpace(text)) { await DisplayAlertAsync("Clipboard is empty", "Copy a template's JSON first.", "OK"); return; }
         await OpenEditorAsync(null, text);
     }
 
@@ -192,7 +192,7 @@ public sealed class TemplatesPage : TabView
         }
         catch (Exception ex)
         {
-            await DisplayAlert("Import failed", ex.Message, "OK");
+            await DisplayAlertAsync("Import failed", ex.Message, "OK");
         }
     }
 

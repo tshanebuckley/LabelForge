@@ -1,5 +1,6 @@
 #if ANDROID
 using LabLink;
+using LabLink.Maui;
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Schema;
@@ -19,7 +20,7 @@ public sealed class LinkService
 {
     public static LinkService Current { get; } = new();
 
-    private LabLinkSender? _sender;
+    private AndroidSender? _sender;
     private TaskCompletionSource<(bool Accepted, string Note)>? _reply;
 
     public LinkPhase Phase { get; private set; } = LinkPhase.None;
@@ -59,7 +60,7 @@ public sealed class LinkService
         Expires = session.Expires;
         Sent = 0;
         var context = Platform.CurrentActivity ?? Android.App.Application.Context;
-        var sender = new LabLinkSender(context, session);
+        var sender = new AndroidSender(context, session);
         sender.Connected += () => OnMain(() => Set(LinkPhase.Connected, $"Linked to {App}."));
         sender.Reply += (accepted, note) => OnMain(() =>
         {

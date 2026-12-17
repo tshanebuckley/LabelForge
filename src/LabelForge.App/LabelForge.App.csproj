@@ -3,12 +3,12 @@
   <PropertyGroup>
     <!-- Android: the real app (PinePhone Pro on GloDroid, Brady M511 over Bluetooth LE).
          Windows: a desktop test build with a simulated printer (Brady's SDK has no Windows binding).
-         Build it with: dotnet build -f net9.0-windows10.0.19041.0   (only on a Windows machine) -->
-    <TargetFrameworks>net9.0-android</TargetFrameworks>
-    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net9.0-windows10.0.19041.0</TargetFrameworks>
+         Build it with: dotnet build -f net10.0-windows10.0.19041.0   (only on a Windows machine) -->
+    <TargetFrameworks>net10.0-android</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
     <!-- Build one platform only, so only its workload is needed:  -p:LabelForgeTarget=windows  or  =android -->
-    <TargetFrameworks Condition="'$(LabelForgeTarget)' == 'windows'">net9.0-windows10.0.19041.0</TargetFrameworks>
-    <TargetFrameworks Condition="'$(LabelForgeTarget)' == 'android'">net9.0-android</TargetFrameworks>
+    <TargetFrameworks Condition="'$(LabelForgeTarget)' == 'windows'">net10.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(LabelForgeTarget)' == 'android'">net10.0-android</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <RootNamespace>LabelForge.App</RootNamespace>
     <UseMaui>true</UseMaui>
@@ -21,7 +21,7 @@
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
     <!-- Normally set by the MAUI workload; the fallback keeps restore working if it isn't. -->
-    <MauiVersion Condition="'$(MauiVersion)' == ''">9.0.120</MauiVersion>
+    <MauiVersion Condition="'$(MauiVersion)' == ''">10.0.130</MauiVersion>
 
   </PropertyGroup>
 
@@ -68,9 +68,10 @@
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="BradyCorp.Maui.SDK" Version="3.4.2" Condition="$(TargetFramework.Contains('-android'))" />
     <!-- In-app QR reader (camera), so label QR codes open as text instead of a web search. -->
-    <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.6.0" Condition="$(TargetFramework.Contains('-android'))" />
-    <!-- lablink: sends scanned label details to a desktop program over Bluetooth LE (packages/, see nuget.config). -->
-    <PackageReference Include="LabLink" Version="0.1.1" Condition="$(TargetFramework.Contains('-android'))" />
+    <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" Condition="$(TargetFramework.Contains('-android'))" />
+    <!-- lablink: sends scanned label details to a desktop program over Bluetooth LE. LabLink.Maui is the phone's
+         Bluetooth side and brings the LabLink core with it (packages/, see nuget.config). -->
+    <PackageReference Include="LabLink.Maui" Version="0.1.1" Condition="$(TargetFramework.Contains('-android'))" />
     <PackageReference Include="SkiaSharp" Version="3.116.1" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>

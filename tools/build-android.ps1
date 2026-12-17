@@ -26,7 +26,11 @@ function Step($title) { Write-Host ""; Write-Host "=== $title ===" -ForegroundCo
 function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit code $LASTEXITCODE)" } }
 
 try {
-    Step '.NET SDK'
+    Step '.NET 10 SDK'
+    if (-not (dotnet --list-sdks 2>$null | Select-String '^10\.')) {
+        winget install --id Microsoft.DotNet.SDK.10 -e --silent --accept-source-agreements --accept-package-agreements; Check 'winget .NET 10 SDK'
+        $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User')
+    }
     dotnet --list-sdks; Check 'dotnet'
 
     Step 'Java 17 (Microsoft OpenJDK)'
@@ -44,7 +48,7 @@ try {
 
     Step "Android SDK (platform, build tools, platform-tools) into $sdk"
     New-Item -ItemType Directory -Force -Path $sdk | Out-Null
-    dotnet build $project -t:InstallAndroidDependencies -f net9.0-android `
+    dotnet build $project -t:InstallAndroidDependencies -f net10.0-android `
         "-p:LabelForgeTarget=android" "-p:AndroidSdkDirectory=$sdk" "-p:JavaSdkDirectory=$jdk" "-p:AcceptAndroidSDKLicenses=True"
     Check 'InstallAndroidDependencies'
 
@@ -54,7 +58,7 @@ try {
 
     Step 'Emulator and Android 15 x86_64 system image (~1.5 GB download the first time)'
     ("y`n" * 30) | & $sm.FullName "--sdk_root=$sdk" --licenses | Out-Null
-    & $sm.FullName "--sdk_root=$sdk" 'emulator' 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' $image; Check 'sdkmanager'
+    & $sm.FullName "--sdk_root=$sdk" 'emulator' 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' $image; Check 'sdkmanager'
 
     $emulator = Join-Path $sdk 'emulator\emulator.exe'
     $adb = Join-Path $sdk 'platform-tools\adb.exe'
@@ -121,7 +125,7 @@ try {
     Write-Host 'Emulator is up.'
 
     Step 'Building LabelForge for Android and installing it on the emulator'
-    dotnet build $project -t:Run -f net9.0-android -c Debug `
+    dotnet build $project -t:Run -f net10.0-android -c Debug `
         "-p:LabelForgeTarget=android" "-p:AndroidSdkDirectory=$sdk" "-p:JavaSdkDirectory=$jdk" `
         "-p:RuntimeIdentifier=android-x64" "-p:AdbTarget=-e"
     Check 'build/deploy'

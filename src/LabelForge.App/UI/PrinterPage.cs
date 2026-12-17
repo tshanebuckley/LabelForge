@@ -254,14 +254,14 @@ public sealed class PrinterPage : TabView
 
     private async Task PrintCalibrationAsync()
     {
-        if (!_printer.IsConnected) { await DisplayAlert("No printer", "Connect to the printer first.", "OK"); return; }
+        if (!_printer.IsConnected) { await DisplayAlertAsync("No printer", "Connect to the printer first.", "OK"); return; }
         var schema = _repo.LoadPackaged("calibration");
         var values = FieldValues.FromDefaults(schema, DateTime.Today);
         var exp = JobExpander.Expand(schema, values, DateTime.Today);
         var width = _printer.TapeWidthMm ?? schema.Label.TapeWidthMm;
         var plan = PrintPlanner.Build(schema, exp.Labels, values, width, _measurer, _settings.LeaderMm, _settings.Limits(_printer), !_settings.SendExplicitSize);
         var r = await _printer.PrintAsync(plan);
-        await DisplayAlert(r.Success ? "Sent" : "Failed", r.Message, "OK");
+        await DisplayAlertAsync(r.Success ? "Sent" : "Failed", r.Message, "OK");
     }
 
     /// <summary>
@@ -356,7 +356,7 @@ public sealed class PrinterPage : TabView
             System.Diagnostics.Process.Start("explorer.exe", SimulatedPrinterService.OutputRoot);
             await Task.CompletedTask;
 #else
-            await DisplayAlert("Prints folder", SimulatedPrinterService.OutputRoot, "OK");
+            await DisplayAlertAsync("Prints folder", SimulatedPrinterService.OutputRoot, "OK");
 #endif
         };
         return new VerticalStackLayout

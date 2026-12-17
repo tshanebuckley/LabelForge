@@ -523,7 +523,7 @@ public sealed class JobPage : TabView
     private async Task SaveLayoutToTemplateAsync()
     {
         if (_schema is null) return;
-        if (!await DisplayAlert("Save to template?",
+        if (!await DisplayAlertAsync("Save to template?",
                 $"Store the current length, font, text sizes, margin, line spacing and condition text styles in '{_schema.Name}'? Everyone using this template file gets them.",
                 "Save", "Cancel")) return;
         var stored = _repo.Load(_schema.Id);
@@ -548,7 +548,7 @@ public sealed class JobPage : TabView
             stored.Lines[i].Font = _schema.Lines[i].Font;
         }
         var r = _repo.Save(stored);
-        if (!r.IsValid) { await DisplayAlert("Couldn't save", r.ToString(), "OK"); return; }
+        if (!r.IsValid) { await DisplayAlertAsync("Couldn't save", r.ToString(), "OK"); return; }
         Preferences.Remove(OverridesKey);
         Preferences.Remove($"maxlen:{_schema.Id}");
         _status.Text = $"✓ Saved to template '{_schema.Name}'.";
@@ -811,12 +811,12 @@ public sealed class JobPage : TabView
             .ToList();
         if (available.Count == 0)
         {
-            await DisplayAlert("Add condition",
+            await DisplayAlertAsync("Add condition",
                 "All of this template's conditions are already in use. To offer more, add them to the template's \"conditions\" list (Templates tab → Edit), marked \"optional\": true.",
                 "OK");
             return;
         }
-        var choice = await DisplayActionSheet("Add a condition to this batch", "Cancel", null, available.Select(a => a.Name).ToArray());
+        var choice = await DisplayActionSheetAsync("Add a condition to this batch", "Cancel", null, available.Select(a => a.Name).ToArray());
         var pick = available.FirstOrDefault(a => a.Name == choice);
         if (pick.Ref is null) return;
         _values.Disabled.Remove(pick.Ref.EffectiveKey);
@@ -1020,8 +1020,8 @@ public sealed class JobPage : TabView
         if (_plan is null) { Replan(); if (_plan is null) return; }
         if (!_printer.IsConnected)
         {
-            if (!await DisplayAlert("No printer connected", "Reconnect to the last printer?", "Reconnect", "Cancel")) return;
-            if (!await _printer.ReconnectLastAsync()) { await DisplayAlert("Couldn't connect", _printer.StatusText, "OK"); return; }
+            if (!await DisplayAlertAsync("No printer connected", "Reconnect to the last printer?", "Reconnect", "Cancel")) return;
+            if (!await _printer.ReconnectLastAsync()) { await DisplayAlertAsync("Couldn't connect", _printer.StatusText, "OK"); return; }
             Replan();
             if (_plan is null) return;
         }
@@ -1051,9 +1051,9 @@ public sealed class JobPage : TabView
                 string? choice = options.Count switch
                 {
                     0 => null,
-                    _ => await DisplayActionSheet("Not enough tape. " + detail, "Cancel", null, options.ToArray()),
+                    _ => await DisplayActionSheetAsync("Not enough tape. " + detail, "Cancel", null, options.ToArray()),
                 };
-                if (options.Count == 0) { await DisplayAlert("Not enough tape", detail, "OK"); return; }
+                if (options.Count == 0) { await DisplayAlertAsync("Not enough tape", detail, "OK"); return; }
                 if (choice == printFit && printFit is not null)
                 {
                     plan = PartialPlan(records, fit);
@@ -1064,7 +1064,7 @@ public sealed class JobPage : TabView
             }
             else
             {
-                await DisplayAlert(check.Verdict == TapeVerdict.Invalid ? "Tape not recognised" : "Out of tape", check.Message, "OK");
+                await DisplayAlertAsync(check.Verdict == TapeVerdict.Invalid ? "Tape not recognised" : "Out of tape", check.Message, "OK");
                 return;
             }
         }
@@ -1074,7 +1074,7 @@ public sealed class JobPage : TabView
         var est = plan.EstimatedTapeMm(_settings.LeaderMm);
         var first = plan.Labels.First().Ops.OfType<TextOp>().FirstOrDefault()?.Text ?? "";
         var last = plan.Labels.Last().Ops.OfType<TextOp>().FirstOrDefault()?.Text ?? "";
-        var ok = await DisplayAlert($"Print {plan.Labels.Count} label{S(plan.Labels.Count)}?",
+        var ok = await DisplayAlertAsync($"Print {plan.Labels.Count} label{S(plan.Labels.Count)}?",
             $"From \"{first}\" to \"{last}\".\nAbout {est / 10:0.0} cm of {plan.TapeWidthMm:0.##} mm tape, in {plan.JobGroups().Count} job{S(plan.JobGroups().Count)}." +
             (tapeNote is null ? "" : "\n\n⚠ " + tapeNote),
             check.Warns ? "Print anyway" : "Print", "Cancel");
@@ -1098,7 +1098,7 @@ public sealed class JobPage : TabView
         finally { _busy = false; UpdatePrintButton(); }
         _printer.RefreshStatus();
         _tape.EndPrint(result.Success ? est : 0); // count this job's tape, then read the new percentage
-        if (!result.Success) { UpdateStatus(); await DisplayAlert("Print failed", result.Message, "OK"); }
+        if (!result.Success) { UpdateStatus(); await DisplayAlertAsync("Print failed", result.Message, "OK"); }
         else
         {
             _status.Text = "✓ " + result.Message;
@@ -1136,7 +1136,7 @@ public sealed class JobPage : TabView
         PrintPlan Build() => PrintPlanner.Build(schema, recs, values, _planTapeWidth, _measurer, _settings.LeaderMm, _settings.Limits(_printer), !_settings.SendExplicitSize);
         async Task<PrintPlan?> OfferDetails(string title, string why)
         {
-            if (!await DisplayAlert(title, why + "\n\nPrint with all the details in the QR code instead? (A bigger code: it may need its own piece of label.)",
+            if (!await DisplayAlertAsync(title, why + "\n\nPrint with all the details in the QR code instead? (A bigger code: it may need its own piece of label.)",
                                     "Print with details", "Cancel")) return null;
             foreach (var r in recs) r.Link = r.AllData;
             return Build();
@@ -1153,7 +1153,7 @@ public sealed class JobPage : TabView
             if (await _github.IsPrivateAsync())
             {
                 _busy = false; UpdatePrintButton();
-                if (!await DisplayAlert("The library repository is private",
+                if (!await DisplayAlertAsync("The library repository is private",
                         "Only people with access to it on GitHub can open these labels' pages. Save them there anyway?", "Save & print", "Cancel"))
                 { UpdateStatus(); return null; }
                 _busy = true; UpdatePrintButton();
@@ -1221,7 +1221,7 @@ public sealed class JobPage : TabView
         _values.ApplyToConditionRefs(copy);
 
         var result = _repo.Save(copy);
-        if (!result.IsValid) { await DisplayAlert("Couldn't save", result.ToString(), "OK"); return; }
+        if (!result.IsValid) { await DisplayAlertAsync("Couldn't save", result.ToString(), "OK"); return; }
         _state.NotifyTemplatesChanged();
         _state.SelectTemplate(copy.Id);
     }
@@ -1261,8 +1261,8 @@ public sealed class JobPage : TabView
         try { schema = _repo.Load(run.TemplateId); }
         catch
         {
-            if (run.TemplateCopy is null) { await DisplayAlert("Template missing", $"This run uses the template \"{run.TemplateName}\", which isn't on this phone.", "OK"); return; }
-            var install = await DisplayAlert("Template missing",
+            if (run.TemplateCopy is null) { await DisplayAlertAsync("Template missing", $"This run uses the template \"{run.TemplateName}\", which isn't on this phone.", "OK"); return; }
+            var install = await DisplayAlertAsync("Template missing",
                 $"This run uses \"{run.TemplateName}\", which isn't on this phone. Add it from the copy saved with the run?", "Add template", "Cancel");
             if (!install) return;
         }
@@ -1285,7 +1285,7 @@ public sealed class JobPage : TabView
         {
             schema = SchemaJson.Parse(run.TemplateCopy!.ToJsonString());
             var saved = _repo.Save(schema);
-            if (!saved.IsValid) { await DisplayAlert("Couldn't add the template", string.Join("\n", saved.Errors), "OK"); return; }
+            if (!saved.IsValid) { await DisplayAlertAsync("Couldn't add the template", string.Join("\n", saved.Errors), "OK"); return; }
             notes.Add($"Added the template \"{schema.Name}\" from the run.");
             ReloadTemplateList();
         }
@@ -1306,6 +1306,6 @@ public sealed class JobPage : TabView
         if (_schema?.Id == schema.Id) { _currentRunId = run.Id; _currentRunName = run.Name; }
         else { _currentRunId = _currentRunName = null; return; }
 
-        if (notes.Count > 0) await DisplayAlert($"Opened \"{run.Name}\"", string.Join("\n", notes), "OK");
+        if (notes.Count > 0) await DisplayAlertAsync($"Opened \"{run.Name}\"", string.Join("\n", notes), "OK");
     }
 }

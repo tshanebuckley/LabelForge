@@ -293,7 +293,7 @@ public sealed class TemplateEditorPage : ContentPage
         if (!Check(out var schema) || schema is null) return;
         schema.Id = SchemaStore.MakeId(schema.Id);
         if (schema.Id != _originalId && _repo.Store.Exists(schema.Id)
-            && !await DisplayAlert("Replace template?", $"A template with id '{schema.Id}' already exists. Replace it?", "Replace", "Cancel"))
+            && !await DisplayAlertAsync("Replace template?", $"A template with id '{schema.Id}' already exists. Replace it?", "Replace", "Cancel"))
             return;
 
         var r = _repo.Save(schema);

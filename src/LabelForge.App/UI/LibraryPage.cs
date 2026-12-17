@@ -130,7 +130,7 @@ public sealed class LibraryPage : ContentPage
             var c = ConditionStore.Parse(json);
             if (_conditions.Library.Find(c.Id) is not null)
             {
-                var choice = await DisplayActionSheet($"\"{c.DisplayName}\" is already on this phone", "Cancel", null, "Replace mine", "Keep both");
+                var choice = await DisplayActionSheetAsync($"\"{c.DisplayName}\" is already on this phone", "Cancel", null, "Replace mine", "Keep both");
                 if (choice == "Keep both") { c.Id = _conditions.Store.UniqueId(c.Id); c.Name += " (shared)"; }
                 else if (choice != "Replace mine") return "Not imported.";
             }
@@ -143,7 +143,7 @@ public sealed class LibraryPage : ContentPage
         // Decide about a template with the same id first, so "Cancel" leaves nothing behind.
         if (_templates.List().Any(e => e.Id == schema.Id))
         {
-            var choice = await DisplayActionSheet($"\"{schema.Name}\" is already on this phone", "Cancel", null, "Replace mine", "Keep both");
+            var choice = await DisplayActionSheetAsync($"\"{schema.Name}\" is already on this phone", "Cancel", null, "Replace mine", "Keep both");
             if (choice == "Keep both") { schema.Id = _templates.Store.UniqueId(schema.Id); schema.Name += " (shared)"; }
             else if (choice != "Replace mine") return "Not imported.";
         }
@@ -189,9 +189,9 @@ public sealed class LibraryPage : ContentPage
             var url = await github.PublishAsync("templates", schema.Id, json, $"Update template {schema.Name}");
             var msg = url is null && changed.Count == 0 ? $"\"{schema.Name}\" is already up to date in the library."
                 : $"Published \"{schema.Name}\"" + (changed.Count > 0 ? $" and the conditions {string.Join(", ", changed)}." : ".");
-            await page.DisplayAlert("Shared library", msg, "OK");
+            await page.DisplayAlertAsync("Shared library", msg, "OK");
         }
-        catch (Exception ex) { await page.DisplayAlert("Couldn't publish", ex.Message, "OK"); }
+        catch (Exception ex) { await page.DisplayAlertAsync("Couldn't publish", ex.Message, "OK"); }
     }
 
     public static async Task PublishConditionAsync(GitHubLibraryService github, ConditionRepository conditions, string id)
@@ -206,9 +206,9 @@ public sealed class LibraryPage : ContentPage
                 if (await github.PublishAsync("conditions", used.Id, ConditionStore.Serialize(used), $"Update condition {used.DisplayName}") is not null)
                     changed.Add(used.DisplayName);
             var url = await github.PublishAsync("conditions", c.Id, ConditionStore.Serialize(c), $"Update condition {c.DisplayName}");
-            await page.DisplayAlert("Shared library", url is null && changed.Count == 0 ? $"\"{c.DisplayName}\" is already up to date." : $"Published \"{c.DisplayName}\".", "OK");
+            await page.DisplayAlertAsync("Shared library", url is null && changed.Count == 0 ? $"\"{c.DisplayName}\" is already up to date." : $"Published \"{c.DisplayName}\".", "OK");
         }
-        catch (Exception ex) { await page.DisplayAlert("Couldn't publish", ex.Message, "OK"); }
+        catch (Exception ex) { await page.DisplayAlertAsync("Couldn't publish", ex.Message, "OK"); }
     }
 
     private static Page Host => Application.Current!.Windows[0].Page!;
@@ -218,10 +218,10 @@ public sealed class LibraryPage : ContentPage
         var page = Host;
         if (github.SignedInAs is null)
         {
-            await page.DisplayAlert("Connect GitHub", "Publishing needs GitHub access to the library. Open Templates → Shared library → Library settings and connect GitHub (takes a minute, once).", "OK");
+            await page.DisplayAlertAsync("Connect GitHub", "Publishing needs GitHub access to the library. Open Templates → Shared library → Library settings and connect GitHub (takes a minute, once).", "OK");
             return false;
         }
-        return await page.DisplayAlert("Publish to the shared library?",
+        return await page.DisplayAlertAsync("Publish to the shared library?",
             $"This writes it to {github.WebUrl}. If that repository is public, anyone can see it.", "Publish", "Cancel");
     }
 }

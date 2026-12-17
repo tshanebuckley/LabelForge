@@ -18,7 +18,7 @@ $env:LF_STORE_PASS = $p['password']
 $out = Join-Path $env:TEMP 'labelforge-release'
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Building LabelForge $name (code $code)... this takes a few minutes." -ForegroundColor Cyan
-& dotnet publish (Join-Path $repo 'src\LabelForge.App\LabelForge.App.csproj') -c Release -f net9.0-android `
+& dotnet publish (Join-Path $repo 'src\LabelForge.App\LabelForge.App.csproj') -c Release -f net10.0-android `
     "-p:LabelForgeTarget=android" "-p:AndroidSdkDirectory=$sdk" "-p:JavaSdkDirectory=$($jdk.FullName)" `
     "-p:ApplicationDisplayVersion=$name" "-p:ApplicationVersion=$code" `
     "-p:AndroidKeyStore=true" "-p:AndroidSigningKeyStore=$($p['keystore'])" "-p:AndroidSigningKeyAlias=$($p['alias'])" `

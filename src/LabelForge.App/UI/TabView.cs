@@ -19,15 +19,15 @@ public abstract class TabView : ContentView
 
     public new INavigation Navigation => Host.Navigation;
 
-    protected Task<bool> DisplayAlert(string title, string message, string accept, string cancel) =>
-        Host.DisplayAlert(title, message, accept, cancel);
+    protected Task<bool> DisplayAlertAsync(string title, string message, string accept, string cancel) =>
+        Host.DisplayAlertAsync(title, message, accept, cancel);
 
-    protected Task DisplayAlert(string title, string message, string cancel) =>
-        Host.DisplayAlert(title, message, cancel);
+    protected Task DisplayAlertAsync(string title, string message, string cancel) =>
+        Host.DisplayAlertAsync(title, message, cancel);
 
     protected Task<string> DisplayPromptAsync(string title, string message, string accept = "OK", string cancel = "Cancel", string? initialValue = null) =>
         Host.DisplayPromptAsync(title, message, accept, cancel, initialValue: initialValue ?? "");
 
-    protected Task<string> DisplayActionSheet(string title, string cancel, string? destruction, params string[] buttons) =>
-        Host.DisplayActionSheet(title, cancel, destruction, buttons);
+    protected Task<string> DisplayActionSheetAsync(string title, string cancel, string? destruction, params string[] buttons) =>
+        Host.DisplayActionSheetAsync(title, cancel, destruction, buttons);
 }

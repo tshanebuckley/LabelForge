@@ -24,7 +24,7 @@ public sealed class ConditionsPage : TabView
         var restore = Theme.TextButton("Restore built-ins", Theme.Icons.Restore);
         restore.Clicked += async (_, _) =>
         {
-            if (!await DisplayAlert("Restore built-in conditions?",
+            if (!await DisplayAlertAsync("Restore built-in conditions?",
                     "Resets the built-in conditions (Antibody stain, Section, Staining panel, Cell line, Organoid type, Organoid age) to their original values. Your other conditions are kept.",
                     "Restore", "Cancel")) return;
             _repo.RestoreBuiltIns(overwrite: true);
@@ -124,7 +124,7 @@ public sealed class ConditionsPage : TabView
             {
                 var msg = usedBy.Count == 0 ? $"Delete '{c.DisplayName}'?"
                     : $"'{c.DisplayName}' is used by {string.Join(", ", usedBy)}. Those templates will show an error until you restore or recreate it. Delete anyway?";
-                if (await DisplayAlert("Delete condition?", msg, "Delete", "Cancel")) _repo.Delete(c.Id);
+                if (await DisplayAlertAsync("Delete condition?", msg, "Delete", "Cancel")) _repo.Delete(c.Id);
             };
 
             // Title on its own line, buttons under it: long names never get squeezed.

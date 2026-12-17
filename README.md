@@ -49,14 +49,14 @@ GloDroid is a community Android port. Before building anything, confirm the two 
 
 ## Build and install
 
-Needs the .NET 9 SDK, the MAUI Android workload, a JDK 17 and the Android SDK (Visual Studio or VS Code with the
+Needs the .NET 10 SDK, the MAUI Android workload, a JDK 17 and the Android SDK (Visual Studio or VS Code with the
 .NET MAUI extension installs these).
 
 ```bash
 dotnet workload install maui-android
 dotnet run --project tests/LabelForge.Core.Tests     # 17 core tests, no device needed
-dotnet build src/LabelForge.App -f net9.0-android -c Release
-adb install -r src/LabelForge.App/bin/Release/net9.0-android/android-arm64/org.labelforge.brady-Signed.apk
+dotnet build src/LabelForge.App -f net10.0-android -c Release
+adb install -r src/LabelForge.App/bin/Release/net10.0-android/android-arm64/org.labelforge.brady-Signed.apk
 ```
 
 The first build downloads `BradyCorp.Maui.SDK` 3.4.2, SkiaSharp and QRCoder from NuGet.
@@ -66,8 +66,9 @@ The first build downloads `BradyCorp.Maui.SDK` 3.4.2, SkiaSharp and QRCoder from
 - **Core logic:** 17 tests pass (`tests/LabelForge.Core.Tests`).
 - **Rendering:** `tests/LabelForge.Render.Tests` runs the app's real SkiaSharp renderer and checks that each strip is
   the exact pixel size for 300 dpi and pure black and white. QR codes were decoded back to their data.
-- **App code:** every file compiles with zero errors and zero warnings in all three variants: Android (Android 35
-  refs, MAUI 9.0.120, `BradyCorp.Maui.SDK` 3.4.2), Windows (Windows App SDK 1.7) and generic. Brady calls were
+- **App code:** every file compiles with zero errors and zero warnings for Android (Android 36
+  refs, MAUI 10.0.130, `BradyCorp.Maui.SDK` 3.4.2, `LabLink.Maui` 0.1.1) and for the shared code; the Windows variant
+  (Windows App SDK) was last compile-checked on .NET 9. Brady calls were
   checked against the package's own assemblies and XML docs. The job builder shared by the printer and the
   simulator was run here, and it produces the expected images and `PrintAsync` sizes.
 - **Not yet done:** the full `dotnet build` (XAML, resources, APK packaging), which needs the MAUI workload;
@@ -91,7 +92,7 @@ on Android and iOS. Everything except Bluetooth works: generated forms, live pre
 shortcuts and the two-pane layout on a big screen.
 
 ```powershell
-dotnet run --project src/LabelForge.App -f net9.0-windows10.0.19041.0
+dotnet run --project src/LabelForge.App -f net10.0-windows10.0.19041.0
 ```
 
 (or pick the "Windows Machine" target in Visual Studio and press F5). On the Printer tab: Find printer, Connect, and
@@ -287,7 +288,7 @@ LabelForge speaks [lablink](https://github.com/tshanebuckley/lablink): a short-l
 
 The message is YAML: the label's template (`labelforge_template`) and every detail on the label, each with a comment saying what it means (its name on the label, what it is, units, "a date" …), taken from the template and the condition library. Numbers and yes/no become numbers and true/false; the rest is text. LabelForge sends the kind `labelforge.label` if the program accepts it, otherwise the program's metadata kind. A link ends when either side is done, after a minute without messages, or when the desktop code expires (5 minutes unless the program sets otherwise); a link carries at most 32 labels.
 
-The lablink package isn't on nuget.org: `packages/LabLink.<version>.nupkg` (from a lablink release) is used through `nuget.config`. LabelForge compiles lablink's Android Bluetooth side itself (`Services/LabLinkSender.cs`, adapted from `LabLink.Maui`, which targets .NET 10).
+LabelForge uses lablink's own packages: `LabLink.Maui` (the phone's Bluetooth side, built for .NET 10, which is why LabelForge targets `net10.0-android`) and the `LabLink` core it brings along. They aren't on nuget.org, so the two `.nupkg` files from a lablink release sit in `packages/` and `nuget.config` points there. To update lablink, replace both files and change the `LabLink.Maui` version in `LabelForge.App.csproj`.
 
 ## About tab
 

@@ -7,7 +7,7 @@ rem  Everything is also written to build-windows.log (Claude reads it).
 rem ============================================================================
 cd /d "%~dp0"
 set LOG=%~dp0build-windows.log
-set TFM=net9.0-windows10.0.19041.0
+set TFM=net10.0-windows10.0.19041.0
 
 rem Workload installs need admin rights: re-launch elevated (Windows shows a UAC prompt).
 net session >nul 2>&1
@@ -21,9 +21,9 @@ echo LabelForge Windows build - %DATE% %TIME% > "%LOG%"
 call :step "Windows version" cmd /c ver
 call :step "Existing .NET SDKs" dotnet --list-sdks
 
-dotnet --list-sdks 2>nul | findstr /b "9." >nul
+dotnet --list-sdks 2>nul | findstr /b "10." >nul
 if errorlevel 1 (
-  call :step "Installing .NET 9 SDK with winget" winget install --id Microsoft.DotNet.SDK.9 -e --silent --accept-source-agreements --accept-package-agreements
+  call :step "Installing .NET 10 SDK with winget" winget install --id Microsoft.DotNet.SDK.10 -e --silent --accept-source-agreements --accept-package-agreements
   set "PATH=%ProgramFiles%\dotnet;%PATH%"
 )
 call :step ".NET SDKs now" dotnet --list-sdks

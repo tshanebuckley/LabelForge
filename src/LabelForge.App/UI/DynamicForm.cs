@@ -108,7 +108,7 @@ public sealed class DynamicForm : VerticalStackLayout
             case FieldTypes.Date:
             {
                 var d = new DatePicker { Date = Values[f.Key] as DateTime? ?? DateTime.Today, Format = "yyyy-MM-dd" };
-                d.DateSelected += (_, a) => { Values[f.Key] = a.NewDate.Date; Changed?.Invoke(); };
+                d.DateSelected += (_, a) => { if (a.NewDate is { } nd) Values[f.Key] = nd.Date; Changed?.Invoke(); };
                 var today = Theme.TextButton("Today");
                 today.Clicked += (_, _) => d.Date = DateTime.Today;
                 return new HorizontalStackLayout { Spacing = 8, Children = { d, today } };

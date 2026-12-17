@@ -195,7 +195,7 @@ public sealed class RecordForm : FlexLayout
             var page = Application.Current?.Windows.FirstOrDefault()?.Page;
             if (page is null) return;
             var shown = f.Options.Select(o => isNumber ? ConditionDef.PrefixedPublic(o.Value, f.Prefix) : o.Value).ToArray();
-            var choice = await page.DisplayActionSheet(f.DisplayLabel, "Cancel", null, shown);
+            var choice = await page.DisplayActionSheetAsync(f.DisplayLabel, "Cancel", null, shown);
             var i = Array.IndexOf(shown, choice);
             if (i >= 0) entry.Text = f.Options[i].Value;
         };

@@ -263,7 +263,7 @@ public sealed class ScanPage : ContentPage
         if (original is null) return null;
         var scale = Math.Min(1.0, 2400.0 / Math.Max(original.Width, original.Height));
         using var bmp = scale < 1
-            ? original.Resize(new SkiaSharp.SKImageInfo((int)(original.Width * scale), (int)(original.Height * scale), SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Premul), SkiaSharp.SKFilterQuality.Medium)
+            ? original.Resize(new SkiaSharp.SKImageInfo((int)(original.Width * scale), (int)(original.Height * scale), SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Premul), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Linear, SkiaSharp.SKMipmapMode.Linear))
             : original.Copy(SkiaSharp.SKColorType.Rgba8888);
         if (bmp is null) return null;
         var source = new ZXing.RGBLuminanceSource(bmp.Bytes, bmp.Width, bmp.Height, ZXing.RGBLuminanceSource.BitmapFormat.RGBA32);
@@ -337,7 +337,7 @@ public sealed class ScanPage : ContentPage
     {
         var problem = await Link.StartAsync(code);
         UpdateLink();
-        if (problem is not null) await DisplayAlert("Couldn't link", problem, "OK");
+        if (problem is not null) await DisplayAlertAsync("Couldn't link", problem, "OK");
         StartScanning();
     }
 

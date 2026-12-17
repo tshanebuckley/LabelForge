@@ -184,7 +184,7 @@ public sealed class RunsPage : ContentPage
             await Navigation.PopModalAsync(animated: false);
             await OpenAfterCloseAsync(run);
         }
-        catch (Exception ex) { await DisplayAlert("Couldn't open that file", ex.Message, "OK"); }
+        catch (Exception ex) { await DisplayAlertAsync("Couldn't open that file", ex.Message, "OK"); }
     }
 
     /// <summary>This screen is closed by now, so a problem is shown on the main window.</summary>
@@ -194,7 +194,7 @@ public sealed class RunsPage : ContentPage
         catch (Exception ex)
         {
             if (Application.Current?.Windows.FirstOrDefault()?.Page is { } main)
-                await main.DisplayAlert("Couldn't open the run", ex.Message, "OK");
+                await main.DisplayAlertAsync("Couldn't open the run", ex.Message, "OK");
         }
     }
 
@@ -218,7 +218,7 @@ public sealed class RunsPage : ContentPage
             catch (Exception ex)
             {
                 open.IsEnabled = true;
-                await DisplayAlert("Couldn't open the run", ex.Message, "OK");
+                await DisplayAlertAsync("Couldn't open the run", ex.Message, "OK");
                 return;
             }
             await Navigation.PopModalAsync(animated: false);
@@ -253,12 +253,12 @@ public sealed class RunsPage : ContentPage
         const string both = "Delete here and the copy";
         string? choice;
         if (e.CopyDescription is null)
-            choice = await DisplayAlert($"Delete \"{e.Name}\"?", "It's removed from this phone and can't be restored.", "Delete", "Cancel") ? phone : null;
+            choice = await DisplayAlertAsync($"Delete \"{e.Name}\"?", "It's removed from this phone and can't be restored.", "Delete", "Cancel") ? phone : null;
         else
-            choice = await DisplayActionSheet($"Delete \"{e.Name}\"? (copy: {e.CopyDescription})", "Cancel", null, phone, both);
+            choice = await DisplayActionSheetAsync($"Delete \"{e.Name}\"? (copy: {e.CopyDescription})", "Cancel", null, phone, both);
         if (choice is null or "Cancel") return;
         if (choice == both && !await _runs.DeleteCopyAsync(e))
-            await DisplayAlert("Copy not deleted", $"{e.CopyDescription} doesn't let other apps delete files. Delete it there (for example in the Drive app).", "OK");
+            await DisplayAlertAsync("Copy not deleted", $"{e.CopyDescription} doesn't let other apps delete files. Delete it there (for example in the Drive app).", "OK");
         _runs.DeleteFromPhone(e);
         Refresh();
     }
