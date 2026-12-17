@@ -47,6 +47,7 @@ public static class Theme
         public const string History = "\ue889", Login = "\uea77", Logout = "\ue9ba", Download = "\uf090", Public = "\ue80b", OpenInNew = "\ue89e";
         public const string More = "\ue5d4", NewTemplate = "\ue02e", Json = "\uead3", Settings = "\ue8b8";
         public const string Restore = "", Bluetooth = "", LinkOff = "", Warning = "";
+        public const string Link = "\ue157", Send = "\ue163", Code = "\ue86f";
         public const string Error = "", Check = "", Tune = "", Search = "";
         public const string Up = "", Down = "", Info = "", Paste = "", Label = "";
         public const string Science = "", List = "", Ruler = "";

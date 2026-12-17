@@ -23,6 +23,10 @@ public sealed class ScanPage : ContentPage
     private readonly Button _again, _copy, _torch;
     private readonly Grid _cameraBox;
     private string _lastText = "";
+    private readonly Label _title = new Label { Text = "Scan a label", FontSize = 18, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurface);
+    // lablink: the link to a desktop program (started by scanning its code), shown above the camera.
+    private readonly ContentView _linkHost = new() { Margin = new Thickness(16, 4, 16, 0) };
+    private static LinkService Link => LinkService.Current;
 
     public ScanPage(TemplateRepository templates, ConditionRepository conditions, GitHubLibraryService github)
     {
@@ -50,7 +54,7 @@ public sealed class ScanPage : ContentPage
             Padding = new Thickness(4, 4, 4, 0),
         };
         top.Add(close, 0, 0);
-        top.Add(new Label { Text = "Scan a label", FontSize = 18, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurface), 1, 0);
+        top.Add(_title, 1, 0);
         top.Add(_torch, 2, 0);
 
         // Square-ish camera area with a frame to aim with.
@@ -109,11 +113,12 @@ public sealed class ScanPage : ContentPage
             Children = { new BoxView { HeightRequest = 1, Margin = new Thickness(-16, -8, -16, 4) }.Bg(Theme.OutlineVariant), _hint, _zoomRow, photo },
         }.Bg(Theme.Surface);
 
-        var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+        var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
         root.Add(top, 0, 0);
-        root.Add(_cameraBox, 0, 1);
-        root.Add(new ScrollView { Content = body }, 0, 2);
-        root.Add(_footer, 0, 3);
+        root.Add(_linkHost, 0, 1);
+        root.Add(_cameraBox, 0, 2);
+        root.Add(new ScrollView { Content = body }, 0, 3);
+        root.Add(_footer, 0, 4);
         Content = root;
     }
 
@@ -121,6 +126,8 @@ public sealed class ScanPage : ContentPage
     {
         base.OnAppearing();
         Shortcuts.Handler += OnShortcut;
+        Link.Changed += UpdateLink;
+        UpdateLink();
         var status = await Permissions.CheckStatusAsync<Permissions.Camera>();
         if (status != PermissionStatus.Granted) status = await Permissions.RequestAsync<Permissions.Camera>();
         if (status != PermissionStatus.Granted)
@@ -136,6 +143,7 @@ public sealed class ScanPage : ContentPage
     protected override void OnDisappearing()
     {
         Shortcuts.Handler -= OnShortcut;
+        Link.Changed -= UpdateLink;
         _camera.IsDetecting = false;
         _camera.IsTorchOn = false;
         _focusTimer?.Stop();
@@ -276,6 +284,7 @@ public sealed class ScanPage : ContentPage
         _cameraBox.IsVisible = true;
         _footer.IsVisible = _zoomRow.IsVisible = true;
         _again.IsVisible = _copy.IsVisible = false;
+        _again.Text = "Scan another";
         _copy.Text = "Copy text";
         _camera.IsDetecting = true;
         StartFocusLoop();
@@ -294,8 +303,100 @@ public sealed class ScanPage : ContentPage
         });
     }
 
+    // ------------------------------------------------ lablink
+
+    /// <summary>The link card above the camera: what the link is doing, and a way to end it.</summary>
+    private void UpdateLink()
+    {
+        _title.Text = Link.IsActive && Link.App.Length > 0 ? $"Scan a label for {Link.App}" : "Scan a label";
+        if (Link.Phase == LinkPhase.None && Link.Status.Length == 0) { _linkHost.Content = null; return; }
+        var (icon, color) = Link.Phase switch
+        {
+            LinkPhase.Connected or LinkPhase.Sending => (Theme.Icons.Link, Theme.Primary),
+            LinkPhase.Waiting => (Theme.Icons.Bluetooth, Theme.OnSurfaceVariant),
+            _ => (Theme.Icons.LinkOff, Theme.OnSurfaceVariant),
+        };
+        var head = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
+        head.Add(new Label { Text = icon, FontFamily = Theme.IconFont, FontSize = 20, VerticalOptions = LayoutOptions.Center }.Fg(color), 0, 0);
+        var lines = new VerticalStackLayout { Spacing = 0, VerticalOptions = LayoutOptions.Center };
+        lines.Add(new Label { Text = Link.Status, FontSize = 14, LineBreakMode = LineBreakMode.WordWrap }.Fg(Theme.OnSurface));
+        if (Link.Phase is LinkPhase.Connected or LinkPhase.Sending)
+            lines.Add(Theme.Secondary($"Scan a label, then \"Send to {Link.App}\". Sent: {Link.Sent}. Code valid until {Link.Expires.ToLocalTime():HH:mm}.", 12));
+        else if (Link.Phase == LinkPhase.Waiting)
+            lines.Add(Theme.Secondary($"The desktop connects over Bluetooth. Code valid until {Link.Expires.ToLocalTime():HH:mm}.", 12));
+        head.Add(lines, 1, 0);
+        var end = Theme.TextButton(Link.IsActive ? "Unlink" : "OK", null);
+        end.Clicked += (_, _) => { if (Link.IsActive) Link.Close(); else { Link.Close(); _linkHost.Content = null; } };
+        head.Add(end, 2, 0);
+        _linkHost.Content = new Border { Padding = new Thickness(12, 6), StrokeThickness = 1, Content = head }
+            .WithStroke(Link.Phase is LinkPhase.Connected or LinkPhase.Sending ? Theme.Primary : Theme.OutlineVariant);
+    }
+
+    /// <summary>A desktop program's lablink code was scanned: link to it, then go on scanning labels.</summary>
+    private async Task StartLinkAsync(string code)
+    {
+        var problem = await Link.StartAsync(code);
+        UpdateLink();
+        if (problem is not null) await DisplayAlert("Couldn't link", problem, "OK");
+        StartScanning();
+    }
+
+    /// <summary>Under a scanned label's details while linked: send them to the desktop program.</summary>
+    private View SendPanel(QrData data, LabelSchema? schema)
+    {
+        var lib = _conditions.Library;
+        var send = Theme.FilledButton($"Send to {Link.App}", Theme.Icons.Send);
+        send.HorizontalOptions = LayoutOptions.Start;
+        var outcome = new Label { FontSize = 14, LineBreakMode = LineBreakMode.WordWrap, IsVisible = false };
+        var yaml = new Label { FontFamily = "monospace", FontSize = 12, LineBreakMode = LineBreakMode.WordWrap, IsVisible = false }.Fg(Theme.OnSurface);
+        var showYaml = Theme.TextButton("Show the message (YAML)", Theme.Icons.Code);
+        showYaml.HorizontalOptions = LayoutOptions.Start;
+        showYaml.Clicked += (_, _) =>
+        {
+            yaml.IsVisible = !yaml.IsVisible;
+            if (yaml.IsVisible) yaml.Text = Link.Message(data, schema, lib);
+            showYaml.Text = yaml.IsVisible ? "Hide the message" : "Show the message (YAML)";
+        };
+        void Refresh()
+        {
+            send.IsEnabled = Link.CanSend;
+            if (Link.Phase == LinkPhase.Waiting) send.Text = $"Waiting for {Link.App} to connect…";
+            else if (Link.Phase == LinkPhase.Connected) send.Text = $"Send to {Link.App}";
+        }
+        Refresh();
+        Link.Changed += Refresh;
+        send.Unloaded += (_, _) => Link.Changed -= Refresh;
+        send.Clicked += async (_, _) =>
+        {
+            send.IsEnabled = false;
+            send.Text = "Sending…";
+            var (accepted, note) = await Link.SendAsync(data, schema, lib);
+            outcome.IsVisible = true;
+            outcome.Text = (accepted ? "✓ " + Link.App + " accepted it" : "✗ Not accepted") + (note.Length > 0 ? ": " + note : ".");
+            outcome.Fg(accepted ? Theme.Primary : Theme.Error);
+            if (accepted)
+            {
+                send.IsVisible = false;
+                _again.Text = "Scan the next label";
+            }
+            else Refresh();
+        };
+        return Theme.Card(new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                Theme.Secondary($"Linked to {Link.App}: sends these details as \"{Link.Kind}\", each with what it means."),
+                send, outcome, showYaml, yaml,
+            },
+        });
+    }
+
     private void Show(string text)
     {
+        // A desktop program's lablink code: link to it instead of showing the text.
+        if (LinkService.IsLinkCode(text)) { _ = StartLinkAsync(text); return; }
+
         _lastText = text;
         _result.Clear();
         _cameraBox.IsVisible = false; // room for the details; "Scan another" brings the camera back
@@ -395,6 +496,7 @@ public sealed class ScanPage : ContentPage
             });
         }
         _result.Add(Theme.Secondary(schema is null ? $"Template: {data.TemplateId} (not on this phone)" : $"Template: {schema.Name}"));
+        if (Link.IsActive) _result.Add(SendPanel(data, schema)); // linked: sending comes first, the details below
         _result.Add(Theme.Card(rows));
     }
 }

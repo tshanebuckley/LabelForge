@@ -28,8 +28,12 @@ public sealed class LabelViewerPage : ContentPage
         private ImageSource? _image;
         private ImageSource? _shown;
         private string _caption = "";
-        public Item(int number, LabelLayout label, int strip, Strip stripObj, Func<byte[]> render)
-        { Number = number; Label = label; Strip = strip; StripObj = stripObj; _render = render; }
+        public Item(int number, LabelLayout label, int strip, Strip stripObj, double offsetMm, Func<byte[]> render)
+        { Number = number; Label = label; Strip = strip; StripObj = stripObj; OffsetMm = offsetMm; _render = render; }
+        /// <summary>Where this label starts in its strip.</summary>
+        public double OffsetMm { get; }
+        private byte[]? _bradyCut;
+        private byte[]? _bradyFrom;
         public int Number { get; }
         public int Strip { get; }
         public Strip StripObj { get; }
@@ -51,28 +55,74 @@ public sealed class LabelViewerPage : ContentPage
 
         public void ShowBradyLoading() { Shown = null; Caption = "Brady Printer Preview · asking Brady's software…"; }
 
-        public void ShowBrady(byte[]? png, string labels)
+        /// <summary>
+        /// This label's stretch of Brady's preview of the whole strip (the print job), at the same scale as
+        /// LabelForge's own view: swiping walks along Brady's preview label by label.
+        /// </summary>
+        public void ShowBrady(byte[]? stripPng, int rotation, double? bandMm)
         {
+            if (stripPng is not null && !ReferenceEquals(stripPng, _bradyFrom))
+            {
+                _bradyFrom = stripPng;
+                _bradyCut = CutLabel(stripPng, rotation, OffsetMm, Label.LengthMm, StripObj.LengthMm, StripObj.WidthMm, bandMm);
+            }
+            var png = stripPng is null ? null : _bradyCut;
             Shown = png is null ? null : ImageSource.FromStream(() => new MemoryStream(png));
-            Caption = png is null
+            Caption = stripPng is null
                 ? "Brady Printer Preview · Brady's software gave no preview (see Printer → Connection log)"
-                : $"Brady Printer Preview · strip {Strip} ({labels}) as Brady's software will print it";
+                : $"Brady Printer Preview · label {Number}, as Brady's software will print it (strip {Strip})";
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
         private void Changed(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
+    /// <summary>
+    /// Cuts one label out of Brady's preview of its strip: turns the preview back to reading direction, takes the
+    /// label's share of the length and pads the height back to the whole tape (the printer only prints the middle
+    /// band), so it lines up with LabelForge's view of the same label. The whole preview if it can't be read.
+    /// </summary>
+    private static byte[] CutLabel(byte[] stripPng, int rotation, double offsetMm, double lengthMm, double stripMm, double tapeMm, double? bandMm)
+    {
+        try
+        {
+            using var decoded = SkiaSharp.SKBitmap.Decode(stripPng);
+            if (decoded is null) return stripPng;
+            using var upright = StripRenderer.Rotate(decoded, (360 - rotation) % 360);
+            var x0 = (int)Math.Floor(Math.Clamp(offsetMm / stripMm, 0, 1) * upright.Width);
+            var x1 = (int)Math.Ceiling(Math.Clamp((offsetMm + lengthMm) / stripMm, 0, 1) * upright.Width);
+            var w = Math.Max(1, x1 - x0);
+            var band = bandMm is double b && b > 0 && b < tapeMm ? b : tapeMm;
+            var h = (int)Math.Round(upright.Height * tapeMm / band);
+            var top = (h - upright.Height) / 2;
+            using var cut = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(w, h, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Premul));
+            using (var canvas = new SkiaSharp.SKCanvas(cut))
+            {
+                canvas.Clear(SkiaSharp.SKColors.White);
+                canvas.DrawBitmap(upright, new SkiaSharp.SKRect(x0, 0, x0 + w, upright.Height), new SkiaSharp.SKRect(0, top, w, top + upright.Height));
+            }
+            return StripRenderer.ToPng(cut);
+        }
+        catch { return stripPng; }
+    }
+
     private readonly Func<Strip, Task<byte[]?>>? _bradyPreview;
+    private readonly int _bradyRotation;
+    private readonly double? _bradyBandMm;
     private readonly Dictionary<Strip, byte[]?> _bradyCache = new();
     private readonly Button _mode = Theme.Tonal("", null);
     private bool _brady;
     private bool _loading, _loadAgain;
 
     /// <param name="bradyPreview">Brady's preview of a strip as it would be sent; null when the printer isn't connected.</param>
-    public LabelViewerPage(PrintPlan plan, StripRenderer renderer, int startIndex, Func<Strip, Task<byte[]?>>? bradyPreview = null)
+    /// <param name="rotation">How the strip pictures are turned for the printer (to turn Brady's preview back).</param>
+    /// <param name="bandMm">The width the printer prints across the tape, if less than the tape.</param>
+    public LabelViewerPage(PrintPlan plan, StripRenderer renderer, int startIndex, Func<Strip, Task<byte[]?>>? bradyPreview = null,
+                           int rotation = 0, double? bandMm = null)
     {
         _bradyPreview = bradyPreview;
+        _bradyRotation = rotation;
+        _bradyBandMm = bandMm;
         _brady = bradyPreview is not null;
         Title = "Labels";
         this.Bg(Theme.Background);
@@ -82,10 +132,10 @@ public sealed class LabelViewerPage : ContentPage
         _items = new List<Item>();
         var n = 0;
         for (var s = 0; s < plan.Strips.Count; s++)
-            foreach (var (label, _) in plan.Strips[s].Labels)
+            foreach (var (label, offset) in plan.Strips[s].Labels)
             {
                 var l = label;
-                _items.Add(new Item(++n, l, s + 1, plan.Strips[s], () =>
+                _items.Add(new Item(++n, l, s + 1, plan.Strips[s], offset, () =>
                 {
                     // One label at high resolution; any cut-off text is shown in red past the label's end.
                     using var bmp = renderer.RenderWithOverflow(l, ViewerDpi);
@@ -206,7 +256,7 @@ public sealed class LabelViewerPage : ContentPage
         foreach (var item in _items)
         {
             if (!_brady) item.ShowOurs();
-            else if (_bradyCache.TryGetValue(item.StripObj, out var png)) item.ShowBrady(png, LabelRange(item.StripObj));
+            else if (_bradyCache.TryGetValue(item.StripObj, out var png)) item.ShowBrady(png, _bradyRotation, _bradyBandMm);
             else item.ShowBradyLoading();
         }
         _ = LoadCurrentAsync();
@@ -229,19 +279,12 @@ public sealed class LabelViewerPage : ContentPage
                 try { png = await _bradyPreview(item.StripObj); } catch { png = null; }
                 _bradyCache[item.StripObj] = png;
                 if (!_brady) continue;
-                foreach (var it in _items.Where(x => x.StripObj == item.StripObj)) it.ShowBrady(png, LabelRange(item.StripObj));
+                foreach (var it in _items.Where(x => x.StripObj == item.StripObj)) it.ShowBrady(png, _bradyRotation, _bradyBandMm);
             } while (_loadAgain && _brady);
         }
         finally { _loading = false; }
     }
 
-    /// <summary>"labels 4–6": the viewer's own numbers for the labels on this strip (as shown at the bottom).</summary>
-    private string LabelRange(Strip strip)
-    {
-        var numbers = _items.Where(i => i.StripObj == strip).Select(i => i.Number).ToList();
-        if (numbers.Count == 0) return "";
-        return numbers.Count == 1 ? $"label {numbers[0]}" : $"labels {numbers.Min()}–{numbers.Max()}";
-    }
 
     private void UpdatePosition()
     {

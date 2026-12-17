@@ -941,7 +941,8 @@ public sealed class JobPage : TabView
         var index = start is null ? 0 : Math.Max(0, ordered.IndexOf(start));
         // Brady's preview needs the real printer; never while this screen is sending a job.
         Func<Strip, Task<byte[]?>>? brady = _printer.IsConnected && _printer is not SimulatedPrinterService && !_busy ? BradyPreviewAsync : null;
-        await Navigation.PushModalAsync(new LabelViewerPage(_plan, _renderer, index, brady), animated: false);
+        await Navigation.PushModalAsync(new LabelViewerPage(_plan, _renderer, index, brady,
+            PrintJobBuilder.Rotation(_settings.RotationDegrees), _printer.PrintableWidthMm), animated: false);
     }
 
     private static View Stat(string value, string caption) =>

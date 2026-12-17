@@ -274,7 +274,20 @@ Instead of all the details, a QR code can hold a short link: *Print → Text & m
 
 ## Brady Printer Preview on the Print screen
 
-Tap a label in the Print screen's preview to look through the labels one at a time. With the printer connected, the viewer opens on the **Brady Printer Preview**: what Brady's printer software says it will print, made from exactly the image that would be sent (printer resolution, turn, image coding) for the strip the label is on. The button at the top switches to **LabelForge's preview** (cut-off text in red) and back. Without a printer, the viewer shows LabelForge's preview.
+Tap a label in the Print screen's preview to look through the labels one at a time. With the printer connected, the viewer opens on the **Brady Printer Preview**: Brady's own preview of the whole print job, shown label by label at the same scale as LabelForge's view, so swiping or the arrows walk along Brady's preview. The button at the top switches to **LabelForge's preview** (cut-off text in red) and back. Without a printer, the viewer shows LabelForge's preview.
+
+## Sending label details to a desktop program (lablink)
+
+LabelForge speaks [lablink](https://github.com/tshanebuckley/lablink): a short-lived, encrypted Bluetooth link from the phone to a desktop program, opened by a QR code, so what's on a slide's label can be stored with the images taken of it.
+
+1. The desktop program shows a lablink QR code.
+2. In LabelForge, tap **Scan** and scan that code. LabelForge asks for the *Nearby devices* permission the first time, then waits for the program to connect (a card above the camera says so). Keep the scan screen open.
+3. When the card says **Linked to …**, scan a label's QR code (all details or a link to its page). Its details show with **Send to …** on top; **Show the message (YAML)** shows exactly what will be sent.
+4. The program answers *accepted* or *not accepted*, with a note (e.g. which image it was stored with). **Scan the next label** carries on; **Unlink** ends the link.
+
+The message is YAML: the label's template (`labelforge_template`) and every detail on the label, each with a comment saying what it means (its name on the label, what it is, units, "a date" …), taken from the template and the condition library. Numbers and yes/no become numbers and true/false; the rest is text. LabelForge sends the kind `labelforge.label` if the program accepts it, otherwise the program's metadata kind. A link ends when either side is done, after a minute without messages, or when the desktop code expires (5 minutes unless the program sets otherwise); a link carries at most 32 labels.
+
+The lablink package isn't on nuget.org: `packages/LabLink.<version>.nupkg` (from a lablink release) is used through `nuget.config`. LabelForge compiles lablink's Android Bluetooth side itself (`Services/LabLinkSender.cs`, adapted from `LabLink.Maui`, which targets .NET 10).
 
 ## About tab
 

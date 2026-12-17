@@ -69,6 +69,8 @@
     <PackageReference Include="BradyCorp.Maui.SDK" Version="3.4.2" Condition="$(TargetFramework.Contains('-android'))" />
     <!-- In-app QR reader (camera), so label QR codes open as text instead of a web search. -->
     <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.6.0" Condition="$(TargetFramework.Contains('-android'))" />
+    <!-- lablink: sends scanned label details to a desktop program over Bluetooth LE (packages/, see nuget.config). -->
+    <PackageReference Include="LabLink" Version="0.1.1" Condition="$(TargetFramework.Contains('-android'))" />
     <PackageReference Include="SkiaSharp" Version="3.116.1" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>

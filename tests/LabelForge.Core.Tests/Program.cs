@@ -841,6 +841,35 @@ Test("One job: strips of different lengths share a job, in order, unpadded", () 
     True(one.EstimatedTapeMm(9) <= split.EstimatedTapeMm(9) + 1e-6, $"one job uses no more tape ({one.EstimatedTapeMm(9):0.0} vs {split.EstimatedTapeMm(9):0.0} mm)");
 });
 
+Test("lablink fields: safe names, typed values, documented from the template, a kind the receiver accepts", () =>
+{
+    Eq("date_sectioned", LinkFields.SafeName("date sectioned"));
+    Eq("_2nd", LinkFields.SafeName("2nd"));
+    Eq("a.b-c", LinkFields.SafeName("a.b-c"));
+    Eq(30L, LinkFields.Typed("30"));
+    Eq(1.5, LinkFields.Typed("1.5"));
+    Eq("001", LinkFields.Typed("001"));
+    Eq(true, LinkFields.Typed("yes"));
+    Eq("day 30", LinkFields.Typed("day 30"));
+    True(LinkFields.Typed("") is null, "empty → null");
+    Eq("labelforge.label", LinkFields.ChooseKind(new[] { "recap.metadata", "labelforge.label" }));
+    Eq("recap.metadata", LinkFields.ChooseKind(new[] { "recap.images", "recap.metadata" }));
+    Eq("x.y", LinkFields.ChooseKind(new[] { "x.y" }));
+
+    var s = Load("slide-organoid");
+    var v = Organoid(s);
+    var rec = JobExpander.Expand(s, v, today, lib).Labels[0];
+    var data = QrData.Parse(rec.AllData)!;
+    var fields = LinkFields.From(data, s, lib);
+    Eq("labelforge_template", fields[0].Name);
+    Eq(data.Entries.Count + 1, fields.Count);
+    True(fields.All(f => System.Text.RegularExpressions.Regex.IsMatch(f.Name, "^[A-Za-z_][A-Za-z0-9_.-]*$")), "lablink field names");
+    True(fields.Select(f => f.Name).Distinct().Count() == fields.Count, "unique names");
+    True(fields.All(f => f.Doc.Length > 0), "every field documented");
+    var cell = fields.First(f => f.Name == "cell_line");
+    True(cell.Doc.StartsWith("Cell line"), cell.Doc);
+});
+
 // Export display lists for visual inspection (rendered by tools/render_preview.py).
 var outDir = Path.Combine(Directory.GetCurrentDirectory(), "preview-out");
 Directory.CreateDirectory(outDir);
