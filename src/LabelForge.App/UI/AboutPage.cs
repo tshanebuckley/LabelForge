@@ -82,6 +82,24 @@ public sealed class AboutPage : TabView
         else printer.Add(Row("Printer", _printer.LastPrinterName is { } n ? $"not connected (last: {n})" : "not connected"));
         _body.Add(Section("Printer", printer.ToArray()));
 
+        // ---- lablink (desktop link)
+        var logButton = Theme.TextButton("Open the lablink log", null);
+        logButton.HorizontalOptions = LayoutOptions.Start;
+        logButton.Clicked += async (_, _) => await Navigation.PushModalAsync(new LinkLogPage(), animated: false);
+        var lastLog = LinkLog.Snapshot().LastOrDefault();
+        _body.Add(Section("Desktop link (lablink)",
+#if ANDROID
+            Row("Now", LinkService.Current.Phase switch
+            {
+                LinkPhase.Waiting => $"waiting for {LinkService.Current.App} to connect",
+                LinkPhase.Connected or LinkPhase.Sending => $"linked to {LinkService.Current.App} (sent {LinkService.Current.Sent})",
+                _ => "not linked",
+            }),
+#endif
+            Row("Last log entry", lastLog ?? "none"),
+            Theme.Secondary("Each step of linking to a desktop program and sending labels is logged, with times."),
+            logButton));
+
         // ---- library
         _body.Add(Section("Shared library",
             Row("Repository", _github.HasLibrary ? _config.LibraryRepo : "not set"),

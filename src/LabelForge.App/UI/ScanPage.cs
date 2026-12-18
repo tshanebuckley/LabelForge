@@ -127,6 +127,7 @@ public sealed class ScanPage : ContentPage
         base.OnAppearing();
         Shortcuts.Handler += OnShortcut;
         Link.Changed += UpdateLink;
+        Link.Ticked += UpdateLinkClock;
         UpdateLink();
         var status = await Permissions.CheckStatusAsync<Permissions.Camera>();
         if (status != PermissionStatus.Granted) status = await Permissions.RequestAsync<Permissions.Camera>();
@@ -144,6 +145,7 @@ public sealed class ScanPage : ContentPage
     {
         Shortcuts.Handler -= OnShortcut;
         Link.Changed -= UpdateLink;
+        Link.Ticked -= UpdateLinkClock;
         _camera.IsDetecting = false;
         _camera.IsTorchOn = false;
         _focusTimer?.Stop();
@@ -320,24 +322,68 @@ public sealed class ScanPage : ContentPage
         head.Add(new Label { Text = icon, FontFamily = Theme.IconFont, FontSize = 20, VerticalOptions = LayoutOptions.Center }.Fg(color), 0, 0);
         var lines = new VerticalStackLayout { Spacing = 0, VerticalOptions = LayoutOptions.Center };
         lines.Add(new Label { Text = Link.Status, FontSize = 14, LineBreakMode = LineBreakMode.WordWrap }.Fg(Theme.OnSurface));
-        if (Link.Phase is LinkPhase.Connected or LinkPhase.Sending)
-            lines.Add(Theme.Secondary($"Scan a label, then \"Send to {Link.App}\". Sent: {Link.Sent}. Code valid until {Link.Expires.ToLocalTime():HH:mm}.", 12));
-        else if (Link.Phase == LinkPhase.Waiting)
-            lines.Add(Theme.Secondary($"The desktop connects over Bluetooth. Code valid until {Link.Expires.ToLocalTime():HH:mm}.", 12));
+        _linkClock = null;
+        if (Link.IsActive)
+        {
+            _linkClock = Theme.Secondary("", 12);
+            lines.Add(_linkClock);
+            UpdateLinkClock();
+        }
         head.Add(lines, 1, 0);
+        var buttons = new HorizontalStackLayout { Spacing = 0, VerticalOptions = LayoutOptions.Center };
+        var log = Theme.TextButton("Log", null);
+        log.Clicked += async (_, _) => await Navigation.PushModalAsync(new LinkLogPage(), animated: false);
+        buttons.Add(log);
         var end = Theme.TextButton(Link.IsActive ? "Unlink" : "OK", null);
         end.Clicked += (_, _) => { if (Link.IsActive) Link.Close(); else { Link.Close(); _linkHost.Content = null; } };
-        head.Add(end, 2, 0);
+        buttons.Add(end);
+        head.Add(buttons, 2, 0);
         _linkHost.Content = new Border { Padding = new Thickness(12, 6), StrokeThickness = 1, Content = head }
             .WithStroke(Link.Phase is LinkPhase.Connected or LinkPhase.Sending ? Theme.Primary : Theme.OutlineVariant);
+    }
+
+    private Label? _linkClock;
+
+    /// <summary>The card's second line, every second: how long the link has been waiting or open, and what Bluetooth
+    /// sees, so a link that never connects is plain to see instead of looking like a hang.</summary>
+    private void UpdateLinkClock()
+    {
+        if (_linkClock is null || !Link.IsActive) return;
+        var now = DateTimeOffset.Now;
+        static string Span(TimeSpan t) => t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
+        var left = Link.Expires - now;
+        var code = left > TimeSpan.Zero ? $"code valid {Span(left)} more" : "code expired";
+        if (Link.Phase == LinkPhase.Waiting)
+        {
+            var bt = Link.BluetoothConnections.Count == 0
+                ? $"nothing has connected over Bluetooth yet: start the link on {Link.App} if it isn't searching"
+                : "Bluetooth connections: " + string.Join("; ", Link.BluetoothConnections) + " (the desktop is checking the code)";
+            _linkClock.Text = $"Waiting {Span(now - Link.StartedAt)} · {bt} · {code}.";
+        }
+        else
+        {
+            var open = Link.ConnectedAt is { } c ? Span(now - c) : "";
+            _linkClock.Text = $"Linked {open} · sent {Link.Sent} · {code}. Scan a slide's label, then \"Send to {Link.App}\". The link closes after a minute without messages.";
+        }
     }
 
     /// <summary>A desktop program's lablink code was scanned: link to it, then go on scanning labels.</summary>
     private async Task StartLinkAsync(string code)
     {
+        if (Link.IsCurrentCode(code))
+        {
+            // The camera still sees the desktop's code: keep the link, and look again in a moment (pointing at a label).
+            await Link.StartAsync(code); // only logs it
+            _hint.Text = $"Already linking to {Link.App}. Point the camera at a slide's label.";
+            await Task.Delay(1500);
+            StartScanning();
+            return;
+        }
         var problem = await Link.StartAsync(code);
         UpdateLink();
         if (problem is not null) await DisplayAlertAsync("Couldn't link", problem, "OK");
+        else _hint.Text = $"Desktop code read. Now point the camera at a slide's label.";
+        await Task.Delay(1500); // time to move the camera off the desktop's screen
         StartScanning();
     }
 
@@ -345,6 +391,7 @@ public sealed class ScanPage : ContentPage
     private View SendPanel(QrData data, LabelSchema? schema)
     {
         var lib = _conditions.Library;
+        LinkLog.Add($"Label scanned (template {data.TemplateId}, {data.Entries.Count} details) while the link is {Link.Phase.ToString().ToLowerInvariant()}.");
         var send = Theme.FilledButton($"Send to {Link.App}", Theme.Icons.Send);
         send.HorizontalOptions = LayoutOptions.Start;
         var outcome = new Label { FontSize = 14, LineBreakMode = LineBreakMode.WordWrap, IsVisible = false };
