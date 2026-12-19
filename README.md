@@ -277,6 +277,10 @@ Instead of all the details, a QR code can hold a short link: *Print → Text & m
 
 Tap a label in the Print screen's preview to look through the labels one at a time. With the printer connected, the viewer opens on the **Brady Printer Preview**: Brady's own preview of the whole print job, shown label by label at the same scale as LabelForge's view, so swiping or the arrows walk along Brady's preview. The button at the top switches to **LabelForge's preview** (cut-off text in red) and back. Without a printer, the viewer shows LabelForge's preview.
 
+## Handheld barcode scanner
+
+A 2D barcode scanner in keyboard mode (Bluetooth HID, or its USB / 2.4G receiver through a USB-C adapter) reads QR codes in place of the camera: with **Scan** open, pull the trigger and the code shows as if the camera had read it, a desktop's lablink code included. LabelForge gathers what the scanner types until it pauses for a quarter of a second, so codes over several lines arrive whole. Nothing is taken while a text box has focus, and only on the Scan screen. Label QR codes holding a link are plain text and always come through; for codes holding all details, the scanner must type characters like µ and ° on Android (check its output or Unicode setting).
+
 ## Sending label details to a desktop program (lablink)
 
 LabelForge speaks [lablink](https://github.com/tshanebuckley/lablink): a short-lived, encrypted Bluetooth link from the phone to a desktop program, opened by a QR code, so what's on a slide's label can be stored with the images taken of it.

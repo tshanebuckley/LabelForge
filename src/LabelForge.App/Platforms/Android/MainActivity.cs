@@ -23,6 +23,8 @@ public class MainActivity : MauiAppCompatActivity
 
     public override bool DispatchKeyEvent(KeyEvent? e)
     {
+        // A handheld barcode scanner typing a code while the Scan screen is open.
+        if (e is not null && ScannerInput.Handle(e, this)) return true;
         if (e is { Action: KeyEventActions.Down, RepeatCount: 0 })
         {
             string? cmd = e.KeyCode switch

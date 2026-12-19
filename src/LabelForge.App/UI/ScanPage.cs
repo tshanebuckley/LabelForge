@@ -85,7 +85,7 @@ public sealed class ScanPage : ContentPage
         var photo = Theme.Outlined("Take a photo instead", Theme.Icons.Scan);
         photo.Clicked += async (_, _) => await ScanFromPhotoAsync();
 
-        _hint = Theme.Secondary("Hold the label about 15–20 cm away and zoom in until the code fills the frame; tap the picture to focus. Still blurry? \"Take a photo instead\" uses your camera app, which focuses close up.");
+        _hint = Theme.Secondary("Hold the label about 15–20 cm away and zoom in until the code fills the frame; tap the picture to focus. Still blurry? \"Take a photo instead\" uses your camera app, which focuses close up. A handheld barcode scanner works too: pull its trigger while this screen is open.");
         _again = Theme.Tonal("Scan another", Theme.Icons.Scan);
         _again.Clicked += (_, _) => StartScanning();
         _copy = Theme.Outlined("Copy text", Theme.Icons.Copy);
@@ -129,6 +129,9 @@ public sealed class ScanPage : ContentPage
         Link.Changed += UpdateLink;
         Link.Ticked += UpdateLinkClock;
         UpdateLink();
+#if ANDROID
+        ScannerInput.Listen(OnScanner); // a handheld barcode scanner works here with or without the camera
+#endif
         var status = await Permissions.CheckStatusAsync<Permissions.Camera>();
         if (status != PermissionStatus.Granted) status = await Permissions.RequestAsync<Permissions.Camera>();
         if (status != PermissionStatus.Granted)
@@ -146,10 +149,21 @@ public sealed class ScanPage : ContentPage
         Shortcuts.Handler -= OnShortcut;
         Link.Changed -= UpdateLink;
         Link.Ticked -= UpdateLinkClock;
+#if ANDROID
+        ScannerInput.Stop(OnScanner);
+#endif
         _camera.IsDetecting = false;
         _camera.IsTorchOn = false;
         _focusTimer?.Stop();
         base.OnDisappearing();
+    }
+
+    /// <summary>A handheld barcode scanner (keyboard mode) read a code: the same as the camera reading it.</summary>
+    private void OnScanner(string text)
+    {
+        _camera.IsDetecting = false;
+        if (Link.IsActive) LinkLog.Add($"Barcode scanner read a code ({text.Length} characters).");
+        Show(text);
     }
 
     private bool OnShortcut(string cmd)
