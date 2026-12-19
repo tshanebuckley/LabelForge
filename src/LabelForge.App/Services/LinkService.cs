@@ -91,6 +91,9 @@ public sealed class LinkService
         BluetoothConnections = Array.Empty<string>();
         var context = Platform.CurrentActivity ?? Android.App.Application.Context;
         var sender = new AndroidSender(context, session);
+        // lablink 0.1.2 says what its Bluetooth side sees (each device that connects, subscribes or writes, and
+        // which one proved the code's key): into the link's log, so a link that doesn't come up can be read there.
+        sender.Log += line => OnMain(() => LinkLog.Add($"lablink: {line}"));
         sender.Connected += () => OnMain(() =>
         {
             if (!ReferenceEquals(_sender, sender)) return;
