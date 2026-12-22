@@ -12,6 +12,19 @@ public sealed class CloudConfig
         set => Preferences.Set("cloud.LibraryRepo", LabelForge.Core.Jobs.LibraryRepos.Normalize(value));
     }
 
+    /// <summary>The label store: where the pages QR codes link to are saved (chosen with the QR code). Until one is
+    /// chosen, the library (as before there were two).</summary>
+    public string StoreRepo
+    {
+        get => Preferences.Get("cloud.StoreRepo", "") is { Length: > 0 } r ? r : LibraryRepo;
+        set => Preferences.Set("cloud.StoreRepo", LabelForge.Core.Jobs.LibraryRepos.Normalize(value));
+    }
+    public string StoreBranch
+    {
+        get => Preferences.Get("cloud.StoreRepo", "").Length > 0 ? Preferences.Get("cloud.StoreBranch", "main") : LibraryBranch;
+        set => Preferences.Set("cloud.StoreBranch", string.IsNullOrWhiteSpace(value) ? "main" : value.Trim());
+    }
+
     /// <summary>The LabelForge libraries this phone knows (found on GitHub, made here or entered by hand), kept so
     /// the list doesn't have to be looked up every time; <see cref="LibrariesCheckedAt"/> says when GitHub was asked.</summary>
     public List<LabelForge.Core.Jobs.LibraryRepo> Libraries

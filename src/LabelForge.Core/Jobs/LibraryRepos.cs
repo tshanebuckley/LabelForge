@@ -4,18 +4,67 @@ using System.Text.RegularExpressions;
 
 namespace LabelForge.Core.Jobs;
 
-/// <summary>One GitHub repository LabelForge knows as a library (templates, conditions, label pages).</summary>
-public sealed record LibraryRepo(string FullName, bool Private, string Description, string DefaultBranch)
+/// <summary>One GitHub repository LabelForge knows as a library. <paramref name="Holds"/>: what its
+/// <see cref="LibraryFlag"/> file says it holds (comma-separated kinds), or "" when unknown (no flag read: anything).</summary>
+public sealed record LibraryRepo(string FullName, bool Private, string Description, string DefaultBranch, string Holds = "")
 {
     public string Owner => FullName.Split('/')[0];
     public string Name => FullName.Split('/') is { Length: > 1 } p ? p[1] : "";
+    /// <summary>The kinds it holds (empty: unknown).</summary>
+    public IReadOnlyList<string> Kinds => Holds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    /// <summary>True if it holds <paramref name="kind"/>, or nobody has said what it holds.</summary>
+    public bool CanHold(string kind) => Kinds.Count == 0 || Kinds.Contains(kind, StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// The file at the root of a repository that marks it as a LabelForge library and says what it holds:
+/// <code>
+/// { "labelforge": 1, "holds": ["templates", "conditions", "labels"] }
+/// </code>
+/// templates: label templates (templates/); conditions: reusable condition sets (conditions/); labels: the
+/// label pages QR codes link to (l/). One repository may hold any of them.
+/// </summary>
+public static class LibraryFlag
+{
+    public const string FileName = ".labelforge";
+    public const string Templates = "templates", Conditions = "conditions", Labels = "labels";
+    public static readonly string[] AllKinds = { Templates, Conditions, Labels };
+
+    /// <summary>What a flag file says the repository holds (comma-separated, known kinds only, in order), or null
+    /// if the text isn't a LabelForge flag. A flag without "holds" holds everything.</summary>
+    public static string? Parse(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        JsonObject? o;
+        try { o = JsonNode.Parse(text) as JsonObject; }
+        catch (JsonException) { return null; }
+        if (o is null || o["labelforge"] is null) return null;
+        if (o["holds"] is not JsonArray holds) return string.Join(",", AllKinds);
+        var named = holds.Select(h => h?.ToString().Trim().ToLowerInvariant()).ToHashSet();
+        return string.Join(",", AllKinds.Where(named.Contains));
+    }
+
+    /// <summary>The flag file for a repository holding <paramref name="kinds"/>.</summary>
+    public static string Text(IEnumerable<string> kinds) =>
+        new JsonObject
+        {
+            ["labelforge"] = 1,
+            ["holds"] = new JsonArray(AllKinds.Where(k => kinds.Contains(k, StringComparer.OrdinalIgnoreCase)).Select(k => (JsonNode)k).ToArray()),
+        }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+
+    /// <summary>How the kinds read on screen: "templates, conditions and label pages".</summary>
+    public static string Describe(IReadOnlyList<string> kinds)
+    {
+        var names = kinds.Select(k => k == Labels ? "label pages" : k).ToList();
+        return names.Count switch { 0 => "anything", 1 => names[0], _ => string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1] };
+    }
 }
 
 /// <summary>
 /// Which of a GitHub account's repositories are LabelForge libraries, the list kept on the phone (so it isn't
-/// looked up every time), and names for new libraries. A library made by LabelForge carries the topic
-/// <see cref="Topic"/> and a description starting "LabelForge library"; one made by hand is recognised by
-/// "labelforge" in its name, or because it was used as the library on this phone.
+/// looked up every time), and names for new libraries. A library is marked by its <see cref="LibraryFlag"/> file;
+/// where that can't be read (a private repository LabelForge isn't linked to), by the topic <see cref="Topic"/>,
+/// a description starting "LabelForge library" (libraries made in LabelForge), or "labelforge" in its name.
 /// </summary>
 public static class LibraryRepos
 {
@@ -30,11 +79,12 @@ public static class LibraryRepos
         || (description ?? "").StartsWith(DescriptionStart, StringComparison.OrdinalIgnoreCase)
         || (fullName.Split('/').LastOrDefault() ?? "").Contains("labelforge", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A repository from GitHub's JSON (the list or one repository), or null without a full name.</summary>
+    /// <summary>A repository from GitHub's JSON (the list or one repository), or null without a full name.
+    /// The kept list's own JSON also carries "holds".</summary>
     public static LibraryRepo? FromGitHub(JsonNode? repo) =>
         repo?["full_name"]?.ToString() is { Length: > 0 } full
             ? new LibraryRepo(full, repo["private"]?.GetValue<bool>() == true, repo["description"]?.ToString() ?? "",
-                repo["default_branch"]?.ToString() is { Length: > 0 } b ? b : "main")
+                repo["default_branch"]?.ToString() is { Length: > 0 } b ? b : "main", repo["holds"]?.ToString() ?? "")
             : null;
 
     public static bool IsLibrary(JsonNode? repo) =>
@@ -62,6 +112,7 @@ public static class LibraryRepos
         new JsonArray(list.Select(r => (JsonNode)new JsonObject
         {
             ["full_name"] = r.FullName, ["private"] = r.Private, ["description"] = r.Description, ["default_branch"] = r.DefaultBranch,
+            ["holds"] = r.Holds,
         }).ToArray()).ToJsonString();
 
     public static List<LibraryRepo> FromJson(string? json)

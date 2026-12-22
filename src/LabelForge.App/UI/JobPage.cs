@@ -445,30 +445,30 @@ public sealed class JobPage : TabView
     /// </summary>
     private View LibraryChoice()
     {
-        var libs = _github.Libraries.ToList();
+        var libs = _github.Libraries.Where(l => l.CanHold(LibraryFlag.Labels)).ToList();
         var hint = Theme.Secondary("");
         void Explain()
         {
-            hint.Text = !_github.HasLibrary
-                ? "No library yet: add one in Templates → Shared library → Library settings."
-                : _github.CanPublish
-                    ? $"Each label gets a page in {_github.Config.LibraryRepo} when printing."
-                    : $"{_github.Config.LibraryRepo} isn't linked: link it in Templates → Shared library → Library settings so LabelForge can save the pages.";
-            hint.Fg(_github.CanPublish ? Theme.OnSurfaceVariant : Theme.Warning);
+            hint.Text = !_github.HasStore
+                ? "No label store yet: add a library that holds label pages in Templates → Shared library → Library settings."
+                : _github.CanSavePages
+                    ? $"Each label gets a page in {_github.Config.StoreRepo} when printing."
+                    : $"{_github.Config.StoreRepo} isn't linked: link it in Templates → Shared library → Library settings so LabelForge can save the pages.";
+            hint.Fg(_github.CanSavePages ? Theme.OnSurfaceVariant : Theme.Warning);
         }
         var picker = new Picker
         {
             Title = "Library for the label pages",
             ItemsSource = libs.Select(l => l.FullName + (_github.IsLinked(l.FullName) ? "" : "  (not linked)")).ToList(),
-            SelectedIndex = libs.FindIndex(l => l.FullName.Equals(_github.Config.LibraryRepo, StringComparison.OrdinalIgnoreCase)),
+            SelectedIndex = libs.FindIndex(l => l.FullName.Equals(_github.Config.StoreRepo, StringComparison.OrdinalIgnoreCase)),
             IsEnabled = libs.Count > 0,
         };
         picker.SelectedIndexChanged += (_, _) =>
         {
             if (picker.SelectedIndex < 0 || picker.SelectedIndex >= libs.Count) return;
-            _github.Use(libs[picker.SelectedIndex]);
+            _github.UseStore(libs[picker.SelectedIndex]);
             Explain();
-            QueueReplan(); // the links in the preview follow the library
+            QueueReplan(); // the links in the preview follow the store
         };
         Explain();
         return new VerticalStackLayout { Spacing = 4, Children = { Theme.Field("Label pages go to", picker, null, out _), hint } };
@@ -1156,10 +1156,10 @@ public sealed class JobPage : TabView
         var name = LabelPages.PlaceholderName(DateTime.Now);
         var url = _github.LinkFor(name) ?? LabelPages.Url("your-account/labelforge-library", "main", false, name);
         foreach (var r in labels) r.Link = url;
-        if (!_github.HasLibrary)
-            return "QR links: choose the library for the label pages under the QR code switch (add one in Templates → Shared library → Library settings).";
-        if (!_github.CanPublish)
-            return $"QR links: link {_github.Config.LibraryRepo} in Templates → Shared library → Library settings, so LabelForge can save the label pages when printing.";
+        if (!_github.HasStore)
+            return "QR links: choose where the label pages go under the QR code switch (add a library in Templates → Shared library → Library settings).";
+        if (!_github.CanSavePages)
+            return $"QR links: link {_github.Config.StoreRepo} in Templates → Shared library → Library settings, so LabelForge can save the label pages when printing.";
         return null;
     }
 
@@ -1180,10 +1180,10 @@ public sealed class JobPage : TabView
             return Build();
         }
 
-        if (!_github.CanPublish)
+        if (!_github.CanSavePages)
             return await OfferDetails("QR links need a linked library",
-                _github.HasLibrary
-                    ? $"LabelForge saves each label's page in {_github.Config.LibraryRepo}, which isn't linked yet. Link it in Templates → Shared library → Library settings."
+                _github.HasStore
+                    ? $"LabelForge saves each label's page in {_github.Config.StoreRepo}, which isn't linked yet. Link it in Templates → Shared library → Library settings."
                     : "LabelForge saves each label's page in a library on GitHub. Add and link one in Templates → Shared library → Library settings.");
 
         _busy = true; UpdatePrintButton();

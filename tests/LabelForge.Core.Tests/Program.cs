@@ -927,6 +927,16 @@ Test("libraries: which repositories, the kept list, names", () =>
     Eq("lab/lib", LibraryRepos.Normalize(" lab/lib/ "), "plain");
     Eq(null, LibraryRepos.NameProblem("labelforge-library-2"), "ok name");
     True(LibraryRepos.NameProblem("my library") is not null && LibraryRepos.NameProblem("") is not null, "bad names");
+    // the flag file: what a repository holds
+    Eq("templates,labels", LibraryFlag.Parse("""{"labelforge":1,"holds":["Labels","templates","junk"]}"""), "flag holds");
+    Eq("templates,conditions,labels", LibraryFlag.Parse("""{"labelforge":1}"""), "flag without holds: everything");
+    Eq(null, LibraryFlag.Parse("hello"), "not a flag"); Eq(null, LibraryFlag.Parse("""{"other":1}"""), "not ours");
+    Eq("conditions,labels", LibraryFlag.Parse(LibraryFlag.Text(new[] { "labels", "conditions" })), "flag round trip");
+    var store = new LibraryRepo("lab/labels", false, "", "main", "labels");
+    True(store.CanHold("labels") && !store.CanHold("templates"), "store holds labels only");
+    True(new LibraryRepo("lab/x", false, "", "main").CanHold("templates"), "unknown holds anything");
+    Eq("templates, conditions and label pages", LibraryFlag.Describe(LibraryFlag.AllKinds), "describe");
+    Eq(store, LibraryRepos.FromJson(LibraryRepos.ToJson(new[] { store }))[0], "holds kept");
     // labels printed with another library are still recognised by it
     Eq("2026-12-01/001_abcdefgh", LabelPages.PageNameFromUrl("https://github.com/other/labelforge-x/blob/main/l/2026-12-01/001_abcdefgh.md", "other/labelforge-x"), "page of another library");
 });

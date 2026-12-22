@@ -19,6 +19,8 @@ public sealed class LibrarySettingsView : VerticalStackLayout
     private readonly CloudConfig _config;
     private readonly GitHubLibraryService _github;
     private string? _linking;   // the library whose link panel is open
+    private string? _editing;   // the library whose "what it holds" panel is open
+    private string? _note;      // a note after linking (e.g. the flag file was added)
     private bool _looked;        // looked on GitHub once on this screen (first time)
 
     /// <summary>Raised when the libraries, links or the connection change, so the list can reload.</summary>
@@ -35,6 +37,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
     {
         Children.Clear();
         var card = new VerticalStackLayout { Spacing = 8 };
+        if (_note is { } note) { card.Add(Theme.Body(note)); _note = null; }
         AddAccount(card);
         AddLibraries(card);
         AddNew(card);
@@ -107,7 +110,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         };
         card.Add(status);
         card.Add(refresh);
-        card.Add(Theme.Secondary("Label pages go to the library chosen with the QR code: Print → On the label → QR code → \"A link to a web page\"."));
+        card.Add(Theme.Secondary($"Each library's {LibraryFlag.FileName} file (added when it's linked) says what it holds. Label pages go to the library chosen with the QR code: Print → On the label → QR code → \"A link to a web page\"."));
         // first time with the account connected: look once; afterwards the kept list is used
         if (!_looked && _config.LibrariesCheckedAt is null && _github.AccountUser is not null)
         {
@@ -118,7 +121,8 @@ public sealed class LibrarySettingsView : VerticalStackLayout
 
     private View Row(LibraryRepo lib)
     {
-        var active = lib.FullName.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase);
+        var isLibrary = lib.FullName.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase);
+        var isStore = lib.FullName.Equals(_config.StoreRepo, StringComparison.OrdinalIgnoreCase);
         var linked = _github.IsLinked(lib.FullName);
         var text = new VerticalStackLayout
         {
@@ -126,20 +130,31 @@ public sealed class LibrarySettingsView : VerticalStackLayout
             VerticalOptions = LayoutOptions.Center,
             Children =
             {
-                new Label { Text = lib.FullName, FontSize = 15, FontAttributes = active ? FontAttributes.Bold : FontAttributes.None, LineBreakMode = LineBreakMode.CharacterWrap }.Fg(Theme.OnSurface),
+                new Label { Text = lib.FullName, FontSize = 15, FontAttributes = isLibrary || isStore ? FontAttributes.Bold : FontAttributes.None, LineBreakMode = LineBreakMode.CharacterWrap }.Fg(Theme.OnSurface),
                 Theme.Secondary(string.Join(" · ", new[]
                 {
                     lib.Private ? "private" : "public",
-                    active ? "label pages go here" : null,
-                    linked ? "linked: LabelForge can save here" : "not linked: browse and import only",
+                    lib.Kinds.Count > 0 ? "holds " + LibraryFlag.Describe(lib.Kinds) : $"no {LibraryFlag.FileName} read yet",
+                    isLibrary ? "templates & conditions from here" : null,
+                    isStore ? "label pages go here" : null,
+                    linked ? "linked" : "not linked: browse and import only",
                 }.Where(x => x is not null))),
             },
         };
         var open = Theme.Icon(Theme.Icons.OpenInNew, $"Open {lib.FullName} on GitHub");
         open.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri($"https://github.com/{lib.FullName}"));
-        View end;
+        var buttons = new List<View>();
+        if (!isLibrary && (lib.CanHold(LibraryFlag.Templates) || lib.CanHold(LibraryFlag.Conditions)))
+        {
+            var use = Theme.TextButton("Use for templates", Theme.Icons.Check);
+            use.Clicked += (_, _) => { _github.Use(lib); Rebuild(); };
+            SemanticProperties.SetDescription(use, $"Browse and publish templates and conditions in {lib.FullName}");
+            buttons.Add(use);
+        }
         if (linked)
         {
+            var holds = Theme.TextButton("What it holds", Theme.Icons.Tune);
+            holds.Clicked += (_, _) => { _editing = _editing == lib.FullName ? null : lib.FullName; Build(); };
             var unlink = Theme.TextButton("Unlink", Theme.Icons.LinkOff);
             unlink.Clicked += async (_, _) =>
             {
@@ -149,21 +164,74 @@ public sealed class LibrarySettingsView : VerticalStackLayout
                 await _github.UnlinkAsync(lib.FullName);
                 Rebuild();
             };
-            end = unlink;
+            buttons.Add(holds);
+            buttons.Add(unlink);
         }
         else
         {
             var link = Theme.Tonal("Link", Theme.Icons.Link);
             link.Clicked += (_, _) => { _linking = _linking == lib.FullName ? null : lib.FullName; Build(); };
             SemanticProperties.SetDescription(link, $"Link {lib.FullName} so LabelForge can save there");
-            end = link;
+            buttons.Add(link);
         }
-        var row = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }, ColumnSpacing = 4 };
-        row.Add(text, 0, 0);
-        row.Add(open, 1, 0);
-        row.Add(end, 2, 0);
-        if (_linking != lib.FullName || linked) return row;
-        return new VerticalStackLayout { Spacing = 8, Children = { row, LinkPanel(lib.FullName) } };
+        var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 4 };
+        head.Add(text, 0, 0);
+        head.Add(open, 1, 0);
+        var stack = new VerticalStackLayout { Spacing = 4, Children = { head, Theme.Wrap(buttons.ToArray()) } };
+        if (_linking == lib.FullName && !linked) stack.Add(LinkPanel(lib.FullName));
+        if (_editing == lib.FullName && linked) stack.Add(HoldsPanel(lib));
+        return stack;
+    }
+
+    /// <summary>What a linked library holds: rewrites its flag file.</summary>
+    private View HoldsPanel(LibraryRepo lib)
+    {
+        var (boxes, view) = KindBoxes(lib.Kinds.Count > 0 ? lib.Kinds : LibraryFlag.AllKinds);
+        var status = Theme.Secondary("");
+        var save = Theme.FilledButton($"Save {LibraryFlag.FileName}", Theme.Icons.Save);
+        save.Clicked += async (_, _) =>
+        {
+            save.IsEnabled = false;
+            Say(status, "Saving on GitHub…");
+            try { await _github.SetHoldsAsync(lib, Chosen(boxes)); _editing = null; Rebuild(); }
+            catch (Exception ex) { save.IsEnabled = true; Say(status, ex.Message, true); }
+        };
+        return Indented(new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children = { Theme.Secondary($"The {LibraryFlag.FileName} file at the top of the repository says what it holds."), view, save, status },
+        });
+    }
+
+    /// <summary>A tick box for each kind a library can hold.</summary>
+    private static (List<(string Kind, CheckBox Box)> Boxes, View View) KindBoxes(IReadOnlyList<string> ticked)
+    {
+        var boxes = new List<(string, CheckBox)>();
+        var stack = new VerticalStackLayout { Spacing = 0 };
+        foreach (var (kind, label) in new[]
+                 {
+                     (LibraryFlag.Templates, "Templates (label layouts)"),
+                     (LibraryFlag.Conditions, "Conditions (reusable condition sets)"),
+                     (LibraryFlag.Labels, "Label pages (what label QR codes link to)"),
+                 })
+        {
+            var box = new CheckBox { IsChecked = ticked.Contains(kind), VerticalOptions = LayoutOptions.Center };
+            SemanticProperties.SetDescription(box, label);
+            boxes.Add((kind, box));
+            stack.Add(new HorizontalStackLayout { Spacing = 4, Children = { box, new Label { Text = label, VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurface) } });
+        }
+        return (boxes, stack);
+    }
+
+    private static List<string> Chosen(List<(string Kind, CheckBox Box)> boxes) => boxes.Where(b => b.Box.IsChecked).Select(b => b.Kind).ToList();
+
+    private static View Indented(View content)
+    {
+        var rule = new BoxView { WidthRequest = 3, CornerRadius = 1.5, HorizontalOptions = LayoutOptions.Start }.Bg(Theme.OutlineVariant);
+        var grid = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12, Margin = new Thickness(8, 0, 0, 8) };
+        grid.Add(rule, 0, 0);
+        grid.Add(content, 1, 0);
+        return grid;
     }
 
     /// <summary>Linking one library: a token for only that repository, Contents read and write.</summary>
@@ -178,14 +246,10 @@ public sealed class LibrarySettingsView : VerticalStackLayout
             {
                 Theme.Body($"On GitHub (LabelForge fills in the form): under Repository access choose \"Only select repositories\" → {repo}. The permission is Contents: read and write. Tap Generate token, copy it, and come back."),
                 make,
-                TokenEntry("Paste & link", async token => { await _github.LinkAsync(repo, token); _linking = null; Rebuild(); }),
+                TokenEntry("Paste & link", async token => { _note = await _github.LinkAsync(repo, token); _linking = null; Rebuild(); }),
             },
         };
-        var rule = new BoxView { WidthRequest = 3, CornerRadius = 1.5, HorizontalOptions = LayoutOptions.Start }.Bg(Theme.OutlineVariant);
-        var grid = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 12, Margin = new Thickness(8, 0, 0, 8) };
-        grid.Add(rule, 0, 0);
-        grid.Add(stack, 1, 0);
-        return grid;
+        return Indented(stack);
     }
 
     // ---- 3. a new library on GitHub, or one added by name
@@ -206,6 +270,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
                 Spacing = 4,
                 Children = { priv, new Label { Text = "Private (a label's link then opens only for people with access)", VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.WordWrap }.Fg(Theme.OnSurface) },
             };
+            var (kinds, kindsView) = KindBoxes(LibraryFlag.AllKinds);
             var status = Theme.Secondary("");
             var create = Theme.FilledButton("Make it on GitHub", Theme.Icons.Add);
             create.Clicked += async (_, _) =>
@@ -215,7 +280,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
                 Say(status, "Making it on GitHub…");
                 try
                 {
-                    var repo = await _github.CreateLibraryAsync(name.Text!, priv.IsChecked);
+                    var repo = await _github.CreateLibraryAsync(name.Text!, priv.IsChecked, Chosen(kinds));
                     _linking = repo.FullName; // next: link it, so LabelForge can save there
                     Rebuild();
                 }
@@ -223,6 +288,8 @@ public sealed class LibrarySettingsView : VerticalStackLayout
             };
             card.Add(Theme.Field("New library", name, $"Made on {who}'s account; then link it (step 2) so LabelForge can save there.", out _));
             card.Add(privRow);
+            card.Add(Theme.Secondary("It will hold:"));
+            card.Add(kindsView);
             card.Add(create);
             card.Add(status);
         }

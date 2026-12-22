@@ -55,17 +55,17 @@ public sealed class AboutPage : TabView
 
         // ---- label pages (QR links): the day's running number is shared by every phone that prints to the library
         var pages = new VerticalStackLayout { Spacing = 6 };
-        if (_github.HasLibrary)
+        if (_github.HasStore)
         {
             var refresh = Theme.TextButton("Check again", Theme.Icons.Refresh);
             refresh.HorizontalOptions = LayoutOptions.Start;
             refresh.Clicked += (_, _) => _ = LookUpNextPageAsync();
             pages.Add(_nextPage);
-            pages.Add(Theme.Secondary($"Label pages for QR links are numbered per day in {_config.LibraryRepo} (folder {LabelPages.DayFolder(today)}), across all phones. The next labels you print with links get these numbers."));
+            pages.Add(Theme.Secondary($"Label pages for QR links are numbered per day in {_config.StoreRepo} (folder {LabelPages.DayFolder(today)}), across all phones. The next labels you print with links get these numbers."));
             pages.Add(refresh);
             _ = LookUpNextPageAsync();
         }
-        else pages.Add(Theme.Secondary("Not set up. QR codes that link to a page need the shared library (Templates → Shared library → Library settings)."));
+        else pages.Add(Theme.Secondary("Not set up. QR codes that link to a page need a library for label pages (Templates → Shared library → Library settings, then choose it under the QR code switch)."));
         _body.Add(Section("Label pages (QR links) today", pages));
 
         // ---- printer
@@ -102,9 +102,9 @@ public sealed class AboutPage : TabView
 
         // ---- library
         _body.Add(Section("Shared library",
-            Row("Repository", _github.HasLibrary ? _config.LibraryRepo : "not set"),
+            Row("Templates & conditions", _github.HasLibrary ? _config.LibraryRepo + (_github.CanPublish ? " (linked)" : "") : "not set"),
+            Row("Label pages", _github.HasStore ? _config.StoreRepo + (_github.CanSavePages ? " (linked)" : " (not linked)") : "not set"),
             Row("GitHub", _github.AccountUser is { } who ? $"connected as {who}" : "not connected"),
-            Row("Saving there", !_github.HasLibrary ? "no library" : _github.CanPublish ? "linked" : "not linked"),
             Row("QR link style", _config.PagesLinks ? "GitHub Pages (shorter)" : "github.com")));
     }
 
