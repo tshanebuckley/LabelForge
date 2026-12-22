@@ -103,7 +103,8 @@ public sealed class AboutPage : TabView
         // ---- library
         _body.Add(Section("Shared library",
             Row("Repository", _github.HasLibrary ? _config.LibraryRepo : "not set"),
-            Row("GitHub", _github.SignedInAs is { } who ? $"connected as {who}" : "not connected"),
+            Row("GitHub", _github.AccountUser is { } who ? $"connected as {who}" : "not connected"),
+            Row("Saving there", !_github.HasLibrary ? "no library" : _github.CanPublish ? "linked" : "not linked"),
             Row("QR link style", _config.PagesLinks ? "GitHub Pages (shorter)" : "github.com")));
     }
 

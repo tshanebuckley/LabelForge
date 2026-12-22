@@ -14,12 +14,29 @@ namespace LabelForge.App.Services;
 /// </summary>
 public sealed class GitHubLibraryService
 {
-    private const string TokenKey = "github.token";
-    private const string UserKey = "github.user";
+    // Two kinds of token, both fine-grained tokens the user makes and approves on github.com (no OAuth app):
+    //  - the account token ("Connect to GitHub"): all repositories, Metadata read (names, descriptions, topics) and
+    //    Repository creation — it lists the libraries and makes new ones, and can't read or change any files;
+    //  - a token per library ("Link"): only that repository, Contents read and write — publishing and label pages.
+    private const string AccountKey = "github.account";
+    private const string AccountUserKey = "github.account.user";
+    private const string LegacyTokenKey = "github.token";       // before: one token for the one library
+    private const string LegacyUserKey = "github.user";
+    private const string LinkedKey = "github.linked";           // which libraries have a token (names only)
+    private const string LegacyRepoKey = "github.legacy.repo";  // the library the earlier single token was for
     private readonly CloudConfig _config;
     private static readonly HttpClient Http = CreateClient();
 
-    public GitHubLibraryService(CloudConfig config) => _config = config;
+    public GitHubLibraryService(CloudConfig config)
+    {
+        _config = config;
+        // An earlier connection (one token for the library) becomes that library's link.
+        if (Preferences.ContainsKey(LegacyUserKey) && !Preferences.ContainsKey(LinkedKey) && HasLibrary)
+        {
+            SetLinked(_config.LibraryRepo, true);
+            Preferences.Set(LegacyRepoKey, _config.LibraryRepo);
+        }
+    }
 
     private static HttpClient CreateClient()
     {
@@ -30,64 +47,135 @@ public sealed class GitHubLibraryService
 
     public sealed record Item(string Kind, string Name, string Path, string Sha);
 
-    public string? SignedInAs => Preferences.Get(UserKey, (string?)null);
+    /// <summary>The GitHub account connected for listing and making libraries, or null.</summary>
+    public string? AccountUser => Preferences.Get(AccountUserKey, (string?)null);
+    /// <summary>Who LabelForge is connected as, for display: the account, or the user of an earlier connection.</summary>
+    public string? SignedInAs => AccountUser ?? Preferences.Get(LegacyUserKey, (string?)null);
     public CloudConfig Config => _config;
     public bool HasLibrary => _config.LibraryRepo.Contains('/');
+    /// <summary>The active library has a token: templates, conditions and label pages can be saved there.</summary>
+    public bool CanPublish => HasLibrary && IsLinked(_config.LibraryRepo);
 
-    // ------------------------------------------------------------------ connecting (no OAuth app, nothing built in)
+    private static string RepoKey(string repo) => "github.repo." + repo.ToLowerInvariant();
 
-    /// <summary>
-    /// GitHub's "new fine-grained token" page, filled in for LabelForge: contents read/write, one year, the
-    /// library's owner. <paramref name="create"/>: also Repository creation read/write, which lets the token make new
-    /// repositories and nothing more (not change settings or delete; Administration would); the user then chooses
-    /// "All repositories", so the new ones are covered. Without it the user picks only the library repositories.
-    /// GitHub shows exactly what's granted before approving.
-    /// </summary>
-    public string NewTokenUrl(bool create)
+    public bool IsLinked(string repo) => LinkedNames().Contains(repo, StringComparer.OrdinalIgnoreCase);
+
+    private static List<string> LinkedNames() =>
+        Preferences.Get(LinkedKey, "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
+
+    private static void SetLinked(string repo, bool linked)
     {
-        var owner = _config.LibraryRepo.Split('/')[0];
-        var q = new List<string>
-        {
-            "name=" + Uri.EscapeDataString($"LabelForge {DateTime.Now:yyyy-MM-dd HHmm}"),
-            "description=" + Uri.EscapeDataString(create
-                ? "LabelForge app: list, create and publish to LabelForge libraries. Choose All repositories below."
-                : "LabelForge app: publish templates, conditions and label pages to the library. Pick only the library repositories below."),
-            "expires_in=365",
-            "contents=write",
-        };
-        if (create) q.Add("repository_creation=write");
-        if (owner.Length > 0 && _config.LibraryRepo.Contains('/')) q.Add("target_name=" + Uri.EscapeDataString(owner));
-        return "https://github.com/settings/personal-access-tokens/new?" + string.Join("&", q);
+        var names = LinkedNames().Where(n => !n.Equals(repo, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (linked) names.Add(repo);
+        Preferences.Set(LinkedKey, string.Join("\n", names));
     }
 
-    /// <summary>Checks a pasted token (against the library repository, if one is chosen) and keeps it in the
-    /// phone's secure storage; then refreshes the list of libraries the token can see.</summary>
-    public async Task ConnectAsync(string token, CancellationToken ct = default)
+    /// <summary>The token for calls about <paramref name="repo"/>: its link, else (an earlier connection) the old
+    /// single token, else the account token (enough to read public repositories with a higher rate limit).</summary>
+    private static async Task<string?> TokenForRepoAsync(string repo) =>
+        await CloudConfig.GetSecretAsync(RepoKey(repo))
+        ?? (IsLegacy(repo) ? await CloudConfig.GetSecretAsync(LegacyTokenKey) : null)
+        ?? await CloudConfig.GetSecretAsync(AccountKey);
+
+    private static bool IsLegacyName(string repo) => Preferences.Get(LegacyRepoKey, "").Equals(repo, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLegacy(string repo) =>
+        Preferences.Get(LegacyRepoKey, "").Equals(repo, StringComparison.OrdinalIgnoreCase) && LinkedNames().Contains(repo, StringComparer.OrdinalIgnoreCase);
+
+    private static async Task<string?> TokenForUrlAsync(string url)
+    {
+        var m = Regex.Match(url, @"^https://api\.github\.com/repos/(?<o>[^/?]+)/(?<n>[^/?]+)");
+        return m.Success ? await TokenForRepoAsync($"{m.Groups["o"].Value}/{m.Groups["n"].Value}") : await CloudConfig.GetSecretAsync(AccountKey);
+    }
+
+    private static string Query(params string?[] parts) =>
+        "https://github.com/settings/personal-access-tokens/new?" + string.Join("&", parts.Where(p => p is not null));
+
+    private static string Q(string key, string value) => key + "=" + Uri.EscapeDataString(value);
+
+    // ------------------------------------------------------------------ the account (list and make libraries)
+
+    /// <summary>GitHub's new-token page filled in for the account token: Metadata read and Repository creation
+    /// read/write, one year. The user chooses "All repositories" there (GitHub has no link parameter for it).</summary>
+    public string AccountTokenUrl => Query(
+        Q("name", $"LabelForge account {DateTime.Now:yyyy-MM-dd}"),
+        Q("description", "LabelForge app: list your LabelForge libraries and make new ones. Choose All repositories below. It can't read or change files."),
+        "expires_in=365", "metadata=read", "repository_creation=write");
+
+    /// <summary>Checks a pasted account token and keeps it in secure storage, then refreshes the list of libraries.</summary>
+    public async Task ConnectAccountAsync(string token, CancellationToken ct = default)
+    {
+        token = CheckShape(token);
+        var first = (await SendAsync(HttpMethod.Get, "https://api.github.com/user/repos?per_page=1", null, ct, token) as JsonArray)?.FirstOrDefault();
+        string login = first?["owner"]?["login"]?.ToString() ?? "GitHub";
+        try { login = (await SendAsync(HttpMethod.Get, "https://api.github.com/user", null, ct, token))?["login"]?.ToString() ?? login; }
+        catch { /* the name is only for display */ }
+        await CloudConfig.SetSecretAsync(AccountKey, token);
+        Preferences.Set(AccountUserKey, login);
+        try { await RefreshLibrariesAsync(ct); } catch { /* the list can be refreshed later */ }
+    }
+
+    public async Task DisconnectAccountAsync()
+    {
+        await CloudConfig.SetSecretAsync(AccountKey, null);
+        Preferences.Remove(AccountUserKey);
+    }
+
+    // ------------------------------------------------------------------ links (one token per library)
+
+    /// <summary>GitHub's new-token page filled in for linking <paramref name="repo"/>: Contents read/write, one year,
+    /// its owner. The user picks "Only select repositories" → that repository there.</summary>
+    public string LinkTokenUrl(string repo) => Query(
+        Q("name", Shorten($"LabelForge {repo.Split('/').Last()}", 40)),
+        Q("description", $"LabelForge app: publish templates, conditions and label pages to {repo}. Choose Only select repositories → {repo} below."),
+        "expires_in=365", "contents=write", Q("target_name", repo.Split('/')[0]));
+
+    /// <summary>Checks a pasted token against <paramref name="repo"/> and keeps it as that library's link.</summary>
+    public async Task LinkAsync(string repo, string token, CancellationToken ct = default)
+    {
+        token = CheckShape(token);
+        JsonNode? found;
+        try { found = await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{repo}", null, ct, token); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            throw new InvalidOperationException($"This token can't see {repo}. When making it, choose \"Only select repositories\" and pick {repo}.");
+        }
+        // reading its files shows the token has Contents (an empty repository answers 404, which is fine)
+        try { await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{repo}/contents/", null, ct, token); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound) { }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Forbidden)
+        {
+            throw new InvalidOperationException("This token can't read the repository's files. Make it with Contents: read and write.");
+        }
+        await CloudConfig.SetSecretAsync(RepoKey(repo), token);
+        SetLinked(repo, true);
+        if (LibraryRepos.FromGitHub(found) is { } r)
+        {
+            _config.Libraries = LibraryRepos.With(_config.Libraries, r);
+            if (!HasLibrary) Use(r);
+        }
+    }
+
+    public async Task UnlinkAsync(string repo)
+    {
+        await CloudConfig.SetSecretAsync(RepoKey(repo), null);
+        SetLinked(repo, false);
+        if (IsLegacyName(repo))
+        {
+            await CloudConfig.SetSecretAsync(LegacyTokenKey, null); // the earlier connection was this library's
+            Preferences.Remove(LegacyUserKey);
+            Preferences.Remove(LegacyRepoKey);
+        }
+    }
+
+    private static string Shorten(string text, int max) => text.Length <= max ? text : text[..max];
+
+    private static string CheckShape(string token)
     {
         token = token.Trim();
         if (token.Length < 20 || token.Any(char.IsWhiteSpace))
             throw new ArgumentException("That doesn't look like a GitHub token. Copy the whole token (it starts with github_pat_) and paste again.");
-        JsonNode? repo;
-        if (HasLibrary)
-        {
-            repo = await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Repo}", null, ct, token)
-                   ?? throw new InvalidOperationException("GitHub didn't answer.");
-            UseCanonicalName(repo);
-        }
-        else
-            repo = (await SendAsync(HttpMethod.Get, "https://api.github.com/user/repos?per_page=1", null, ct, token) as JsonArray)?.FirstOrDefault();
-        string login = repo?["owner"]?["login"]?.ToString() ?? "GitHub";
-        try { login = (await SendAsync(HttpMethod.Get, "https://api.github.com/user", null, ct, token))?["login"]?.ToString() ?? login; }
-        catch { /* some tokens can't read the profile; the name is only for display */ }
-        await CloudConfig.SetSecretAsync(TokenKey, token);
-        Preferences.Set(UserKey, login);
-        try { await RefreshLibrariesAsync(ct); } catch { /* the list can be refreshed later */ }
-    }
-
-    public async Task SignOutAsync()
-    {
-        await CloudConfig.SetSecretAsync(TokenKey, null);
-        Preferences.Remove(UserKey);
+        return token;
     }
 
     // ------------------------------------------------------------------ which libraries (kept on the phone)
@@ -105,38 +193,38 @@ public sealed class GitHubLibraryService
     }
 
     /// <summary>
-    /// Asks GitHub which LabelForge libraries there are and keeps the list. Connected: every repository the token
-    /// can see (yours, your organisations', shared with you). Not connected: the public repositories of the active
-    /// library's owner. Libraries kept before that this look can't see stay in the list.
+    /// Asks GitHub which LabelForge libraries there are and keeps the list. With the account connected: every
+    /// repository it can see (yours, your organisations', shared with you). Otherwise: the public repositories of
+    /// the active library's owner. Libraries kept before that this look can't see stay in the list.
     /// </summary>
     public async Task<IReadOnlyList<LibraryRepo>> RefreshLibrariesAsync(CancellationToken ct = default)
     {
-        var token = await CloudConfig.GetSecretAsync(TokenKey);
-        string? owner = null;
+        var token = await CloudConfig.GetSecretAsync(AccountKey);
+        string? owner;
         string url;
-        if (!string.IsNullOrEmpty(token)) { owner = SignedInAs; url = "https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member"; }
+        if (!string.IsNullOrEmpty(token)) { owner = AccountUser; url = "https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member"; }
         else if (HasLibrary) { owner = _config.LibraryRepo.Split('/')[0]; url = $"https://api.github.com/users/{Uri.EscapeDataString(owner)}/repos?per_page=100&sort=updated"; }
-        else throw new InvalidOperationException("Connect GitHub (below) to list your libraries, or enter a library repository.");
+        else throw new InvalidOperationException("Connect to GitHub (above) to list your libraries, or add a repository below.");
 
         var found = new List<LibraryRepo>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var page = 1; page <= 10; page++)   // up to 1000 repositories
         {
-            var list = await SendAsync(HttpMethod.Get, $"{url}&page={page}", null, ct) as JsonArray ?? [];
+            var list = await SendAsync(HttpMethod.Get, $"{url}&page={page}", null, ct, token) as JsonArray ?? [];
             foreach (var o in list)
             {
                 if (LibraryRepos.FromGitHub(o) is not { } r) continue;
                 seen.Add(r.FullName);
-                if (LibraryRepos.IsLibrary(o) || r.FullName.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase)) found.Add(r);
+                if (LibraryRepos.IsLibrary(o) || IsLinked(r.FullName) || r.FullName.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase)) found.Add(r);
             }
             if (list.Count < 100) break;
         }
-        // keep what this look couldn't have seen (another account's, entered by hand); drop what it saw that isn't a
-        // library, and the listed account's libraries that are gone (the active one stays: it may be offline or hidden)
+        // keep what this look couldn't have seen (another account's, added by hand); drop what it saw that isn't a
+        // library, and the listed account's libraries that are gone (not the active or linked ones: offline or hidden)
         var kept = LibraryRepos.Merge(found, _config.Libraries, r =>
             !seen.Contains(r.FullName)
             && (owner is null || !r.Owner.Equals(owner, StringComparison.OrdinalIgnoreCase)
-                || r.FullName.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase)));
+                || IsLinked(r.FullName) || r.FullName.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase)));
         _config.Libraries = kept;
         _config.LibrariesCheckedAt = DateTimeOffset.Now;
         if (!HasLibrary && kept.Count == 1) Use(kept[0]); // the only library: no need to choose
@@ -145,8 +233,8 @@ public sealed class GitHubLibraryService
         return Libraries;
     }
 
-    /// <summary>Makes <paramref name="repo"/> the active library (templates, conditions and new label pages go there)
-    /// and keeps it in the list. Labels printed with another library still open from the scanner.</summary>
+    /// <summary>Makes <paramref name="repo"/> the active library (where label pages are saved, and the one browsed
+    /// for templates and conditions). Labels printed with another library still open from the scanner.</summary>
     public void Use(LibraryRepo repo)
     {
         _config.Libraries = LibraryRepos.With(_config.Libraries, repo);
@@ -154,9 +242,9 @@ public sealed class GitHubLibraryService
         _config.LibraryBranch = repo.DefaultBranch;
     }
 
-    /// <summary>Looks up a repository typed by hand (owner/name or its address) and makes it the active library.
-    /// When it can't be read (offline, or private without a sign-in) it is used as typed, on branch main.</summary>
-    public async Task<LibraryRepo> UseAsync(string typed, CancellationToken ct = default)
+    /// <summary>Looks up a repository typed by hand (owner/name or its address) and adds it to the list (and makes
+    /// it the active library if none is). When it can't be read (offline) it is added as typed, on branch main.</summary>
+    public async Task<LibraryRepo> AddAsync(string typed, CancellationToken ct = default)
     {
         var name = LibraryRepos.Normalize(typed);
         if (!Regex.IsMatch(name, @"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"))
@@ -165,23 +253,23 @@ public sealed class GitHubLibraryService
         try { repo = LibraryRepos.FromGitHub(await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{name}", null, ct)) ?? new(name, false, "", "main"); }
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound)
         {
-            throw new InvalidOperationException(SignedInAs is null
-                ? $"GitHub has no public repository {name}. For a private one, connect GitHub first."
-                : $"GitHub has no repository {name} that this token can see.");
+            throw new InvalidOperationException($"GitHub has no repository {name} that LabelForge can see. For a private one, connect to GitHub first (or link it: it's added when linked).");
         }
         catch (HttpRequestException) { repo = new(name, false, "", "main"); }
-        Use(repo);
+        _config.Libraries = LibraryRepos.With(_config.Libraries, repo);
+        if (!HasLibrary) Use(repo);
         return repo;
     }
 
     /// <summary>
-    /// Makes a new repository on the connected account for a library, with a README, LabelForge's topic and
-    /// description, and makes it the active library. Needs a token with Administration (or Repository creation)
-    /// write on all repositories.
+    /// Makes a new repository on the connected account for a library (GitHub writes its first README; the
+    /// description marks it as a LabelForge library) and adds it to the list. It still needs linking before
+    /// LabelForge can save to it: the account token can't change files.
     /// </summary>
     public async Task<LibraryRepo> CreateLibraryAsync(string name, bool isPrivate, CancellationToken ct = default)
     {
-        var token = await RequireTokenAsync();
+        var token = await CloudConfig.GetSecretAsync(AccountKey)
+                    ?? throw new UnauthorizedAccessException("Connect to GitHub first (Library settings).");
         name = name.Trim();
         if (LibraryRepos.NameProblem(name) is { } problem) throw new ArgumentException(problem);
         JsonNode? made;
@@ -192,7 +280,7 @@ public sealed class GitHubLibraryService
                 ["name"] = name,
                 ["description"] = LibraryRepos.NewDescription,
                 ["private"] = isPrivate,
-                ["auto_init"] = false,
+                ["auto_init"] = true,   // GitHub writes the README, so the account token needs no Contents
                 ["has_issues"] = false,
                 ["has_projects"] = false,
                 ["has_wiki"] = false,
@@ -200,28 +288,15 @@ public sealed class GitHubLibraryService
         }
         catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
         {
-            throw new InvalidOperationException("This GitHub token can't make repositories. On GitHub, give it Repository creation: read and write and \"All repositories\" (Manage tokens, then edit it), or make a new token with \"Let LabelForge list and make libraries\" ticked, and connect again.");
+            throw new InvalidOperationException("The account token can't make repositories. On GitHub, give it Repository creation: read and write and \"All repositories\" (Manage tokens, then edit it), or connect again with a new account token.");
         }
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.UnprocessableEntity)
         {
-            throw new InvalidOperationException($"GitHub didn't make \"{name}\": {e.Message.Replace("GitHub: ", "")} (a repository with that name may exist already: choose it from the list, or pick another name).");
+            throw new InvalidOperationException($"GitHub didn't make \"{name}\": {e.Message.Replace("GitHub: ", "")} (a repository with that name may exist already: refresh the list, or pick another name).");
         }
         var repo = LibraryRepos.FromGitHub(made) ?? throw new InvalidOperationException("GitHub didn't say what it made.");
-        // the first commit makes the default branch; then the topic, which marks it as a LabelForge library
-        var readme = $"# {name}\n\nA LabelForge library: label templates (`templates/`), conditions (`conditions/`) and the label pages that QR codes link to (`l/`, a folder for each day).\n\nMade by the LabelForge app.\n";        await SendAsync(HttpMethod.Put, $"https://api.github.com/repos/{repo.FullName}/contents/README.md", new JsonObject
-        {
-            ["message"] = "LabelForge library",
-            ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(readme)),
-        }, ct, token);
-        try
-        {
-            await SendAsync(HttpMethod.Put, $"https://api.github.com/repos/{repo.FullName}/topics",
-                new JsonObject { ["names"] = new JsonArray(LibraryRepos.Topic) }, ct, token);
-        }
-        catch { /* needs Administration, which LabelForge doesn't ask for: the description marks it as a library */ }
-        try { repo = LibraryRepos.FromGitHub(await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{repo.FullName}", null, ct, token)) ?? repo; }
-        catch { }
-        Use(repo);
+        _config.Libraries = LibraryRepos.With(_config.Libraries, repo);
+        if (!HasLibrary) Use(repo);
         return repo;
     }
 
@@ -384,12 +459,15 @@ public sealed class GitHubLibraryService
         }
     }
 
+    /// <summary>The active library's link token (to save there).</summary>
     private async Task<string> RequireTokenAsync()
     {
-        var token = await CloudConfig.GetSecretAsync(TokenKey);
-        if (token is not null) return token;
-        Preferences.Remove(UserKey); // e.g. restored from a backup: settings come back, the secure token doesn't
-        throw new UnauthorizedAccessException("Connect GitHub first: Templates → Shared library → Library settings.");
+        if (HasLibrary && IsLinked(_config.LibraryRepo)
+            && await TokenForRepoAsync(_config.LibraryRepo) is { } token
+            && (await CloudConfig.GetSecretAsync(RepoKey(_config.LibraryRepo)) is not null || IsLegacy(_config.LibraryRepo)))
+            return token;
+        if (HasLibrary) SetLinked(_config.LibraryRepo, false); // e.g. restored from a backup: settings come back, secure tokens don't
+        throw new UnauthorizedAccessException($"Link {(_config.LibraryRepo is { Length: > 0 } r ? r : "the library")} first: Templates → Shared library → Library settings → Link.");
     }
 
     // ------------------------------------------------------------------ http
@@ -410,7 +488,7 @@ public sealed class GitHubLibraryService
 
     private static async Task<JsonNode?> SendAsync(HttpMethod method, string url, JsonNode? body, CancellationToken ct, string? token = null)
     {
-        token ??= await CloudConfig.GetSecretAsync(TokenKey); // signed in: private libraries work and the rate limit is higher
+        token ??= await TokenForUrlAsync(url); // the repository's link, else the account: private libraries work, higher rate limit
         using var req = new HttpRequestMessage(method, url);
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         req.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
@@ -426,10 +504,10 @@ public sealed class GitHubLibraryService
             msg ??= $"HTTP {(int)res.StatusCode} {res.ReasonPhrase}";
             var friendly = res.StatusCode switch
             {
-                HttpStatusCode.NotFound when !string.IsNullOrEmpty(token) => "GitHub can't find the library repository with this token. When making the token, choose \"Only select repositories\" and pick the library.",
-                HttpStatusCode.Unauthorized => "The GitHub token isn't valid any more (expired or revoked). Connect GitHub again.",
+                HttpStatusCode.NotFound when !string.IsNullOrEmpty(token) => "GitHub can't find the repository with this token. Link it again, choosing \"Only select repositories\" and that repository.",
+                HttpStatusCode.Unauthorized => "The GitHub token isn't valid any more (expired or revoked). Link the library (or connect to GitHub) again.",
                 HttpStatusCode.Forbidden when msg?.Contains("rate limit", StringComparison.OrdinalIgnoreCase) == true => "GitHub's limit for browsing without signing in was reached. Sign in or try again in an hour.",
-                HttpStatusCode.Forbidden => "The GitHub token can't write to the library repository. Make a new token with Contents: read and write.",
+                HttpStatusCode.Forbidden => "The GitHub token can't do this. A library's link needs Contents: read and write; the account token Repository creation.",
                 HttpStatusCode.Conflict => "Someone changed this file at the same time. Try again.",
                 _ => $"GitHub: {msg}",
             };

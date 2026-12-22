@@ -320,25 +320,18 @@ When the printer is connected, the Printer tab shows a bar of tape left next to 
 
 ## Shared library (GitHub)
 
-A library is a GitHub repository holding `templates/*.json`, `conditions/*.json` and the label pages that QR codes link to (`l/`). Everything is in Templates tab → *Shared library* → *Library settings*:
+A library is a GitHub repository holding `templates/*.json`, `conditions/*.json` and the label pages that QR codes link to (`l/`). The setup is in Templates tab → *Shared library* → *Library settings*, in three steps. LabelForge has no OAuth app or client ID: each token is one you make and approve on github.com, from a form LabelForge fills in.
 
-- **Your libraries:** the LabelForge libraries this phone knows, the active one marked. Tap **Use** on another to switch. The list is kept on the phone and only asked of GitHub when you tap **Refresh the list from GitHub**, when you connect GitHub, and once the first time. Connected, the look covers every repository the token can see (yours, your organisations', shared with you); not connected, the public repositories of the active library's owner. A repository counts as a library if it has the topic `labelforge-library` (libraries made in LabelForge do), a description starting "LabelForge library", or "labelforge" in its name.
-- **Another repository:** type owner/name or paste its address, e.g. a library someone shared with you, and tap **Use this repository**.
-- **New library:** with GitHub connected for making libraries, give it a name (public or private) and tap **Make the library on GitHub**. LabelForge makes it on your account with a README and the description (and the topic, if the token also has Administration), and uses it straight away.
+1. **Connect to GitHub** (one account token). Under *Repository access* choose **All repositories**; the permissions are *Metadata: read* and *Repository creation: read and write* (if Repository creation isn't ticked, *Add permissions* → search for it). It lists your libraries and makes new ones; it can't read or change any files.
+2. **Your libraries.** The LabelForge libraries this phone knows. The list is kept on the phone and only asked of GitHub when you connect, once the first time, and when you tap **Refresh the list from GitHub**. It covers every repository the account token can see (yours, your organisations', shared with you); without it, the public repositories of the current library's owner. A repository counts as a library with the topic `labelforge-library`, a description starting "LabelForge library" (libraries made in LabelForge), or "labelforge" in its name. Tap **Link** on a library to give LabelForge its own token: *Only select repositories* → that repository, *Contents: read and write*. Linked libraries can be published to and get label pages; others can still be browsed and imported if public. **Unlink** forgets a library's token.
+3. **Add a library.** With the account connected, give a name (public or private) and tap **Make it on GitHub**: GitHub makes it with a README and LabelForge's description, and the link panel opens for it. Or add an existing repository by owner/name or its address (e.g. one shared with you).
+
+**Which library.** The library label pages go to is chosen with the QR code: Print → *On the label* → QR code → *A link to a web page* → **Label pages go to**. That library is also the one browsed for templates and conditions. Labels printed with an earlier library still open from the scanner: LabelForge reads a scanned link from whichever known library it belongs to.
+
 - **Browse and import:** Templates or Conditions tab → *Shared library*. No account needed for a public library. Importing a template also imports the conditions it needs.
-- **Publish:** the cloud-upload icon on a template or condition. Publishing a template also publishes the conditions it uses; unchanged files are skipped.
+- **Publish:** the cloud-upload icon on a template or condition (needs the library linked). Publishing a template also publishes the conditions it uses; unchanged files are skipped.
 
-Switching libraries changes where new label pages, templates and conditions go. Labels printed with an earlier library still open from the scanner: LabelForge reads a scanned link from whichever known library it belongs to.
-
-**Connecting GitHub.** LabelForge has no OAuth app or client ID; you give it a token that you create and approve on github.com:
-
-1. *Library settings* → **Make a token on GitHub**. GitHub's token page opens, already filled in (name, *Contents: read and write*, one-year expiry).
-   - With **Let LabelForge list and make libraries** ticked (the default before a library is chosen), the form also asks for *Repository creation: read and write* (if it isn't ticked, *Add permissions* → search for it). It lets the token make repositories and nothing else: not change their settings or delete them. Under *Repository access* choose **All repositories**, so new libraries are covered.
-   - Without it, choose **Only select repositories** → your library (or libraries). LabelForge then sees and publishes only to those, and can't make new ones.
-2. Tap **Generate token** and copy it.
-3. Back in LabelForge tap **Paste token & connect**. The token is kept in the phone's secure storage and removed from the clipboard, and the list of libraries is refreshed. Revoke the token on GitHub any time.
-
-If a library belongs to a GitHub organization, its owners may have to approve the token first. Lab mates without write access can still import; to contribute they can send you the file (share icon), or you can add them as collaborators.
+Tokens are kept in the phone's secure storage and removed from the clipboard after pasting; revoke them on GitHub any time (*Manage tokens on GitHub*). A connection made with an earlier version (one token for the library) carries on as that library's link. If a library belongs to a GitHub organization, its owners may have to approve the token first. Lab mates without write access can still import; to contribute they can send you the file (share icon), or you can add them as collaborators.
 
 ## UI conventions
 

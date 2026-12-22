@@ -418,12 +418,15 @@ public sealed class JobPage : TabView
         // Read the stored adjustments afresh on each change: the Text & margins panel saves its own.
         void Changed(Action<LabelOverrides> remember) { var cur = LoadOverrides(); remember(cur); SaveOverrides(cur); QueueReplan(); }
         var g = _schema!.Label;
+        var library = LibraryChoice();
+        library.IsVisible = qr.Content == QrDef.Contents.Link;
         var stack = new VerticalStackLayout
         {
             Spacing = 8,
             Children =
             {
-                QrControls.Content(qr, v => Changed(x => x.QrContent = v)),
+                QrControls.Content(qr, v => { library.IsVisible = v == QrDef.Contents.Link; Changed(x => x.QrContent = v); }),
+                library,
                 QrControls.Placement(qr, v => Changed(x => x.QrPlacement = v)),
                 QrControls.Size(qr, g, v => Changed(x => { x.QrAutoSize = v is null; x.QrSize = v; })),
             },
@@ -434,6 +437,41 @@ public sealed class JobPage : TabView
         grid.Add(rule, 0, 0);
         grid.Add(stack, 1, 0);
         return grid;
+    }
+
+    /// <summary>
+    /// Where a link QR code's label pages go: one of the libraries LabelForge knows (Templates → Shared library →
+    /// Library settings adds and links them). The choice is the active library, so the next print saves there.
+    /// </summary>
+    private View LibraryChoice()
+    {
+        var libs = _github.Libraries.ToList();
+        var hint = Theme.Secondary("");
+        void Explain()
+        {
+            hint.Text = !_github.HasLibrary
+                ? "No library yet: add one in Templates → Shared library → Library settings."
+                : _github.CanPublish
+                    ? $"Each label gets a page in {_github.Config.LibraryRepo} when printing."
+                    : $"{_github.Config.LibraryRepo} isn't linked: link it in Templates → Shared library → Library settings so LabelForge can save the pages.";
+            hint.Fg(_github.CanPublish ? Theme.OnSurfaceVariant : Theme.Warning);
+        }
+        var picker = new Picker
+        {
+            Title = "Library for the label pages",
+            ItemsSource = libs.Select(l => l.FullName + (_github.IsLinked(l.FullName) ? "" : "  (not linked)")).ToList(),
+            SelectedIndex = libs.FindIndex(l => l.FullName.Equals(_github.Config.LibraryRepo, StringComparison.OrdinalIgnoreCase)),
+            IsEnabled = libs.Count > 0,
+        };
+        picker.SelectedIndexChanged += (_, _) =>
+        {
+            if (picker.SelectedIndex < 0 || picker.SelectedIndex >= libs.Count) return;
+            _github.Use(libs[picker.SelectedIndex]);
+            Explain();
+            QueueReplan(); // the links in the preview follow the library
+        };
+        Explain();
+        return new VerticalStackLayout { Spacing = 4, Children = { Theme.Field("Label pages go to", picker, null, out _), hint } };
     }
 
     // ------------------------------------------------ size, text & margins
@@ -1119,9 +1157,9 @@ public sealed class JobPage : TabView
         var url = _github.LinkFor(name) ?? LabelPages.Url("your-account/labelforge-library", "main", false, name);
         foreach (var r in labels) r.Link = url;
         if (!_github.HasLibrary)
-            return "QR links: choose a repository for the label pages in Templates → Shared library → Library settings.";
-        if (_github.SignedInAs is null)
-            return "QR links: connect GitHub in Templates → Shared library → Library settings, so LabelForge can save the label pages when printing.";
+            return "QR links: choose the library for the label pages under the QR code switch (add one in Templates → Shared library → Library settings).";
+        if (!_github.CanPublish)
+            return $"QR links: link {_github.Config.LibraryRepo} in Templates → Shared library → Library settings, so LabelForge can save the label pages when printing.";
         return null;
     }
 
@@ -1142,9 +1180,11 @@ public sealed class JobPage : TabView
             return Build();
         }
 
-        if (!_github.HasLibrary || _github.SignedInAs is null)
-            return await OfferDetails("QR links need GitHub",
-                "LabelForge saves each label's page in the shared library repository. Set it up in Templates → Shared library → Library settings.");
+        if (!_github.CanPublish)
+            return await OfferDetails("QR links need a linked library",
+                _github.HasLibrary
+                    ? $"LabelForge saves each label's page in {_github.Config.LibraryRepo}, which isn't linked yet. Link it in Templates → Shared library → Library settings."
+                    : "LabelForge saves each label's page in a library on GitHub. Add and link one in Templates → Shared library → Library settings.");
 
         _busy = true; UpdatePrintButton();
         _status.Text = "Saving the label pages on GitHub…";

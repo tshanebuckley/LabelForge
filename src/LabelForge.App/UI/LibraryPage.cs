@@ -85,7 +85,7 @@ public sealed class LibraryPage : ContentPage
             return;
         }
         _source.Text = $"From github.com/{_github.Config.LibraryRepo}. Importing adds a copy to this phone; nothing changes on GitHub." +
-                       (_github.SignedInAs is { } who ? $" Connected as {who}: you can publish." : " To publish, connect GitHub in Library settings.");
+                       (_github.CanPublish ? " Linked: you can publish." : " To publish, link it in Library settings.");
         _status.Text = "Loading…";
         _status.Fg(Theme.OnSurfaceVariant);
         try
@@ -216,9 +216,9 @@ public sealed class LibraryPage : ContentPage
     private static async Task<bool> ConfirmPublishAsync(GitHubLibraryService github)
     {
         var page = Host;
-        if (github.SignedInAs is null)
+        if (!github.CanPublish)
         {
-            await page.DisplayAlertAsync("Connect GitHub", "Publishing needs GitHub access to the library. Open Templates → Shared library → Library settings and connect GitHub (takes a minute, once).", "OK");
+            await page.DisplayAlertAsync("Link the library", $"Publishing needs a link to {(github.HasLibrary ? github.Config.LibraryRepo : "the library")}. Open Templates → Shared library → Library settings and tap Link next to it (takes a minute, once).", "OK");
             return false;
         }
         return await page.DisplayAlertAsync("Publish to the shared library?",
