@@ -52,13 +52,58 @@ public sealed class GitHubLibraryService
     /// <summary>Who LabelForge is connected as, for display: the account, or the user of an earlier connection.</summary>
     public string? SignedInAs => AccountUser ?? Preferences.Get(LegacyUserKey, (string?)null);
     public CloudConfig Config => _config;
-    public bool HasLibrary => _config.LibraryRepo.Contains('/');
+    /// <summary>A templates library is chosen.</summary>
+    public bool HasLibrary => Has(LibraryFlag.Templates);
     /// <summary>The library (templates and conditions) has a token: LabelForge can publish there.</summary>
-    public bool CanPublish => HasLibrary && IsLinked(_config.LibraryRepo);
+    public bool CanPublish => CanSave(LibraryFlag.Templates);
     /// <summary>A label store is chosen (where label pages go).</summary>
-    public bool HasStore => _config.StoreRepo.Contains('/');
+    public bool HasStore => Has(LibraryFlag.Labels);
     /// <summary>The label store has a token: label pages can be saved when printing.</summary>
-    public bool CanSavePages => HasStore && IsLinked(_config.StoreRepo);
+    public bool CanSavePages => CanSave(LibraryFlag.Labels);
+
+    /// <summary>The chosen library for <paramref name="kind"/> (templates, conditions = modules, labels), or "".</summary>
+    public string RepoFor(string kind) => kind switch
+    {
+        LibraryFlag.Conditions => _config.ConditionsRepo,
+        LibraryFlag.Labels => _config.StoreRepo,
+        _ => _config.LibraryRepo,
+    };
+
+    private string BranchFor(string kind) => kind switch
+    {
+        LibraryFlag.Conditions => _config.ConditionsBranch,
+        LibraryFlag.Labels => _config.StoreBranch,
+        _ => _config.LibraryBranch,
+    };
+
+    /// <summary>A library is chosen for <paramref name="kind"/>, and its flag doesn't say it holds something else
+    /// (kinds never share a repository; an old shared library that isn't marked yet still counts).</summary>
+    public bool Has(string kind)
+    {
+        var repo = RepoFor(kind);
+        if (!repo.Contains('/')) return false;
+        var known = _config.Libraries.FirstOrDefault(l => l.FullName.Equals(repo, StringComparison.OrdinalIgnoreCase));
+        return known is null || !known.IsMarked || known.CanHold(kind);
+    }
+    /// <summary>The chosen library for <paramref name="kind"/> is linked: LabelForge can save there.</summary>
+    public bool CanSave(string kind) => Has(kind) && IsLinked(RepoFor(kind));
+    public string WebUrlFor(string kind) => $"https://github.com/{RepoFor(kind)}";
+
+    /// <summary>Chooses <paramref name="repo"/> as the library for the kind it holds (a library holds one kind).</summary>
+    public void UseFor(LibraryRepo repo)
+    {
+        switch (repo.Holds)
+        {
+            case LibraryFlag.Templates: Use(repo); break;
+            case LibraryFlag.Conditions:
+                _config.Libraries = LibraryRepos.With(_config.Libraries, repo);
+                _config.ConditionsRepo = repo.FullName;
+                _config.ConditionsBranch = repo.DefaultBranch;
+                break;
+            case LibraryFlag.Labels: UseStore(repo); break;
+            default: throw new InvalidOperationException($"Link {repo.FullName} and choose what it holds first.");
+        }
+    }
 
     private static string RepoKey(string repo) => "github.repo." + repo.ToLowerInvariant();
 
@@ -136,7 +181,7 @@ public sealed class GitHubLibraryService
 
     /// <summary>Checks a pasted token against <paramref name="repo"/> and keeps it as that library's link; adds the
     /// <see cref="LibraryFlag"/> file if it has none. Returns a note for the user, or null.</summary>
-    public async Task<string?> LinkAsync(string repo, string token, CancellationToken ct = default)
+    public async Task<string?> LinkAsync(string repo, string token, string? kind = null, CancellationToken ct = default)
     {
         token = CheckShape(token);
         JsonNode? found;
@@ -156,13 +201,14 @@ public sealed class GitHubLibraryService
         SetLinked(repo, true);
         if (LibraryRepos.FromGitHub(found) is not { } r) return null;
         // keep what was chosen for it (a new library), then make sure its flag says it's a library
-        r = r with { Holds = _config.Libraries.FirstOrDefault(k => k.FullName.Equals(r.FullName, StringComparison.OrdinalIgnoreCase))?.Holds ?? "" };
+        var planned = _config.Libraries.FirstOrDefault(k => k.FullName.Equals(r.FullName, StringComparison.OrdinalIgnoreCase))?.Holds;
         string? wrote = null;
         try
         {
-            var (holds, w) = await EnsureFlagAsync(r, token, ct);
+            var (holds, w) = await EnsureFlagAsync(r, kind ?? (planned is { Length: > 0 } p ? p : null), token, ct);
             r = r with { Holds = holds };
-            if (w) wrote = $"LabelForge added {LibraryFlag.FileName} to it: it holds {LibraryFlag.Describe(r.Kinds)}.";
+            if (w) wrote = $"Linked. LabelForge added {LibraryFlag.FileName} to it: a library of {LibraryFlag.Describe(holds)}.";
+            else if (holds.Length == 0) wrote = $"Linked. Its {LibraryFlag.FileName} doesn't name one kind: choose what it holds (What it holds).";
         }
         catch (HttpRequestException e) { wrote = $"Linked, but {LibraryFlag.FileName} couldn't be added ({e.Message}): check the token has Contents: read and write."; }
         _config.Libraries = LibraryRepos.With(_config.Libraries, r);
@@ -204,6 +250,8 @@ public sealed class GitHubLibraryService
                 list = LibraryRepos.With(list, new LibraryRepo(_config.LibraryRepo, false, "", _config.LibraryBranch));
             if (HasStore && !list.Any(l => l.FullName.Equals(_config.StoreRepo, StringComparison.OrdinalIgnoreCase)))
                 list = LibraryRepos.With(list, new LibraryRepo(_config.StoreRepo, false, "", _config.StoreBranch));
+            if (Has(LibraryFlag.Conditions) && !list.Any(l => l.FullName.Equals(_config.ConditionsRepo, StringComparison.OrdinalIgnoreCase)))
+                list = LibraryRepos.With(list, new LibraryRepo(_config.ConditionsRepo, false, "", _config.ConditionsBranch));
             return list;
         }
     }
@@ -219,7 +267,8 @@ public sealed class GitHubLibraryService
         string? owner;
         string url;
         if (!string.IsNullOrEmpty(token)) { owner = AccountUser; url = "https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member"; }
-        else if (HasLibrary) { owner = _config.LibraryRepo.Split('/')[0]; url = $"https://api.github.com/users/{Uri.EscapeDataString(owner)}/repos?per_page=100&sort=updated"; }
+        else if (LibraryFlag.AllKinds.Select(RepoFor).FirstOrDefault(n => n.Contains('/')) is { } any)
+        { owner = any.Split('/')[0]; url = $"https://api.github.com/users/{Uri.EscapeDataString(owner)}/repos?per_page=100&sort=updated"; }
         else throw new InvalidOperationException("Connect to GitHub (above) to list your libraries, or add a repository below.");
 
         var all = new List<(LibraryRepo Repo, bool Marked)>();
@@ -264,14 +313,20 @@ public sealed class GitHubLibraryService
         return Libraries;
     }
 
-    private bool IsChosen(string repo) =>
-        repo.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase) || repo.Equals(_config.StoreRepo, StringComparison.OrdinalIgnoreCase);
+    private bool IsChosen(string repo) => LibraryFlag.AllKinds.Any(k => repo.Equals(RepoFor(k), StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>With nothing chosen yet, the only library that can hold templates (or label pages) is chosen.</summary>
+    /// <summary>
+    /// For each kind: with no library of its own chosen (none, or only the old shared one), the only library that
+    /// holds it is chosen.
+    /// </summary>
     private void ChooseIfOnly(IReadOnlyList<LibraryRepo> list)
     {
-        if (!HasLibrary && list.Where(l => l.CanHold(LibraryFlag.Templates) || l.CanHold(LibraryFlag.Conditions)).ToList() is [var lib]) Use(lib);
-        if (!HasStore && list.Where(l => l.CanHold(LibraryFlag.Labels)).ToList() is [var store]) UseStore(store);
+        foreach (var kind in LibraryFlag.AllKinds)
+        {
+            var chosen = list.FirstOrDefault(l => l.FullName.Equals(RepoFor(kind), StringComparison.OrdinalIgnoreCase));
+            if (chosen?.CanHold(kind) == true) continue;
+            if (list.Where(l => l.CanHold(kind)).ToList() is [var only]) UseFor(only);
+        }
     }
 
     /// <summary>What <paramref name="repo"/>'s flag file says it holds, or null without one (or none readable).</summary>
@@ -303,34 +358,37 @@ public sealed class GitHubLibraryService
         _config.StoreBranch = repo.DefaultBranch;
     }
 
-    /// <summary>The kinds <paramref name="repo"/> holds, from its flag; writes the flag first if it has none (needs
-    /// the library linked). Returns what it holds and whether the flag was just written.</summary>
-    private async Task<(string Holds, bool Wrote)> EnsureFlagAsync(LibraryRepo repo, string token, CancellationToken ct)
+    /// <summary>The kind <paramref name="repo"/> holds, from its flag; writes the flag first if it has none, with
+    /// <paramref name="kind"/> (needs the library linked). Returns the kind ("" if it must be chosen) and whether
+    /// the flag was just written.</summary>
+    private async Task<(string Holds, bool Wrote)> EnsureFlagAsync(LibraryRepo repo, string? kind, string token, CancellationToken ct)
     {
         if (await ReadFlagAsync(repo, ct) is { } holds) return (holds, false);
-        var kinds = repo.Kinds.Count > 0 ? repo.Kinds : LibraryFlag.AllKinds;
+        if (kind is null) return ("", false);
         await SendAsync(HttpMethod.Put, $"https://api.github.com/repos/{repo.FullName}/contents/{LibraryFlag.FileName}", new JsonObject
         {
-            ["message"] = "LabelForge: mark the repository as a library (" + LibraryFlag.Describe(kinds) + ")",
-            ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(LibraryFlag.Text(kinds))),
+            ["message"] = "LabelForge: a library of " + LibraryFlag.Describe(kind),
+            ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(LibraryFlag.Text(kind))),
         }, ct, token);
-        return (string.Join(",", kinds), true);
+        return (kind, true);
     }
 
-    /// <summary>Changes what a linked library holds (rewrites its flag file).</summary>
-    public async Task SetHoldsAsync(LibraryRepo repo, IReadOnlyCollection<string> kinds, CancellationToken ct = default)
+    /// <summary>Changes what a linked library holds (rewrites its flag file). It stops being the chosen library for
+    /// what it held before.</summary>
+    public async Task SetHoldsAsync(LibraryRepo repo, string kind, CancellationToken ct = default)
     {
-        if (kinds.Count == 0) throw new ArgumentException("A library holds at least one of templates, conditions or label pages.");
         var token = await LinkTokenAsync(repo.FullName);
         var existing = await GetFileAsync(LibraryFlag.FileName, ct, repo.FullName, repo.DefaultBranch);
         var body = new JsonObject
         {
-            ["message"] = "LabelForge: the library holds " + LibraryFlag.Describe(kinds.ToList()),
-            ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(LibraryFlag.Text(kinds))),
+            ["message"] = "LabelForge: a library of " + LibraryFlag.Describe(kind),
+            ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(LibraryFlag.Text(kind))),
         };
         if (existing is not null) body["sha"] = existing.Sha;
         await SendAsync(HttpMethod.Put, $"https://api.github.com/repos/{repo.FullName}/contents/{LibraryFlag.FileName}", body, ct, token);
-        _config.Libraries = LibraryRepos.With(_config.Libraries, repo with { Holds = LibraryFlag.Parse(LibraryFlag.Text(kinds)) ?? "" });
+        var changed = repo with { Holds = kind };
+        _config.Libraries = LibraryRepos.With(_config.Libraries, changed);
+        ChooseIfOnly(_config.Libraries);
     }
 
     /// <summary>Looks up a repository typed by hand (owner/name or its address) and adds it to the list (and makes
@@ -358,20 +416,19 @@ public sealed class GitHubLibraryService
     /// description marks it as a LabelForge library) and adds it to the list. It still needs linking before
     /// LabelForge can save to it: the account token can't change files.
     /// </summary>
-    public async Task<LibraryRepo> CreateLibraryAsync(string name, bool isPrivate, IReadOnlyCollection<string> holds, CancellationToken ct = default)
+    public async Task<LibraryRepo> CreateLibraryAsync(string name, bool isPrivate, string kind, CancellationToken ct = default)
     {
         var token = await CloudConfig.GetSecretAsync(AccountKey)
                     ?? throw new UnauthorizedAccessException("Connect to GitHub first (Library settings).");
         name = name.Trim();
         if (LibraryRepos.NameProblem(name) is { } problem) throw new ArgumentException(problem);
-        if (holds.Count == 0) throw new ArgumentException("Tick what the library will hold: templates, conditions or label pages.");
         JsonNode? made;
         try
         {
             made = await SendAsync(HttpMethod.Post, "https://api.github.com/user/repos", new JsonObject
             {
                 ["name"] = name,
-                ["description"] = $"{LibraryRepos.DescriptionStart}: {LibraryFlag.Describe(LibraryFlag.AllKinds.Where(holds.Contains).ToList())}.",
+                ["description"] = $"{LibraryRepos.DescriptionStart}: {LibraryFlag.Describe(kind)}.",
                 ["private"] = isPrivate,
                 ["auto_init"] = true,   // GitHub writes the README, so the account token needs no Contents
                 ["has_issues"] = false,
@@ -388,7 +445,7 @@ public sealed class GitHubLibraryService
             throw new InvalidOperationException($"GitHub didn't make \"{name}\": {e.Message.Replace("GitHub: ", "")} (a repository with that name may exist already: refresh the list, or pick another name).");
         }
         var repo = LibraryRepos.FromGitHub(made) ?? throw new InvalidOperationException("GitHub didn't say what it made.");
-        repo = repo with { Holds = string.Join(",", LibraryFlag.AllKinds.Where(holds.Contains)) }; // its flag is written when it's linked
+        repo = repo with { Holds = kind }; // its flag is written when it's linked (the account token can't write files)
         _config.Libraries = LibraryRepos.With(_config.Libraries, repo);
         ChooseIfOnly(_config.Libraries);
         return repo;
@@ -399,13 +456,18 @@ public sealed class GitHubLibraryService
     private string Repo => _config.LibraryRepo is { Length: > 0 } r && r.Contains('/')
         ? r : throw new InvalidOperationException("Choose a library in Library settings (top of this screen).");
 
+    private string RepoOf(string kind) => RepoFor(kind) is { Length: > 0 } r && r.Contains('/')
+        ? r : throw new InvalidOperationException(kind == LibraryFlag.Conditions
+            ? "Choose a modules library in Library settings (top of this screen)."
+            : "Choose a templates library in Library settings (top of this screen).");
+
     private string Store => _config.StoreRepo is { Length: > 0 } r && r.Contains('/')
         ? r : throw new InvalidOperationException("Choose where label pages go: Print → On the label → QR code → a link.");
 
     /// <summary>Lists templates/ or conditions/ in the library. Missing folder = empty list.</summary>
     public async Task<List<Item>> ListAsync(string kind, CancellationToken ct = default)
     {
-        var url = $"https://api.github.com/repos/{Repo}/contents/{kind}?ref={Uri.EscapeDataString(_config.LibraryBranch)}";
+        var url = $"https://api.github.com/repos/{RepoOf(kind)}/contents/{kind}?ref={Uri.EscapeDataString(BranchFor(kind))}";
         JsonNode? res;
         try { res = await SendAsync(HttpMethod.Get, url, null, ct); }
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound) { return new(); }
@@ -418,23 +480,24 @@ public sealed class GitHubLibraryService
     }
 
     public async Task<string> DownloadAsync(Item item, CancellationToken ct = default) =>
-        (await GetFileAsync(item.Path, ct))?.Text ?? throw new FileNotFoundException(item.Path);
+        (await GetFileAsync(item.Path, ct, RepoOf(item.Kind), BranchFor(item.Kind)))?.Text ?? throw new FileNotFoundException(item.Path);
 
     /// <summary>Creates or updates templates/{id}.json or conditions/{id}.json. Returns the commit's web URL.</summary>
     public async Task<string?> PublishAsync(string kind, string id, string json, string message, CancellationToken ct = default)
     {
-        var token = await RequireTokenAsync();
+        var repo = RepoOf(kind);
+        var token = await RequireTokenAsync(repo);
         var path = $"{kind}/{id}.json";
-        var existing = await GetFileAsync(path, ct);
+        var existing = await GetFileAsync(path, ct, repo, BranchFor(kind));
         if (existing?.Text == json) return null; // nothing changed
         var body = new JsonObject
         {
             ["message"] = message,
             ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(json)),
-            ["branch"] = _config.LibraryBranch,
+            ["branch"] = BranchFor(kind),
         };
         if (existing is not null) body["sha"] = existing.Sha;
-        var res = await SendAsync(HttpMethod.Put, $"https://api.github.com/repos/{Repo}/contents/{path}", body, ct, token);
+        var res = await SendAsync(HttpMethod.Put, $"https://api.github.com/repos/{repo}/contents/{path}", body, ct, token);
         return res?["commit"]?["html_url"]?.ToString();
     }
 

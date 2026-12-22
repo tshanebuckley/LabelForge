@@ -41,11 +41,6 @@ public static class MauiProgram
         builder.Services.AddSingleton<ITextMeasurer, SkiaTextMeasurer>();
         builder.Services.AddSingleton<StripRenderer>();
         builder.Services.AddSingleton<CloudConfig>();
-#if ANDROID
-        builder.Services.AddSingleton<IDocumentFiles, AndroidDocumentFiles>();
-#else
-        builder.Services.AddSingleton<IDocumentFiles, FolderDocumentFiles>();
-#endif
         builder.Services.AddSingleton<GitHubLibraryService>();
         builder.Services.AddSingleton<RunRepository>();
         builder.Services.AddSingleton<TapeTracker>();

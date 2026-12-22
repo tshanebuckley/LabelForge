@@ -110,7 +110,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         };
         card.Add(status);
         card.Add(refresh);
-        card.Add(Theme.Secondary($"Each library's {LibraryFlag.FileName} file (added when it's linked) says what it holds. Label pages go to the library chosen with the QR code: Print → On the label → QR code → \"A link to a web page\"."));
+        card.Add(Theme.Secondary($"Each library holds one kind: templates, modules or label pages. Its {LibraryFlag.FileName} file (added when it's linked) says which. Templates and modules come from the libraries in use here; the label store is chosen with the QR code: Print → On the label → QR code → \"A link to a web page\"."));
         // first time with the account connected: look once; afterwards the kept list is used
         if (!_looked && _config.LibrariesCheckedAt is null && _github.AccountUser is not null)
         {
@@ -121,8 +121,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
 
     private View Row(LibraryRepo lib)
     {
-        var isLibrary = lib.FullName.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase);
-        var isStore = lib.FullName.Equals(_config.StoreRepo, StringComparison.OrdinalIgnoreCase);
+        var chosenFor = LibraryFlag.AllKinds.Where(k => lib.FullName.Equals(_github.RepoFor(k), StringComparison.OrdinalIgnoreCase) && _github.Has(k)).ToList();
         var linked = _github.IsLinked(lib.FullName);
         var text = new VerticalStackLayout
         {
@@ -130,13 +129,12 @@ public sealed class LibrarySettingsView : VerticalStackLayout
             VerticalOptions = LayoutOptions.Center,
             Children =
             {
-                new Label { Text = lib.FullName, FontSize = 15, FontAttributes = isLibrary || isStore ? FontAttributes.Bold : FontAttributes.None, LineBreakMode = LineBreakMode.CharacterWrap }.Fg(Theme.OnSurface),
+                new Label { Text = lib.FullName, FontSize = 15, FontAttributes = chosenFor.Count > 0 ? FontAttributes.Bold : FontAttributes.None, LineBreakMode = LineBreakMode.CharacterWrap }.Fg(Theme.OnSurface),
                 Theme.Secondary(string.Join(" · ", new[]
                 {
                     lib.Private ? "private" : "public",
-                    lib.Kinds.Count > 0 ? "holds " + LibraryFlag.Describe(lib.Kinds) : $"no {LibraryFlag.FileName} read yet",
-                    isLibrary ? "templates & conditions from here" : null,
-                    isStore ? "label pages go here" : null,
+                    lib.IsMarked ? LibraryFlag.Describe(lib.Holds) : (linked ? "choose what it holds" : $"not marked yet: link it to choose what it holds"),
+                    chosenFor.Count > 0 ? "in use" + (lib.IsMarked ? "" : " for " + string.Join(", ", chosenFor.Select(LibraryFlag.Describe))) : null,
                     linked ? "linked" : "not linked: browse and import only",
                 }.Where(x => x is not null))),
             },
@@ -144,11 +142,11 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         var open = Theme.Icon(Theme.Icons.OpenInNew, $"Open {lib.FullName} on GitHub");
         open.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri($"https://github.com/{lib.FullName}"));
         var buttons = new List<View>();
-        if (!isLibrary && (lib.CanHold(LibraryFlag.Templates) || lib.CanHold(LibraryFlag.Conditions)))
+        // Templates and modules libraries are chosen here; the label store with the QR code (Print screen).
+        if (lib.Holds is LibraryFlag.Templates or LibraryFlag.Conditions && !chosenFor.Contains(lib.Holds))
         {
-            var use = Theme.TextButton("Use for templates", Theme.Icons.Check);
-            use.Clicked += (_, _) => { _github.Use(lib); Rebuild(); };
-            SemanticProperties.SetDescription(use, $"Browse and publish templates and conditions in {lib.FullName}");
+            var use = Theme.TextButton(lib.Holds == LibraryFlag.Templates ? "Use for templates" : "Use for modules", Theme.Icons.Check);
+            use.Clicked += (_, _) => { _github.UseFor(lib); Rebuild(); };
             buttons.Add(use);
         }
         if (linked)
@@ -178,7 +176,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         head.Add(text, 0, 0);
         head.Add(open, 1, 0);
         var stack = new VerticalStackLayout { Spacing = 4, Children = { head, Theme.Wrap(buttons.ToArray()) } };
-        if (_linking == lib.FullName && !linked) stack.Add(LinkPanel(lib.FullName));
+        if (_linking == lib.FullName && !linked) stack.Add(LinkPanel(lib));
         if (_editing == lib.FullName && linked) stack.Add(HoldsPanel(lib));
         return stack;
     }
@@ -186,44 +184,42 @@ public sealed class LibrarySettingsView : VerticalStackLayout
     /// <summary>What a linked library holds: rewrites its flag file.</summary>
     private View HoldsPanel(LibraryRepo lib)
     {
-        var (boxes, view) = KindBoxes(lib.Kinds.Count > 0 ? lib.Kinds : LibraryFlag.AllKinds);
+        var (choice, view) = KindChoice(lib.IsMarked ? lib.Holds : null, "holds-" + lib.FullName);
         var status = Theme.Secondary("");
         var save = Theme.FilledButton($"Save {LibraryFlag.FileName}", Theme.Icons.Save);
         save.Clicked += async (_, _) =>
         {
+            if (choice() is not { } kind) { Say(status, "Choose one.", true); return; }
             save.IsEnabled = false;
             Say(status, "Saving on GitHub…");
-            try { await _github.SetHoldsAsync(lib, Chosen(boxes)); _editing = null; Rebuild(); }
+            try { await _github.SetHoldsAsync(lib, kind); _editing = null; Rebuild(); }
             catch (Exception ex) { save.IsEnabled = true; Say(status, ex.Message, true); }
         };
         return Indented(new VerticalStackLayout
         {
             Spacing = 6,
-            Children = { Theme.Secondary($"The {LibraryFlag.FileName} file at the top of the repository says what it holds."), view, save, status },
+            Children = { Theme.Secondary($"A library holds one kind: its {LibraryFlag.FileName} file at the top of the repository says which."), view, save, status },
         });
     }
 
-    /// <summary>A tick box for each kind a library can hold.</summary>
-    private static (List<(string Kind, CheckBox Box)> Boxes, View View) KindBoxes(IReadOnlyList<string> ticked)
+    /// <summary>One choice of the kind a library holds.</summary>
+    private static (Func<string?> Chosen, View View) KindChoice(string? current, string group)
     {
-        var boxes = new List<(string, CheckBox)>();
         var stack = new VerticalStackLayout { Spacing = 0 };
+        var buttons = new List<(string Kind, RadioButton Button)>();
         foreach (var (kind, label) in new[]
                  {
-                     (LibraryFlag.Templates, "Templates (label layouts)"),
-                     (LibraryFlag.Conditions, "Conditions (reusable condition sets)"),
-                     (LibraryFlag.Labels, "Label pages (what label QR codes link to)"),
+                     (LibraryFlag.Templates, "Templates: label layouts"),
+                     (LibraryFlag.Conditions, "Modules: the pieces templates are built from (conditions)"),
+                     (LibraryFlag.Labels, "Label store: the pages label QR codes link to"),
                  })
         {
-            var box = new CheckBox { IsChecked = ticked.Contains(kind), VerticalOptions = LayoutOptions.Center };
-            SemanticProperties.SetDescription(box, label);
-            boxes.Add((kind, box));
-            stack.Add(new HorizontalStackLayout { Spacing = 4, Children = { box, new Label { Text = label, VerticalOptions = LayoutOptions.Center }.Fg(Theme.OnSurface) } });
+            var b = new RadioButton { Content = label, GroupName = group, IsChecked = kind == current };
+            buttons.Add((kind, b));
+            stack.Add(b);
         }
-        return (boxes, stack);
+        return (() => buttons.FirstOrDefault(b => b.Button.IsChecked).Kind, stack);
     }
-
-    private static List<string> Chosen(List<(string Kind, CheckBox Box)> boxes) => boxes.Where(b => b.Box.IsChecked).Select(b => b.Kind).ToList();
 
     private static View Indented(View content)
     {
@@ -234,21 +230,31 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         return grid;
     }
 
-    /// <summary>Linking one library: a token for only that repository, Contents read and write.</summary>
-    private View LinkPanel(string repo)
+    /// <summary>Linking one library: a token for only that repository, Contents read and write; for a repository
+    /// without a flag file, also what it will hold (written into the flag).</summary>
+    private View LinkPanel(LibraryRepo lib)
     {
+        var repo = lib.FullName;
         var make = Theme.Tonal($"Make the token for {repo.Split('/').Last()} on GitHub", Theme.Icons.OpenInNew);
         make.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri(_github.LinkTokenUrl(repo)));
-        var stack = new VerticalStackLayout
+        var stack = new VerticalStackLayout { Spacing = 8 };
+        Func<string?> chosen = () => null;
+        if (!lib.IsMarked)
         {
-            Spacing = 8,
-            Children =
-            {
-                Theme.Body($"On GitHub (LabelForge fills in the form): under Repository access choose \"Only select repositories\" → {repo}. The permission is Contents: read and write. Tap Generate token, copy it, and come back."),
-                make,
-                TokenEntry("Paste & link", async token => { _note = await _github.LinkAsync(repo, token); _linking = null; Rebuild(); }),
-            },
-        };
+            var (c, view) = KindChoice(null, "link-" + repo);
+            chosen = c;
+            stack.Add(Theme.Body($"What will it hold? (Written into its {LibraryFlag.FileName} if it has none.)"));
+            stack.Add(view);
+        }
+        stack.Add(Theme.Body($"On GitHub (LabelForge fills in the form): under Repository access choose \"Only select repositories\" → {repo}. The permission is Contents: read and write. Tap Generate token, copy it, and come back."));
+        stack.Add(make);
+        stack.Add(TokenEntry("Paste & link", async token =>
+        {
+            if (!lib.IsMarked && chosen() is null) throw new ArgumentException("Choose what it will hold first.");
+            _note = await _github.LinkAsync(repo, token, chosen());
+            _linking = null;
+            Rebuild();
+        }));
         return Indented(stack);
     }
 
@@ -270,17 +276,18 @@ public sealed class LibrarySettingsView : VerticalStackLayout
                 Spacing = 4,
                 Children = { priv, new Label { Text = "Private (a label's link then opens only for people with access)", VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.WordWrap }.Fg(Theme.OnSurface) },
             };
-            var (kinds, kindsView) = KindBoxes(LibraryFlag.AllKinds);
+            var (kind, kindView) = KindChoice(LibraryFlag.Templates, "new-library");
             var status = Theme.Secondary("");
             var create = Theme.FilledButton("Make it on GitHub", Theme.Icons.Add);
             create.Clicked += async (_, _) =>
             {
                 if (LibraryRepos.NameProblem(name.Text) is { } problem) { Say(status, problem, true); return; }
+                if (kind() is not { } holds) { Say(status, "Choose what it will hold.", true); return; }
                 create.IsEnabled = false;
                 Say(status, "Making it on GitHub…");
                 try
                 {
-                    var repo = await _github.CreateLibraryAsync(name.Text!, priv.IsChecked, Chosen(kinds));
+                    var repo = await _github.CreateLibraryAsync(name.Text!, priv.IsChecked, holds);
                     _linking = repo.FullName; // next: link it, so LabelForge can save there
                     Rebuild();
                 }
@@ -288,8 +295,8 @@ public sealed class LibrarySettingsView : VerticalStackLayout
             };
             card.Add(Theme.Field("New library", name, $"Made on {who}'s account; then link it (step 2) so LabelForge can save there.", out _));
             card.Add(privRow);
-            card.Add(Theme.Secondary("It will hold:"));
-            card.Add(kindsView);
+            card.Add(Theme.Secondary("It will hold (one kind per library):"));
+            card.Add(kindView);
             card.Add(create);
             card.Add(status);
         }

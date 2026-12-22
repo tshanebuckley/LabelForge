@@ -114,8 +114,8 @@ public sealed class JobPage : TabView
         _saveIcon.Clicked += async (_, _) => await SaveAsTemplateAsync();
         _runsWide.Clicked += async (_, _) => await OpenRunsAsync();
         _runsIcon.Clicked += async (_, _) => await OpenRunsAsync();
-        ToolTipProperties.SetText(_runsWide, "Save this run, or open an earlier one, also from Google Drive (Ctrl+O)");
-        SemanticProperties.SetDescription(_runsIcon, "Saved runs: save, open or delete, also with Google Drive (Ctrl+O)");
+        ToolTipProperties.SetText(_runsWide, "Save this run, or open an earlier one (Ctrl+O)");
+        SemanticProperties.SetDescription(_runsIcon, "Saved runs: save, open or delete (Ctrl+O)");
         ToolTipProperties.SetText(_saveWide, "Keep this layout with the values you entered (Ctrl+S)");
         _topBar.Padding = new Thickness(16, 10);
         _topBar.Bg(Theme.Surface);
@@ -445,12 +445,14 @@ public sealed class JobPage : TabView
     /// </summary>
     private View LibraryChoice()
     {
-        var libs = _github.Libraries.Where(l => l.CanHold(LibraryFlag.Labels)).ToList();
+        // label stores only (a library holds one kind), plus the store in use if it isn't marked yet
+        var libs = _github.Libraries.Where(l => l.CanHold(LibraryFlag.Labels)
+            || (!l.IsMarked && _github.HasStore && l.FullName.Equals(_github.Config.StoreRepo, StringComparison.OrdinalIgnoreCase))).ToList();
         var hint = Theme.Secondary("");
         void Explain()
         {
             hint.Text = !_github.HasStore
-                ? "No label store yet: add a library that holds label pages in Templates → Shared library → Library settings."
+                ? "No label store yet: add a library that holds label pages (a label store) in Templates → Shared library → Library settings."
                 : _github.CanSavePages
                     ? $"Each label gets a page in {_github.Config.StoreRepo} when printing."
                     : $"{_github.Config.StoreRepo} isn't linked: link it in Templates → Shared library → Library settings so LabelForge can save the pages.";

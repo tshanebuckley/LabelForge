@@ -489,7 +489,7 @@ public sealed class ScanPage : ContentPage
 
     private async Task ShowPageAsync(string url, LibraryRepo repo, string page)
     {
-        var active = repo.FullName.Equals(_github.Config.LibraryRepo, StringComparison.OrdinalIgnoreCase);
+        var active = repo.FullName.Equals(_github.Config.StoreRepo, StringComparison.OrdinalIgnoreCase);
         var loading = Theme.Secondary(active ? "Reading the label's page on GitHub…" : $"Reading the label's page in {repo.FullName} on GitHub…");
         _result.Add(loading);
         QrData? data = null;

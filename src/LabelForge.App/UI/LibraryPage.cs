@@ -66,7 +66,7 @@ public sealed class LibraryPage : ContentPage
     /// </summary>
     private View SettingsSection()
     {
-        var settings = new LibrarySettingsView(_github.Config, _github) { IsVisible = !_github.HasLibrary };
+        var settings = new LibrarySettingsView(_github.Config, _github) { IsVisible = !_github.Has(_kind) };
         settings.Changed += async () => await LoadAsync();
         var toggle = Theme.TextButton("Library settings", Theme.Icons.Settings);
         toggle.Clicked += (_, _) => settings.IsVisible = !settings.IsVisible;
@@ -77,15 +77,17 @@ public sealed class LibraryPage : ContentPage
     private async Task LoadAsync()
     {
         _list.Children.Clear();
-        if (!_github.HasLibrary)
+        if (!_github.Has(_kind))
         {
             _source.Text = "";
-            _status.Text = "Enter the library repository in Library settings above (for example your-lab/labelforge-library).";
+            _status.Text = _kind == "conditions"
+                ? "Choose a modules library in Library settings above (a library that holds modules)."
+                : "Choose a templates library in Library settings above (a library that holds templates).";
             _status.Fg(Theme.OnSurfaceVariant);
             return;
         }
-        _source.Text = $"From github.com/{_github.Config.LibraryRepo}. Importing adds a copy to this phone; nothing changes on GitHub." +
-                       (_github.CanPublish ? " Linked: you can publish." : " To publish, link it in Library settings.");
+        _source.Text = $"From github.com/{_github.RepoFor(_kind)}. Importing adds a copy to this phone; nothing changes on GitHub." +
+                       (_github.CanSave(_kind) ? " Linked: you can publish." : " To publish, link it in Library settings.");
         _status.Text = "Loading…";
         _status.Fg(Theme.OnSurfaceVariant);
         try
@@ -176,7 +178,8 @@ public sealed class LibraryPage : ContentPage
     public static async Task PublishTemplateAsync(GitHubLibraryService github, TemplateRepository templates,
                                                   ConditionRepository conditions, string id)
     {
-        if (!await ConfirmPublishAsync(github)) return;
+        var uses = SavedRun.UsedConditions(templates.Load(id), conditions.Library).Any();
+        if (!await ConfirmPublishAsync(github, uses ? new[] { "templates", "conditions" } : new[] { "templates" })) return;
         var page = Host;
         try
         {
@@ -188,7 +191,7 @@ public sealed class LibraryPage : ContentPage
                     changed.Add(c.DisplayName);
             var url = await github.PublishAsync("templates", schema.Id, json, $"Update template {schema.Name}");
             var msg = url is null && changed.Count == 0 ? $"\"{schema.Name}\" is already up to date in the library."
-                : $"Published \"{schema.Name}\"" + (changed.Count > 0 ? $" and the conditions {string.Join(", ", changed)}." : ".");
+                : $"Published \"{schema.Name}\"" + (changed.Count > 0 ? $" and the modules {string.Join(", ", changed)}." : ".");
             await page.DisplayAlertAsync("Shared library", msg, "OK");
         }
         catch (Exception ex) { await page.DisplayAlertAsync("Couldn't publish", ex.Message, "OK"); }
@@ -196,7 +199,7 @@ public sealed class LibraryPage : ContentPage
 
     public static async Task PublishConditionAsync(GitHubLibraryService github, ConditionRepository conditions, string id)
     {
-        if (!await ConfirmPublishAsync(github)) return;
+        if (!await ConfirmPublishAsync(github, "conditions")) return;
         var page = Host;
         try
         {
@@ -213,15 +216,21 @@ public sealed class LibraryPage : ContentPage
 
     private static Page Host => Application.Current!.Windows[0].Page!;
 
-    private static async Task<bool> ConfirmPublishAsync(GitHubLibraryService github)
+    /// <summary>Publishing writes to the library of each kind involved (a template's modules go to the modules library).</summary>
+    private static async Task<bool> ConfirmPublishAsync(GitHubLibraryService github, params string[] kinds)
     {
         var page = Host;
-        if (!github.CanPublish)
-        {
-            await page.DisplayAlertAsync("Link the library", $"Publishing needs a link to {(github.HasLibrary ? github.Config.LibraryRepo : "the library")}. Open Templates → Shared library → Library settings and tap Link next to it (takes a minute, once).", "OK");
-            return false;
-        }
+        foreach (var kind in kinds)
+            if (!github.CanSave(kind))
+            {
+                var what = kind == "conditions" ? "modules" : "templates";
+                await page.DisplayAlertAsync("Link the library", github.Has(kind)
+                    ? $"Publishing needs a link to {github.RepoFor(kind)} (the {what} library). Open Templates → Shared library → Library settings and tap Link next to it (takes a minute, once)."
+                    : $"Publishing needs a {what} library. Open Templates → Shared library → Library settings to add and link one.", "OK");
+                return false;
+            }
+        var where = string.Join(" and ", kinds.Select(github.WebUrlFor).Distinct());
         return await page.DisplayAlertAsync("Publish to the shared library?",
-            $"This writes it to {github.WebUrl}. If that repository is public, anyone can see it.", "Publish", "Cancel");
+            $"This writes to {where}. If a repository is public, anyone can see it.", "Publish", "Cancel");
     }
 }

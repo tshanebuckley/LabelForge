@@ -5,11 +5,23 @@ namespace LabelForge.App.Services;
 /// </summary>
 public sealed class CloudConfig
 {
-    /// <summary>The shared library repository, "owner/name". Public, so anyone can browse and import.</summary>
+    /// <summary>The templates library, "owner/name".</summary>
     public string LibraryRepo
     {
         get => Preferences.Get("cloud.LibraryRepo", "");
         set => Preferences.Set("cloud.LibraryRepo", LabelForge.Core.Jobs.LibraryRepos.Normalize(value));
+    }
+
+    /// <summary>The modules library (conditions). Until one is chosen, the templates library (as before).</summary>
+    public string ConditionsRepo
+    {
+        get => Preferences.Get("cloud.ConditionsRepo", "") is { Length: > 0 } r ? r : LibraryRepo;
+        set => Preferences.Set("cloud.ConditionsRepo", LabelForge.Core.Jobs.LibraryRepos.Normalize(value));
+    }
+    public string ConditionsBranch
+    {
+        get => Preferences.Get("cloud.ConditionsRepo", "").Length > 0 ? Preferences.Get("cloud.ConditionsBranch", "main") : LibraryBranch;
+        set => Preferences.Set("cloud.ConditionsBranch", string.IsNullOrWhiteSpace(value) ? "main" : value.Trim());
     }
 
     /// <summary>The label store: where the pages QR codes link to are saved (chosen with the QR code). Until one is

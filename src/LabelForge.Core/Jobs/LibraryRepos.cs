@@ -4,25 +4,24 @@ using System.Text.RegularExpressions;
 
 namespace LabelForge.Core.Jobs;
 
-/// <summary>One GitHub repository LabelForge knows as a library. <paramref name="Holds"/>: what its
-/// <see cref="LibraryFlag"/> file says it holds (comma-separated kinds), or "" when unknown (no flag read: anything).</summary>
+/// <summary>One GitHub repository LabelForge knows as a library. <paramref name="Holds"/>: the one kind its
+/// <see cref="LibraryFlag"/> file says it holds, or "" when that isn't known (no flag read yet).</summary>
 public sealed record LibraryRepo(string FullName, bool Private, string Description, string DefaultBranch, string Holds = "")
 {
     public string Owner => FullName.Split('/')[0];
     public string Name => FullName.Split('/') is { Length: > 1 } p ? p[1] : "";
-    /// <summary>The kinds it holds (empty: unknown).</summary>
-    public IReadOnlyList<string> Kinds => Holds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    /// <summary>True if it holds <paramref name="kind"/>, or nobody has said what it holds.</summary>
-    public bool CanHold(string kind) => Kinds.Count == 0 || Kinds.Contains(kind, StringComparer.OrdinalIgnoreCase);
+    /// <summary>True if its flag says it holds <paramref name="kind"/> (a library holds one kind only).</summary>
+    public bool CanHold(string kind) => Holds.Equals(kind, StringComparison.OrdinalIgnoreCase);
+    public bool IsMarked => Holds.Length > 0;
 }
 
 /// <summary>
-/// The file at the root of a repository that marks it as a LabelForge library and says what it holds:
+/// The file at the root of a repository that marks it as a LabelForge library and says which one kind it holds:
 /// <code>
-/// { "labelforge": 1, "holds": ["templates", "conditions", "labels"] }
+/// { "labelforge": 1, "holds": "templates" }
 /// </code>
-/// templates: label templates (templates/); conditions: reusable condition sets (conditions/); labels: the
-/// label pages QR codes link to (l/). One repository may hold any of them.
+/// templates: label templates (templates/); conditions: modules, the reusable pieces templates are built from
+/// (conditions/); labels: a label store, the pages QR codes link to (l/). Kinds never share a repository.
 /// </summary>
 public static class LibraryFlag
 {
@@ -30,8 +29,8 @@ public static class LibraryFlag
     public const string Templates = "templates", Conditions = "conditions", Labels = "labels";
     public static readonly string[] AllKinds = { Templates, Conditions, Labels };
 
-    /// <summary>What a flag file says the repository holds (comma-separated, known kinds only, in order), or null
-    /// if the text isn't a LabelForge flag. A flag without "holds" holds everything.</summary>
+    /// <summary>The kind a flag file names: "templates", "conditions" ("modules" too) or "labels"; "" when the
+    /// file is a LabelForge flag that names none or several (it has to be chosen); null when it isn't a flag.</summary>
     public static string? Parse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
@@ -39,25 +38,36 @@ public static class LibraryFlag
         try { o = JsonNode.Parse(text) as JsonObject; }
         catch (JsonException) { return null; }
         if (o is null || o["labelforge"] is null) return null;
-        if (o["holds"] is not JsonArray holds) return string.Join(",", AllKinds);
-        var named = holds.Select(h => h?.ToString().Trim().ToLowerInvariant()).ToHashSet();
-        return string.Join(",", AllKinds.Where(named.Contains));
-    }
-
-    /// <summary>The flag file for a repository holding <paramref name="kinds"/>.</summary>
-    public static string Text(IEnumerable<string> kinds) =>
-        new JsonObject
+        var named = o["holds"] switch
         {
-            ["labelforge"] = 1,
-            ["holds"] = new JsonArray(AllKinds.Where(k => kinds.Contains(k, StringComparer.OrdinalIgnoreCase)).Select(k => (JsonNode)k).ToArray()),
-        }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
-
-    /// <summary>How the kinds read on screen: "templates, conditions and label pages".</summary>
-    public static string Describe(IReadOnlyList<string> kinds)
-    {
-        var names = kinds.Select(k => k == Labels ? "label pages" : k).ToList();
-        return names.Count switch { 0 => "anything", 1 => names[0], _ => string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1] };
+            JsonArray a => a.Select(h => Known(h?.ToString())).Where(k => k is not null).Distinct().ToList(),
+            JsonValue v => new List<string?> { Known(v.ToString()) }.Where(k => k is not null).ToList(),
+            _ => new List<string?>(),
+        };
+        return named.Count == 1 ? named[0]! : "";
     }
+
+    private static string? Known(string? kind) => kind?.Trim().ToLowerInvariant() switch
+    {
+        Templates or "template" => Templates,
+        Conditions or "condition" or "modules" or "module" => Conditions,
+        Labels or "label" or "label pages" or "store" => Labels,
+        _ => null,
+    };
+
+    /// <summary>The flag file for a repository holding <paramref name="kind"/>.</summary>
+    public static string Text(string kind) =>
+        new JsonObject { ["labelforge"] = 1, ["holds"] = Known(kind) ?? throw new ArgumentException("Unknown kind: " + kind) }
+            .ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+
+    /// <summary>How a kind reads on screen.</summary>
+    public static string Describe(string kind) => kind switch
+    {
+        Templates => "templates",
+        Conditions => "modules (conditions)",
+        Labels => "label pages (a label store)",
+        _ => "not marked yet",
+    };
 }
 
 /// <summary>

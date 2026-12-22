@@ -17,9 +17,8 @@
   <!-- Scan screen: reads label QR codes with the camera. -->
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-feature android:name="android.hardware.camera" android:required="false" />
-  <!-- Lets Saved runs check whether the Google Drive app is installed (Android 11+ package visibility). -->
+  <!-- The camera app for "Take a photo instead" on the scan screen (Android 11+ package visibility). -->
   <queries>
-    <package android:name="com.google.android.apps.docs" />
     <intent>
       <action android:name="android.media.action.IMAGE_CAPTURE" />
     </intent>

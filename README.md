@@ -314,30 +314,42 @@ When the printer is connected, the Printer tab shows a bar of tape left next to 
 **Saved runs** at the top of the Print screen (Ctrl+O):
 
 - **Save** keeps everything on the Print screen: the template, every value and record (sections, stains, infections, treatments), the on/off switches and the label settings. *Update this run* overwrites the run you opened; *Save as new* keeps both.
-- **Save a copy to Drive or a file…** opens Android's own Save screen. Pick Google Drive (shown when the Drive app is installed and signed in), OneDrive, Downloads or anywhere else. Saving the run again updates that copy too. LabelForge needs no account or set-up for this.
-- **Open** puts a run back on the Print screen, to print the same labels again or as the starting point for the next staining. **Open from Drive or a file…** opens a copy saved from another phone. A run carries a copy of its template and conditions, so it also opens on a phone that doesn't have them.
-- **Delete** removes it from this phone, and optionally its copy (if the place allows other apps to delete; otherwise delete it in the Drive app).
+- **Open** puts a run back on the Print screen, to print the same labels again or as the starting point for the next staining. A run carries a copy of its template and conditions.
+- **Delete** removes it from this phone.
+
+Runs are kept on this phone only (no Google Drive or other file copies).
 
 ## Shared library (GitHub)
 
-A library is a GitHub repository holding any of: templates (`templates/*.json`), conditions (`conditions/*.json`) and the label pages QR codes link to (`l/`, a label store). A file at its root, `.labelforge`, marks it and says what it holds:
+LabelForge keeps its shared work in GitHub repositories, called libraries. Each library holds **one** kind, never mixed:
+
+- **Templates:** label layouts (`templates/*.json`).
+- **Modules:** the pieces templates are built from, the conditions (`conditions/*.json`).
+- **Label store:** the pages label QR codes link to (`l/`, a folder for each day).
+
+A file at the repository's root, `.labelforge`, marks it and says which:
 
 ```json
-{ "labelforge": 1, "holds": ["templates", "conditions", "labels"] }
+{ "labelforge": 1, "holds": "templates" }
 ```
 
- The setup is in Templates tab → *Shared library* → *Library settings*, in three steps. LabelForge has no OAuth app or client ID: each token is one you make and approve on github.com, from a form LabelForge fills in.
+(`"conditions"` or `"modules"` for a modules library, `"labels"` for a label store.)
+
+The setup is in Templates tab → *Shared library* → *Library settings*, in three steps. LabelForge has no OAuth app or client ID: each token is one you make and approve on github.com, from a form LabelForge fills in.
 
 1. **Connect to GitHub** (one account token). Under *Repository access* choose **All repositories**; the permissions are *Metadata: read* and *Repository creation: read and write* (if Repository creation isn't ticked, *Add permissions* → search for it). It lists your libraries and makes new ones; it can't read or change any files.
-2. **Your libraries.** The LabelForge libraries this phone knows. The list is kept on the phone and only asked of GitHub when you connect, once the first time, and when you tap **Refresh the list from GitHub**. It covers every repository the account token can see (yours, your organisations', shared with you); without it, the public repositories of the current library's owner. A repository counts as a library when its `.labelforge` file says so; LabelForge can read that file in public repositories and linked ones (the account token sees no files). Where it can't, a description starting "LabelForge library" (libraries made in LabelForge), the topic `labelforge-library` or "labelforge" in the name counts. Tap **Link** on a library to give LabelForge its own token: *Only select repositories* → that repository, *Contents: read and write*. Linking adds the `.labelforge` file if the repository has none. Linked libraries can be published to and get label pages; others can still be browsed and imported if public. **What it holds** (linked libraries) rewrites the file; **Unlink** forgets a library's token.
-3. **Add a library.** With the account connected, give a name (public or private), tick what it will hold and tap **Make it on GitHub**: GitHub makes it with a README and LabelForge's description, and the link panel opens for it (linking writes its `.labelforge`). Or add an existing repository by owner/name or its address (e.g. one shared with you).
+2. **Your libraries.** The libraries this phone knows, each with what it holds. The list is kept on the phone and only asked of GitHub when you connect, once the first time, and when you tap **Refresh the list from GitHub**. It covers every repository the account token can see; without it, the public repositories of a library's owner. A repository counts as a library when its `.labelforge` file says so; LabelForge can read that file in public repositories and linked ones (the account token sees no files). Where it can't, a description starting "LabelForge library" (libraries made in LabelForge) or "labelforge" in the name counts, as *not marked yet*.
+   - **Link** gives LabelForge a token for that one library: *Only select repositories* → that repository, *Contents: read and write*. For a repository without a `.labelforge`, you choose what it holds and linking writes the file. Linked libraries can be published to or get label pages; others can still be browsed and imported if public.
+   - **Use for templates / Use for modules** chooses which templates or modules library the Templates and Conditions tabs browse and publish to.
+   - **What it holds** (linked libraries) rewrites the file; **Unlink** forgets the library's token.
+3. **Add a library.** With the account connected, give a name (public or private), choose what it holds and tap **Make it on GitHub**: GitHub makes it with a README and LabelForge's description, and the link panel opens for it (linking writes its `.labelforge`). Or add an existing repository by owner/name or its address (e.g. one shared with you).
 
-**Which library.** Two choices: templates and conditions come from the library chosen with **Use for templates** in the list; label pages go to the label store chosen with the QR code: Print → *On the label* → QR code → *A link to a web page* → **Label pages go to** (libraries that hold label pages). One repository can be both. Labels printed with an earlier store still open from the scanner: LabelForge reads a scanned link from whichever known library it belongs to.
+**The label store** is chosen with the QR code: Print → *On the label* → QR code → *A link to a web page* → **Label pages go to** (label stores only). Labels printed with an earlier store still open from the scanner: LabelForge reads a scanned link from whichever known library it belongs to.
 
-- **Browse and import:** Templates or Conditions tab → *Shared library*. No account needed for a public library. Importing a template also imports the conditions it needs.
-- **Publish:** the cloud-upload icon on a template or condition (needs the library linked). Publishing a template also publishes the conditions it uses; unchanged files are skipped.
+- **Browse and import:** Templates or Conditions tab → *Shared library* (the templates or modules library in use). No account needed for a public library. Importing a template also imports the modules it needs from the modules library.
+- **Publish:** the cloud-upload icon on a template or condition (needs that library linked). Publishing a template also publishes the modules it uses, to the modules library; unchanged files are skipped.
 
-Tokens are kept in the phone's secure storage and removed from the clipboard after pasting; revoke them on GitHub any time (*Manage tokens on GitHub*). A connection made with an earlier version (one token for the library) carries on as that library's link. If a library belongs to a GitHub organization, its owners may have to approve the token first. Lab mates without write access can still import; to contribute they can send you the file (share icon), or you can add them as collaborators.
+Tokens are kept in the phone's secure storage and removed from the clipboard after pasting; revoke them on GitHub any time (*Manage tokens on GitHub*). A connection made with an earlier version (one token, one library for everything) carries on: that library stays in use for all three until you mark it and choose others. If a library belongs to a GitHub organization, its owners may have to approve the token first. Lab mates without write access can still import; to contribute they can send you the file (share icon), or you can add them as collaborators.
 
 ## UI conventions
 

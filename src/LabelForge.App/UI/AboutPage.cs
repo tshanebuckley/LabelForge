@@ -102,11 +102,15 @@ public sealed class AboutPage : TabView
 
         // ---- library
         _body.Add(Section("Shared library",
-            Row("Templates & conditions", _github.HasLibrary ? _config.LibraryRepo + (_github.CanPublish ? " (linked)" : "") : "not set"),
-            Row("Label pages", _github.HasStore ? _config.StoreRepo + (_github.CanSavePages ? " (linked)" : " (not linked)") : "not set"),
+            Row("Templates", Where(LibraryFlag.Templates)),
+            Row("Modules", Where(LibraryFlag.Conditions)),
+            Row("Label store", Where(LibraryFlag.Labels)),
             Row("GitHub", _github.AccountUser is { } who ? $"connected as {who}" : "not connected"),
             Row("QR link style", _config.PagesLinks ? "GitHub Pages (shorter)" : "github.com")));
     }
+
+    private string Where(string kind) =>
+        _github.Has(kind) ? _github.RepoFor(kind) + (_github.CanSave(kind) ? " (linked)" : " (not linked)") : "not set";
 
     private async Task LookUpNextPageAsync()
     {
