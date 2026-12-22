@@ -38,9 +38,10 @@ public sealed class GitHubLibraryService
 
     /// <summary>
     /// GitHub's "new fine-grained token" page, filled in for LabelForge: contents read/write, one year, the
-    /// library's owner. <paramref name="create"/>: also Administration read/write, which GitHub requires to make new
-    /// repositories (and to tag them as LabelForge libraries); the user then chooses "All repositories". Without it
-    /// the user picks only the library repositories. GitHub shows exactly what's granted before approving.
+    /// library's owner. <paramref name="create"/>: also Repository creation read/write, which lets the token make new
+    /// repositories and nothing more (not change settings or delete; Administration would); the user then chooses
+    /// "All repositories", so the new ones are covered. Without it the user picks only the library repositories.
+    /// GitHub shows exactly what's granted before approving.
     /// </summary>
     public string NewTokenUrl(bool create)
     {
@@ -54,7 +55,7 @@ public sealed class GitHubLibraryService
             "expires_in=365",
             "contents=write",
         };
-        if (create) q.Add("administration=write");
+        if (create) q.Add("repository_creation=write");
         if (owner.Length > 0 && _config.LibraryRepo.Contains('/')) q.Add("target_name=" + Uri.EscapeDataString(owner));
         return "https://github.com/settings/personal-access-tokens/new?" + string.Join("&", q);
     }
@@ -199,7 +200,7 @@ public sealed class GitHubLibraryService
         }
         catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
         {
-            throw new InvalidOperationException("This GitHub token can't make repositories. Make a new token with \"Let LabelForge list and make libraries\" ticked (it asks for Administration: read and write) and choose \"All repositories\" on GitHub, then connect again.");
+            throw new InvalidOperationException("This GitHub token can't make repositories. On GitHub, give it Repository creation: read and write and \"All repositories\" (Manage tokens, then edit it), or make a new token with \"Let LabelForge list and make libraries\" ticked, and connect again.");
         }
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.UnprocessableEntity)
         {
@@ -217,7 +218,7 @@ public sealed class GitHubLibraryService
             await SendAsync(HttpMethod.Put, $"https://api.github.com/repos/{repo.FullName}/topics",
                 new JsonObject { ["names"] = new JsonArray(LibraryRepos.Topic) }, ct, token);
         }
-        catch { /* the description marks it as a library too */ }
+        catch { /* needs Administration, which LabelForge doesn't ask for: the description marks it as a library */ }
         try { repo = LibraryRepos.FromGitHub(await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{repo.FullName}", null, ct, token)) ?? repo; }
         catch { }
         Use(repo);

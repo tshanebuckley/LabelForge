@@ -64,7 +64,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
             };
             var how = Theme.Body("");
             void Explain() => how.Text = create.IsChecked
-                ? "On GitHub (LabelForge fills in the form): under Repository access choose \"All repositories\", check the permissions (Contents and Administration: read and write; GitHub needs Administration to make repositories), tap Generate token and copy it. Then come back and paste it here."
+                ? "On GitHub (LabelForge fills in the form): under Repository access choose \"All repositories\" (so new libraries are covered). Check the permissions: Contents and Repository creation, both read and write; if Repository creation is missing, tap Add permissions and search for it. Repository creation only lets the token make repositories: it can't change their settings or delete them. Tap Generate token and copy it, then come back and paste it here."
                 : "On GitHub (LabelForge fills in the form): under Repository access choose \"Only select repositories\" → your library (or libraries), tap Generate token and copy it. Then come back and paste it here. LabelForge then sees only those libraries and can't make new ones.";
             create.CheckedChanged += (_, _) => Explain();
             Explain();

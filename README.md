@@ -324,7 +324,7 @@ A library is a GitHub repository holding `templates/*.json`, `conditions/*.json`
 
 - **Your libraries:** the LabelForge libraries this phone knows, the active one marked. Tap **Use** on another to switch. The list is kept on the phone and only asked of GitHub when you tap **Refresh the list from GitHub**, when you connect GitHub, and once the first time. Connected, the look covers every repository the token can see (yours, your organisations', shared with you); not connected, the public repositories of the active library's owner. A repository counts as a library if it has the topic `labelforge-library` (libraries made in LabelForge do), a description starting "LabelForge library", or "labelforge" in its name.
 - **Another repository:** type owner/name or paste its address, e.g. a library someone shared with you, and tap **Use this repository**.
-- **New library:** with GitHub connected for making libraries, give it a name (public or private) and tap **Make the library on GitHub**. LabelForge makes it on your account with a README, the topic and the description, and uses it straight away.
+- **New library:** with GitHub connected for making libraries, give it a name (public or private) and tap **Make the library on GitHub**. LabelForge makes it on your account with a README and the description (and the topic, if the token also has Administration), and uses it straight away.
 - **Browse and import:** Templates or Conditions tab → *Shared library*. No account needed for a public library. Importing a template also imports the conditions it needs.
 - **Publish:** the cloud-upload icon on a template or condition. Publishing a template also publishes the conditions it uses; unchanged files are skipped.
 
@@ -333,7 +333,7 @@ Switching libraries changes where new label pages, templates and conditions go. 
 **Connecting GitHub.** LabelForge has no OAuth app or client ID; you give it a token that you create and approve on github.com:
 
 1. *Library settings* → **Make a token on GitHub**. GitHub's token page opens, already filled in (name, *Contents: read and write*, one-year expiry).
-   - With **Let LabelForge list and make libraries** ticked (the default before a library is chosen), the form also asks for *Administration: read and write*, which GitHub requires to make repositories and tag them. Under *Repository access* choose **All repositories**.
+   - With **Let LabelForge list and make libraries** ticked (the default before a library is chosen), the form also asks for *Repository creation: read and write* (if it isn't ticked, *Add permissions* → search for it). It lets the token make repositories and nothing else: not change their settings or delete them. Under *Repository access* choose **All repositories**, so new libraries are covered.
    - Without it, choose **Only select repositories** → your library (or libraries). LabelForge then sees and publishes only to those, and can't make new ones.
 2. Tap **Generate token** and copy it.
 3. Back in LabelForge tap **Paste token & connect**. The token is kept in the phone's secure storage and removed from the clipboard, and the list of libraries is refreshed. Revoke the token on GitHub any time.
