@@ -906,6 +906,31 @@ foreach (var (id, w, tweak) in new (string, double, Action<FieldValues>?)[]
     File.WriteAllText(Path.Combine(outDir, name + ".json"), JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true }));
 }
 
+Test("libraries: which repositories, the kept list, names", () =>
+{
+    True(LibraryRepos.IsLibrary("lab/stuff", null, new[] { "labelforge-library" }), "topic");
+    True(LibraryRepos.IsLibrary("lab/stuff", "LabelForge library: label templates", null), "description");
+    True(LibraryRepos.IsLibrary("lab/My-LabelForge-Lib", "", []), "name");
+    True(!LibraryRepos.IsLibrary("lab/recap", "microscopy", new[] { "napari" }), "other repo");
+    var gh = System.Text.Json.Nodes.JsonNode.Parse("""{"full_name":"lab/labelforge-library","private":true,"description":"x","default_branch":"trunk","topics":["labelforge-library"]}""");
+    var r = LibraryRepos.FromGitHub(gh)!;
+    Eq("trunk", r.DefaultBranch, "branch"); True(r.Private && r.Owner == "lab" && r.Name == "labelforge-library", "parts");
+    True(LibraryRepos.IsLibrary(gh), "json");
+    // a look at one account keeps other accounts' libraries and those entered by hand, and drops the account's gone ones
+    var before = new List<LibraryRepo> { new("other/labelforge-x", false, "", "main"), new("lab/old-labelforge", false, "", "main") };
+    var merged = LibraryRepos.Merge(new[] { r }, before, x => x.Owner != "lab");
+    Eq("lab/labelforge-library,other/labelforge-x", string.Join(",", merged.Select(m => m.FullName)), "merge");
+    var back = LibraryRepos.FromJson(LibraryRepos.ToJson(merged));
+    Eq(2, back.Count, "json round trip"); Eq(r, back[0], "same record");
+    Eq(0, LibraryRepos.FromJson("not json").Count, "bad cache");
+    Eq("lab/lib", LibraryRepos.Normalize("https://github.com/lab/lib.git"), "address");
+    Eq("lab/lib", LibraryRepos.Normalize(" lab/lib/ "), "plain");
+    Eq(null, LibraryRepos.NameProblem("labelforge-library-2"), "ok name");
+    True(LibraryRepos.NameProblem("my library") is not null && LibraryRepos.NameProblem("") is not null, "bad names");
+    // labels printed with another library are still recognised by it
+    Eq("2026-12-01/001_abcdefgh", LabelPages.PageNameFromUrl("https://github.com/other/labelforge-x/blob/main/l/2026-12-01/001_abcdefgh.md", "other/labelforge-x"), "page of another library");
+});
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 

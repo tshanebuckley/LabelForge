@@ -320,19 +320,25 @@ When the printer is connected, the Printer tab shows a bar of tape left next to 
 
 ## Shared library (GitHub)
 
-A GitHub repository holding `templates/*.json` and `conditions/*.json` that anyone can import:
+A library is a GitHub repository holding `templates/*.json`, `conditions/*.json` and the label pages that QR codes link to (`l/`). Everything is in Templates tab → *Shared library* → *Library settings*:
 
-- **Set up once:** create a **public** repository, e.g. `your-name/labelforge-library`, with a README so it has a `main` branch. On each phone: Templates tab → *Shared library* → *Library settings*, and enter it there.
-- **Browse and import:** Templates or Conditions tab → *Shared library*. No account needed. Importing a template also imports the conditions it needs.
+- **Your libraries:** the LabelForge libraries this phone knows, the active one marked. Tap **Use** on another to switch. The list is kept on the phone and only asked of GitHub when you tap **Refresh the list from GitHub**, when you connect GitHub, and once the first time. Connected, the look covers every repository the token can see (yours, your organisations', shared with you); not connected, the public repositories of the active library's owner. A repository counts as a library if it has the topic `labelforge-library` (libraries made in LabelForge do), a description starting "LabelForge library", or "labelforge" in its name.
+- **Another repository:** type owner/name or paste its address, e.g. a library someone shared with you, and tap **Use this repository**.
+- **New library:** with GitHub connected for making libraries, give it a name (public or private) and tap **Make the library on GitHub**. LabelForge makes it on your account with a README, the topic and the description, and uses it straight away.
+- **Browse and import:** Templates or Conditions tab → *Shared library*. No account needed for a public library. Importing a template also imports the conditions it needs.
 - **Publish:** the cloud-upload icon on a template or condition. Publishing a template also publishes the conditions it uses; unchanged files are skipped.
 
-**Connecting GitHub (only to publish).** LabelForge has no OAuth app or client ID; you give it a token that you create and approve on github.com:
+Switching libraries changes where new label pages, templates and conditions go. Labels printed with an earlier library still open from the scanner: LabelForge reads a scanned link from whichever known library it belongs to.
 
-1. Templates tab → *Shared library* → *Library settings* → **Make a token on GitHub**. GitHub's token page opens, already filled in (name, *Contents: read and write*, one-year expiry).
-2. Under *Repository access* choose **Only select repositories** → your library. Tap **Generate token** and copy it.
-3. Back in LabelForge tap **Paste token & connect**. The token is kept in the phone's secure storage and removed from the clipboard; revoke it on GitHub any time.
+**Connecting GitHub.** LabelForge has no OAuth app or client ID; you give it a token that you create and approve on github.com:
 
-If the library belongs to a GitHub organization, its owners may have to approve the token first. Lab mates without write access can still import; to contribute they can send you the file (share icon), or you can add them as collaborators.
+1. *Library settings* → **Make a token on GitHub**. GitHub's token page opens, already filled in (name, *Contents: read and write*, one-year expiry).
+   - With **Let LabelForge list and make libraries** ticked (the default before a library is chosen), the form also asks for *Administration: read and write*, which GitHub requires to make repositories and tag them. Under *Repository access* choose **All repositories**.
+   - Without it, choose **Only select repositories** → your library (or libraries). LabelForge then sees and publishes only to those, and can't make new ones.
+2. Tap **Generate token** and copy it.
+3. Back in LabelForge tap **Paste token & connect**. The token is kept in the phone's secure storage and removed from the clipboard, and the list of libraries is refreshed. Revoke the token on GitHub any time.
+
+If a library belongs to a GitHub organization, its owners may have to approve the token first. Lab mates without write access can still import; to contribute they can send you the file (share icon), or you can add them as collaborators.
 
 ## UI conventions
 

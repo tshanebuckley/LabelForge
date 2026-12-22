@@ -9,7 +9,21 @@ public sealed class CloudConfig
     public string LibraryRepo
     {
         get => Preferences.Get("cloud.LibraryRepo", "");
-        set => Preferences.Set("cloud.LibraryRepo", (value ?? "").Trim().Trim('/').Replace("https://github.com/", ""));
+        set => Preferences.Set("cloud.LibraryRepo", LabelForge.Core.Jobs.LibraryRepos.Normalize(value));
+    }
+
+    /// <summary>The LabelForge libraries this phone knows (found on GitHub, made here or entered by hand), kept so
+    /// the list doesn't have to be looked up every time; <see cref="LibrariesCheckedAt"/> says when GitHub was asked.</summary>
+    public List<LabelForge.Core.Jobs.LibraryRepo> Libraries
+    {
+        get => LabelForge.Core.Jobs.LibraryRepos.FromJson(Preferences.Get("cloud.Libraries", "[]"));
+        set => Preferences.Set("cloud.Libraries", LabelForge.Core.Jobs.LibraryRepos.ToJson(value));
+    }
+
+    public DateTimeOffset? LibrariesCheckedAt
+    {
+        get => DateTimeOffset.TryParse(Preferences.Get("cloud.LibrariesCheckedAt", ""), out var t) ? t : null;
+        set => Preferences.Set("cloud.LibrariesCheckedAt", value?.ToString("o") ?? "");
     }
     public string LibraryBranch
     {

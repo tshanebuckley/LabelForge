@@ -464,8 +464,9 @@ public sealed class ScanPage : ContentPage
         _footer.IsVisible = false;
         _again.IsVisible = _copy.IsVisible = true;
 
-        // A link QR code: one of this library's label pages is read here; other web addresses open in the browser.
-        if (_github.PageNameFrom(text) is { } page) { _ = ShowPageAsync(text, page); return; }
+        // A link QR code: a label page of the active library (or of another library this phone knows, for labels
+        // printed before switching) is read here; other web addresses open in the browser.
+        if (_github.PageFrom(text) is { } page) { _ = ShowPageAsync(text, page.Repo, page.Page); return; }
         if (Uri.TryCreate(text.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
         {
             var open = Theme.Tonal("Open in the browser", Theme.Icons.OpenInNew);
@@ -486,13 +487,14 @@ public sealed class ScanPage : ContentPage
         ShowDetails(QrData.Parse(text), text);
     }
 
-    private async Task ShowPageAsync(string url, string page)
+    private async Task ShowPageAsync(string url, LibraryRepo repo, string page)
     {
-        var loading = Theme.Secondary("Reading the label's page on GitHub…");
+        var active = repo.FullName.Equals(_github.Config.LibraryRepo, StringComparison.OrdinalIgnoreCase);
+        var loading = Theme.Secondary(active ? "Reading the label's page on GitHub…" : $"Reading the label's page in {repo.FullName} on GitHub…");
         _result.Add(loading);
         QrData? data = null;
         string? error = null;
-        try { data = await _github.ReadPageAsync(page); }
+        try { data = await _github.ReadPageAsync(repo, page); }
         catch (Exception ex) { error = ex.Message; }
         if (_lastText != url) return; // scanned something else meanwhile
         _result.Clear();

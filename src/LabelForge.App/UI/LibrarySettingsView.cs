@@ -1,10 +1,12 @@
 using LabelForge.App.Services;
+using LabelForge.Core.Jobs;
 using Microsoft.Maui.ApplicationModel.DataTransfer;
 
 namespace LabelForge.App.UI;
 
 /// <summary>
-/// Shared library screen → Library settings: which repository, and the GitHub connection for publishing. Connecting uses a token you create and approve on
+/// Shared library screen → Library settings: which library (the kept list of LabelForge libraries, another repository,
+/// or a new one made on GitHub), and the GitHub connection for publishing. Connecting uses a token you create and approve on
 /// github.com (pre-filled by LabelForge), so the app has no client IDs or OAuth app of its own.
 /// </summary>
 public sealed class LibrarySettingsView : VerticalStackLayout
@@ -22,63 +24,61 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         Build();
     }
 
+    private Label? _listStatus;
+
     private void Build()
     {
         Children.Clear();
-        var repo = new Entry { Text = _config.LibraryRepo, Placeholder = "owner/labelforge-library", Keyboard = Keyboard.Url, IsSpellCheckEnabled = false };
-        void SaveRepo()
-        {
-            var before = _config.LibraryRepo;
-            _config.LibraryRepo = repo.Text ?? "";
-            if (before != _config.LibraryRepo) Changed?.Invoke();
-        }
-        repo.Unfocused += (_, _) => SaveRepo();
-        repo.Completed += (_, _) => SaveRepo();
-        SemanticProperties.SetDescription(repo, "Shared library repository (owner/name)");
-        var openRepo = Theme.TextButton("Open on GitHub", Theme.Icons.OpenInNew);
-        openRepo.Clicked += async (_, _) =>
-        {
-            SaveRepo();
-            if (_config.LibraryRepo.Contains('/')) await Launcher.Default.OpenAsync(new Uri(_github.WebUrl));
-        };
-
         var card = new VerticalStackLayout
         {
             Spacing = 8,
             Children =
             {
-                Theme.SectionTitle("Library settings"),
-                Theme.Secondary("The GitHub repository that holds the shared templates and conditions. Browsing a public library needs no account; publishing needs GitHub access to it."),
-                Theme.Field("Library repository", repo, "owner/name, or paste its GitHub address", out _),
-                openRepo,
+                Theme.SectionTitle("Library"),
+                Theme.Secondary("A library is a GitHub repository that holds shared templates and conditions, and the label pages QR codes link to. Browsing a public library needs no account; publishing and making libraries need GitHub access."),
             },
         };
+        AddLibraries(card);
+        AddOther(card);
+        AddCreate(card);
 
+        card.Add(Theme.SectionTitle("GitHub connection"));
         if (_github.SignedInAs is { } who)
         {
             var disconnect = Theme.Outlined("Disconnect", Theme.Icons.Logout);
             disconnect.Clicked += async (_, _) => { await _github.SignOutAsync(); Build(); Changed?.Invoke(); };
             var manage = Theme.TextButton("Manage tokens on GitHub", Theme.Icons.OpenInNew);
             manage.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri("https://github.com/settings/personal-access-tokens"));
-            card.Add(Theme.Body($"Connected as {who}: you can publish."));
+            card.Add(Theme.Body($"Connected as {who}: you can publish{(_github.HasLibrary ? "" : " once a library is chosen")}."));
             card.Add(Theme.Wrap(disconnect, manage));
         }
         else
         {
             var status = Theme.Secondary("");
+            var create = new CheckBox { IsChecked = !_github.HasLibrary, VerticalOptions = LayoutOptions.Center };
+            SemanticProperties.SetDescription(create, "Let LabelForge list and make libraries");
+            var createRow = new HorizontalStackLayout
+            {
+                Spacing = 4,
+                Children = { create, new Label { Text = "Let LabelForge list and make libraries", VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.WordWrap }.Fg(Theme.OnSurface) },
+            };
+            var how = Theme.Body("");
+            void Explain() => how.Text = create.IsChecked
+                ? "On GitHub (LabelForge fills in the form): under Repository access choose \"All repositories\", check the permissions (Contents and Administration: read and write; GitHub needs Administration to make repositories), tap Generate token and copy it. Then come back and paste it here."
+                : "On GitHub (LabelForge fills in the form): under Repository access choose \"Only select repositories\" → your library (or libraries), tap Generate token and copy it. Then come back and paste it here. LabelForge then sees only those libraries and can't make new ones.";
+            create.CheckedChanged += (_, _) => Explain();
+            Explain();
             var make = Theme.Tonal("1. Make a token on GitHub", Theme.Icons.OpenInNew);
             make.Clicked += async (_, _) =>
             {
-                SaveRepo();
-                if (!_config.LibraryRepo.Contains('/')) { Say(status, "Enter the library repository first (owner/name).", true); return; }
-                await Launcher.Default.OpenAsync(new Uri(_github.NewTokenUrl));
+                if (!create.IsChecked && !_github.HasLibrary) { Say(status, "Choose or enter a library above first, or tick \"Let LabelForge list and make libraries\".", true); return; }
+                await Launcher.Default.OpenAsync(new Uri(_github.NewTokenUrl(create.IsChecked)));
             };
             var token = new Entry { Placeholder = "github_pat_…", IsPassword = true, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
             SemanticProperties.SetDescription(token, "GitHub token");
             var connect = Theme.FilledButton("2. Paste token & connect", Theme.Icons.Paste);
             connect.Clicked += async (_, _) =>
             {
-                SaveRepo();
                 var value = token.Text;
                 if (string.IsNullOrWhiteSpace(value))
                 {
@@ -100,7 +100,8 @@ public sealed class LibrarySettingsView : VerticalStackLayout
                     Say(status, ex.Message, true);
                 }
             };
-            card.Add(Theme.Body("To publish: make a token on GitHub (LabelForge fills in the form), choose \"Only select repositories\" → your library, tap Generate token and copy it. Then come back and paste it here."));
+            card.Add(createRow);
+            card.Add(how);
             card.Add(make);
             card.Add(Theme.Field("Token (or leave empty to paste from the clipboard)", token, "Kept in this phone's secure storage. Revoke it on GitHub any time.", out _));
             card.Add(connect);
@@ -118,7 +119,6 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         var pagesSetup = Theme.TextButton("Switch on Pages on GitHub", Theme.Icons.OpenInNew);
         pagesSetup.Clicked += async (_, _) =>
         {
-            SaveRepo();
             if (_config.LibraryRepo.Contains('/')) await Launcher.Default.OpenAsync(new Uri($"{_github.WebUrl}/settings/pages"));
         };
         card.Add(Theme.SectionTitle("QR code links"));
@@ -128,6 +128,131 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         card.Add(pagesSetup);
 
         Children.Add(Theme.Card(card));
+    }
+
+    // ---- the libraries this phone knows, the active one marked; the list is kept and refreshed on request
+
+    private void AddLibraries(VerticalStackLayout card)
+    {
+        var libs = _github.Libraries;
+        if (libs.Count == 0)
+            card.Add(Theme.Body("No library chosen yet. Refresh the list after connecting GitHub, make a new library, or enter one below."));
+        foreach (var lib in libs)
+        {
+            var active = lib.FullName.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase);
+            var text = new VerticalStackLayout
+            {
+                Spacing = 2,
+                VerticalOptions = LayoutOptions.Center,
+                Children =
+                {
+                    new Label { Text = lib.FullName, FontSize = 15, FontAttributes = active ? FontAttributes.Bold : FontAttributes.None, LineBreakMode = LineBreakMode.CharacterWrap }.Fg(Theme.OnSurface),
+                    Theme.Secondary((lib.Private ? "private" : "public") + (lib.Description.Length > 0 ? " · " + lib.Description : "")),
+                },
+            };
+            View end;
+            if (active) end = Theme.Tag("Active", accent: true);
+            else
+            {
+                var use = Theme.Tonal("Use", Theme.Icons.Check);
+                use.Clicked += (_, _) => { _github.Use(lib); Build(); Changed?.Invoke(); };
+                SemanticProperties.SetDescription(use, $"Use {lib.FullName} as the library");
+                end = use;
+            }
+            var open = Theme.Icon(Theme.Icons.OpenInNew, $"Open {lib.FullName} on GitHub");
+            open.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri($"https://github.com/{lib.FullName}"));
+            var row = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }, ColumnSpacing = 4 };
+            row.Add(text, 0, 0);
+            row.Add(open, 1, 0);
+            row.Add(end, 2, 0);
+            card.Add(row);
+        }
+        _listStatus = Theme.Secondary(_config.LibrariesCheckedAt is { } at
+            ? $"List from GitHub, {Ago(at)}. Libraries made in LabelForge carry the topic {LibraryRepos.Topic}; others are found by \"labelforge\" in their name."
+            : "This list isn't from GitHub yet.");
+        var refresh = Theme.TextButton("Refresh the list from GitHub", Theme.Icons.Refresh);
+        refresh.Clicked += async (_, _) =>
+        {
+            refresh.IsEnabled = false;
+            Say(_listStatus, "Looking on GitHub…");
+            try { await _github.RefreshLibrariesAsync(); Build(); }
+            catch (Exception ex) { refresh.IsEnabled = true; Say(_listStatus, ex.Message, true); }
+        };
+        card.Add(_listStatus);
+        card.Add(refresh);
+        // first time connected: look once, then the kept list is used
+        if (_config.LibrariesCheckedAt is null && _github.SignedInAs is not null)
+            Dispatcher.Dispatch(async () =>
+            {
+                try { await _github.RefreshLibrariesAsync(); Build(); } catch { /* the button is there */ }
+            });
+    }
+
+    private void AddOther(VerticalStackLayout card)
+    {
+        var repo = new Entry { Placeholder = "owner/name", Keyboard = Keyboard.Url, IsSpellCheckEnabled = false };
+        var status = Theme.Secondary("");
+        var use = Theme.Outlined("Use this repository", Theme.Icons.Check);
+        async Task UseTyped()
+        {
+            if (string.IsNullOrWhiteSpace(repo.Text)) { Say(status, "Enter owner/name, or paste the repository's GitHub address.", true); return; }
+            use.IsEnabled = false;
+            Say(status, "Looking it up…");
+            try { await _github.UseAsync(repo.Text!); Build(); Changed?.Invoke(); }
+            catch (Exception ex) { use.IsEnabled = true; Say(status, ex.Message, true); }
+        }
+        use.Clicked += async (_, _) => await UseTyped();
+        repo.Completed += async (_, _) => await UseTyped();
+        card.Add(Theme.Field("Another repository", repo, "owner/name or its GitHub address, e.g. a library someone shared with you.", out _));
+        card.Add(use);
+        card.Add(status);
+    }
+
+    private void AddCreate(VerticalStackLayout card)
+    {
+        card.Add(Theme.SectionTitle("New library"));
+        if (_github.SignedInAs is not { } who)
+        {
+            card.Add(Theme.Secondary("Connect GitHub below (with \"Let LabelForge list and make libraries\" ticked) to make a new library from here."));
+            return;
+        }
+        var taken = _github.Libraries.Select(l => l.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var suggested = LibraryRepos.SuggestedName;
+        for (var i = 2; taken.Contains(suggested); i++) suggested = $"{LibraryRepos.SuggestedName}-{i}";
+        var name = new Entry { Text = suggested, Keyboard = Keyboard.Url, IsSpellCheckEnabled = false };
+        var priv = new CheckBox { IsChecked = false, VerticalOptions = LayoutOptions.Center };
+        SemanticProperties.SetDescription(priv, "Private repository");
+        var privRow = new HorizontalStackLayout
+        {
+            Spacing = 4,
+            Children = { priv, new Label { Text = "Private (scanned links then open only for people with access)", VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.WordWrap }.Fg(Theme.OnSurface) },
+        };
+        var status = Theme.Secondary("");
+        var create = Theme.FilledButton("Make the library on GitHub", Theme.Icons.Add);
+        create.Clicked += async (_, _) =>
+        {
+            if (LibraryRepos.NameProblem(name.Text) is { } problem) { Say(status, problem, true); return; }
+            create.IsEnabled = false;
+            Say(status, "Making it on GitHub…");
+            try
+            {
+                await _github.CreateLibraryAsync(name.Text!, priv.IsChecked);
+                Build();
+                Changed?.Invoke();
+            }
+            catch (Exception ex) { create.IsEnabled = true; Say(status, ex.Message, true); }
+        };
+        card.Add(Theme.Field("Name", name, $"Made on {who}'s account and used as the library straight away.", out _));
+        card.Add(privRow);
+        card.Add(create);
+        card.Add(status);
+    }
+
+    private static string Ago(DateTimeOffset at)
+    {
+        var d = DateTimeOffset.Now - at;
+        return d.TotalMinutes < 1 ? "just now" : d.TotalHours < 1 ? $"{(int)d.TotalMinutes} min ago"
+            : d.TotalDays < 1 ? $"{(int)d.TotalHours} h ago" : at.ToLocalTime().ToString("d MMM yyyy");
     }
 
     private static void Say(Label label, string text, bool error = false)
