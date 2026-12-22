@@ -122,8 +122,8 @@ On screens 900 px wide or more, the form and the preview sit side by side.
 
 ## Conditions (reusable, separate from templates)
 
-Experimental conditions are defined once on the **Conditions** tab (stored as `conditions/<id>.json`) and used by
-any number of templates. Each condition shows up on the Print tab as **its own section**:
+Experimental conditions are the modules templates are built from: defined once on the **Conditions** tab (stored as `conditions/<id>.json`) and used by
+any number of templates. The condition editor makes them as a form: name, set or single, values (with short forms) or **parts** (a module whose every value is a small record, e.g. a stain = target, dilution, host, colour; a section = position plus a list of stains), how a value prints on the label and in the QR code, starting values and limits. **Save** keeps it on this phone; **Save & publish** also sends it (and the modules it holds) to the linked modules library. Each condition shows up on the Print tab as **its own section**:
 
 - **Set** (e.g. Treatment, Genotype, Timepoint): a list of values, one row per value with move ↑/↓ and a trash
   button, quick-add chips for the known values, and an Add box when typing is allowed. **Every value gets its own
@@ -177,10 +177,13 @@ by "Save as template". Under **Text & margins**: font (condensed, sans-serif, mo
 smallest text size (text that doesn't fit shrinks down to the smallest, then warns), margin and line spacing.
 "Use template defaults" undoes all of these, and **Save to template** writes them into the template file.
 
-The template editor (Templates → Edit) has a **Layout** view with the same settings as a form: tape width, length
-(shortest/longest, or fixed), font, largest/smallest text, margin, line spacing, date format and QR size/contents.
-The **JSON** view holds everything else (lines, numbering, conditions, fields). In JSON the font is
-`"label": { "font": "condensed" }`.
+The template editor (Templates → Edit, or New template) builds a template without JSON, in three views of the same template:
+
+- **Build:** its structure. *Modules*: the conditions it uses, in order (add from the Conditions tab's list; placeholder name; optional, and on at the start). *Fields*: its own inputs (key, type text/integer/choice/list/date/yes-no, label, help, required, limits, choices, format, starting value). *Labels per batch*: extra repeats (from a list field, given values or a number range), a running number, copies of each label. *Text lines*: the text with placeholders (insert them from a list of everything the template offers), size, alignment, bold, "only when" a yes/no field, "repeat for each" part of a multi-part module, and an on/off switch in the form. *QR code*: on/off and what it holds. Everything can be moved up/down or removed.
+- **Layout:** tape width, length (shortest/longest, or fixed), font, largest/smallest text, margin, line spacing, date format and QR size.
+- **JSON:** the whole template (with a reference). In JSON the font is `"label": { "font": "condensed" }`.
+
+**Check** shows what still needs fixing. **Save** keeps the template on this phone; **Save & publish** also sends it to the linked templates library and its modules to the modules library (with several linked libraries of a kind, LabelForge asks which).
 
 Dates print with separators (`yy-MM-dd`, e.g. 26-12-14, by default); the QR code always uses `yyyy-MM-dd`.
 The QR code sits exactly on the label margin, and the gap between it and the text equals the margin.

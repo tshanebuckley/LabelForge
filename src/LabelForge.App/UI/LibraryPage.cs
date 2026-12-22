@@ -221,6 +221,21 @@ public sealed class LibraryPage : ContentPage
     {
         var page = Host;
         foreach (var kind in kinds)
+        {
+            // Several linked libraries of this kind: ask which one (it becomes the one in use).
+            var linked = github.Libraries.Where(l => l.CanHold(kind) && github.IsLinked(l.FullName)).ToList();
+            if (linked.Count > 1 || (linked.Count == 1 && !github.CanSave(kind)))
+            {
+                var what = kind == "conditions" ? "modules" : "templates";
+                var current = github.CanSave(kind) ? github.RepoFor(kind) : null;
+                var names = linked.Select(l => l.FullName == current ? l.FullName + "  (in use)" : l.FullName).ToArray();
+                var pick = await page.DisplayActionSheetAsync($"Publish to which {what} library?", "Cancel", null, names);
+                var chosen = linked.FirstOrDefault(l => pick is not null && pick.StartsWith(l.FullName, StringComparison.Ordinal) && pick.Length - l.FullName.Length is 0 or 9);
+                if (chosen is null) return false;
+                github.UseFor(chosen);
+            }
+        }
+        foreach (var kind in kinds)
             if (!github.CanSave(kind))
             {
                 var what = kind == "conditions" ? "modules" : "templates";

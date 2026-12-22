@@ -5,9 +5,10 @@ using LabelForge.Core.Schema;
 namespace LabelForge.App.UI;
 
 /// <summary>
-/// Edits a template. "Layout" is a form for the settings people change most (tape, length, font, text sizes,
-/// margin, spacing, date format, QR size); "JSON" shows the whole template for everything else. Both edit the
-/// same template, and Save works from either.
+/// Edits a template. "Build" is its structure as forms (modules, fields, repeats and numbering, lines, the QR code's
+/// content); "Layout" the settings people change most (tape, length, font, text sizes, margin, spacing, date format,
+/// QR size); "JSON" the whole template. All three edit the same template. Save keeps it on this phone; Save &amp;
+/// publish also sends it (and its modules) to the linked templates library.
 /// </summary>
 public sealed class TemplateEditorPage : ContentPage
 {
@@ -16,22 +17,26 @@ public sealed class TemplateEditorPage : ContentPage
 
     private readonly TemplateRepository _repo;
     private readonly ConditionRepository _conditions;
+    private readonly GitHubLibraryService _github;
     private readonly string? _originalId;
     private readonly Editor _editor;
     private readonly Label _result = new() { FontSize = 13 };
     private readonly VerticalStackLayout _form = new() { Spacing = 16, Padding = new Thickness(0, 0, Theme.ScrollGutter, 16) };
     private readonly ScrollView _formView;
     private readonly View _jsonView;
-    private readonly Button _tabLayout = Theme.Tonal("Layout", Theme.Icons.Tune);
+    private readonly Button _tabBuild = Theme.Tonal("Build", Theme.Icons.List);
+    private readonly Button _tabLayout = Theme.Outlined("Layout", Theme.Icons.Tune);
+    private readonly ScrollView _buildView = new();
+    private bool _onBuild = true;
     private readonly Button _tabJson = Theme.Outlined("JSON", Theme.Icons.Edit);
     private LabelSchema? _schema;   // what the Layout form edits
     private bool _onJson;
 
     public event Action<string>? Saved;
 
-    public TemplateEditorPage(TemplateRepository repo, ConditionRepository conditions, string? originalId, string json)
+    public TemplateEditorPage(TemplateRepository repo, ConditionRepository conditions, GitHubLibraryService github, string? originalId, string json)
     {
-        _repo = repo; _conditions = conditions; _originalId = originalId;
+        _repo = repo; _conditions = conditions; _github = github; _originalId = originalId;
         this.Bg(Theme.Background);
         Title = originalId is null ? "New template" : $"Edit {originalId}";
 
@@ -50,18 +55,22 @@ public sealed class TemplateEditorPage : ContentPage
         _jsonView = jsonGrid;
         _formView = new ScrollView { Content = _form };
 
+        _tabBuild.Clicked += (_, _) => ShowBuild();
         _tabLayout.Clicked += (_, _) => ShowLayout();
         _tabJson.Clicked += (_, _) => ShowJson();
         var check = Theme.Outlined("Check", Theme.Icons.Check);
         check.Clicked += (_, _) => Check(out _);
         var save = Theme.FilledButton("Save", Theme.Icons.Save);
-        ToolTipProperties.SetText(save, "Save (Ctrl+S)");
-        save.Clicked += async (_, _) => await SaveAsync();
+        ToolTipProperties.SetText(save, "Save on this phone (Ctrl+S)");
+        save.Clicked += async (_, _) => await SaveAsync(publish: false);
+        var publish = Theme.Outlined("Save & publish", Theme.Icons.CloudUpload);
+        ToolTipProperties.SetText(publish, "Save on this phone and publish to the templates library (its modules go to the modules library)");
+        publish.Clicked += async (_, _) => await SaveAsync(publish: true);
 
-        var tabs = Theme.Wrap(_tabLayout, _tabJson);
-        _tabLayout.Margin = new Thickness(0, 0, 8, 0);
-        var actions = Theme.Wrap(check, save);
-        check.Margin = new Thickness(0, 0, 8, 0);
+        var tabs = Theme.Wrap(_tabBuild, _tabLayout, _tabJson);
+        _tabBuild.Margin = _tabLayout.Margin = new Thickness(0, 0, 8, 0);
+        var actions = Theme.Wrap(check, publish, save);
+        check.Margin = publish.Margin = new Thickness(0, 0, 8, 0);
         var top = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
         top.Add(tabs, 0, 0);
         top.Add(actions, 1, 0);
@@ -78,22 +87,39 @@ public sealed class TemplateEditorPage : ContentPage
         Content = root;
         _body = body;
 
-        if (!ShowLayout()) ShowJson(); // unreadable JSON opens straight in the JSON view
+        if (!ShowBuild()) ShowJson(); // unreadable JSON opens straight in the JSON view
     }
 
     private readonly ContentView _body;
 
     protected override void OnAppearing() { base.OnAppearing(); Shortcuts.Handler += OnShortcut; }
     protected override void OnDisappearing() { Shortcuts.Handler -= OnShortcut; base.OnDisappearing(); }
-    private bool OnShortcut(string cmd) { if (cmd != Shortcuts.Save) return false; _ = SaveAsync(); return true; }
+    private bool OnShortcut(string cmd) { if (cmd != Shortcuts.Save) return false; _ = SaveAsync(publish: false); return true; }
 
     // ------------------------------------------------------------ switching
 
+    /// <summary>Reads the JSON into the schema the forms edit, when coming from the JSON view (or opening).</summary>
+    private bool LoadSchema(string form)
+    {
+        if (!_onJson && _schema is not null) return true;
+        try { _schema = SchemaJson.Parse(_editor.Text ?? ""); return true; }
+        catch (Exception ex) { Show(false, $"Fix the JSON before using the {form} form: " + ex.Message); return false; }
+    }
+
+    private bool ShowBuild()
+    {
+        if (!LoadSchema("Build")) return false;
+        _onJson = false; _onBuild = true;
+        _buildView.Content = new TemplateBuilderView(_schema!, _conditions.Library);
+        _body.Content = _buildView;
+        Highlight();
+        return true;
+    }
+
     private bool ShowLayout()
     {
-        try { _schema = SchemaJson.Parse(_editor.Text ?? ""); }
-        catch (Exception ex) { Show(false, "Fix the JSON before using the Layout form: " + ex.Message); return false; }
-        _onJson = false;
+        if (!LoadSchema("Layout")) return false;
+        _onJson = false; _onBuild = false;
         BuildForm();
         _body.Content = _formView;
         Highlight();
@@ -103,7 +129,7 @@ public sealed class TemplateEditorPage : ContentPage
     private void ShowJson()
     {
         if (!_onJson && _schema is not null) _editor.Text = SchemaJson.Serialize(_schema);
-        _onJson = true;
+        _onJson = true; _onBuild = false;
         _body.Content = _jsonView;
         Highlight();
     }
@@ -111,7 +137,8 @@ public sealed class TemplateEditorPage : ContentPage
     private void Highlight()
     {
         // Selected view: tonal; the other: outlined. Instant, no animation.
-        Style(_tabLayout, !_onJson);
+        Style(_tabBuild, !_onJson && _onBuild);
+        Style(_tabLayout, !_onJson && !_onBuild);
         Style(_tabJson, _onJson);
         static void Style(Button b, bool on)
         {
@@ -255,7 +282,7 @@ public sealed class TemplateEditorPage : ContentPage
             }));
         }
 
-        _form.Add(Theme.Secondary("Lines, numbering, conditions and fields are edited in the JSON view."));
+        _form.Add(Theme.Secondary("Modules, fields, repeats, numbering and lines are in Build."));
     }
 
     private static Grid SwitchRow(Switch sw, string text)
@@ -288,7 +315,7 @@ public sealed class TemplateEditorPage : ContentPage
         _result.Text = text;
     }
 
-    private async Task SaveAsync()
+    private async Task SaveAsync(bool publish)
     {
         if (!Check(out var schema) || schema is null) return;
         schema.Id = SchemaStore.MakeId(schema.Id);
@@ -299,6 +326,7 @@ public sealed class TemplateEditorPage : ContentPage
         var r = _repo.Save(schema);
         if (!r.IsValid) { Show(false, r.ToString()); return; }
         Saved?.Invoke(schema.Id);
+        if (publish) await LibraryPage.PublishTemplateAsync(_github, _repo, _conditions, schema.Id);
         await Navigation.PopAsync();
     }
 

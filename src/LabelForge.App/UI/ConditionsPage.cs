@@ -152,6 +152,6 @@ public sealed class ConditionsPage : TabView
         var def = id is null
             ? new ConditionDef { Name = "", Kind = ConditionKinds.Set, Input = ConditionInputs.Dropdown, AllowCustom = true }
             : _repo.Load(id);
-        await Navigation.PushAsync(new ConditionEditorPage(_repo, def, isNew: id is null));
+        await Navigation.PushAsync(new ConditionEditorPage(_repo, _github, def, isNew: id is null));
     }
 }

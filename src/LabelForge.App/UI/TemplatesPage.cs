@@ -161,7 +161,7 @@ public sealed class TemplatesPage : TabView
 
     private async Task OpenEditorAsync(string? originalId, string json)
     {
-        var page = new TemplateEditorPage(_repo, _conditions, originalId, json);
+        var page = new TemplateEditorPage(_repo, _conditions, _github, originalId, json);
         page.Saved += id => { Changed(); _state.SelectTemplate(id); };
         await Navigation.PushAsync(page);
     }

@@ -4,10 +4,12 @@ using LabelForge.Core.Conditions;
 
 namespace LabelForge.App.UI;
 
-/// <summary>Form editor for one condition: name, set/single, dropdown/free text, values, defaults, limits.</summary>
+/// <summary>Form editor for one condition (a module): name, set/single, dropdown/free text, values or parts,
+/// defaults, limits. Save keeps it on this phone; Save &amp; publish also sends it to the linked modules library.</summary>
 public sealed class ConditionEditorPage : ContentPage
 {
     private readonly ConditionRepository _repo;
+    private readonly GitHubLibraryService _github;
     private readonly ConditionDef _def;
     private readonly bool _isNew;
 
@@ -29,9 +31,9 @@ public sealed class ConditionEditorPage : ContentPage
     private readonly Border _errorBox;
     private readonly VerticalStackLayout _errorLines;
 
-    public ConditionEditorPage(ConditionRepository repo, ConditionDef def, bool isNew)
+    public ConditionEditorPage(ConditionRepository repo, GitHubLibraryService github, ConditionDef def, bool isNew)
     {
-        _repo = repo; _def = def; _isNew = isNew;
+        _repo = repo; _github = github; _def = def; _isNew = isNew;
         Title = isNew ? "New condition" : $"Edit {def.DisplayName}";
         this.Bg(Theme.Background);
         _errorBox = Theme.Notice(error: true, out _errorLines);
@@ -60,27 +62,33 @@ public sealed class ConditionEditorPage : ContentPage
         addOption.Clicked += (_, _) => { _options.Add(new ConditionOption("")); RebuildOptions(focusLast: true); };
 
         var save = Theme.FilledButton("Save", Theme.Icons.Save);
-        save.Clicked += async (_, _) => await SaveAsync();
+        ToolTipProperties.SetText(save, "Save on this phone");
+        save.Clicked += async (_, _) => await SaveAsync(publish: false);
+        var publish = Theme.Outlined("Save & publish", Theme.Icons.CloudUpload);
+        ToolTipProperties.SetText(publish, "Save on this phone and publish to the modules library");
+        publish.Clicked += async (_, _) => await SaveAsync(publish: true);
         var cancel = Theme.TextButton("Cancel");
         cancel.Clicked += async (_, _) => await Navigation.PopAsync();
 
-        var fieldsNote = new VerticalStackLayout { Spacing = 4, IsVisible = def.HasFields };
-        if (def.HasFields)
+        var parts = new ConditionPartsView(def, repo.Library);
+        var valuesCard = Theme.Card(new VerticalStackLayout
         {
-            fieldsNote.Add(Theme.SectionTitle("Fields"));
-            fieldsNote.Add(Theme.Secondary("This condition has several fields per value. They are kept as they are when you save here. " +
-                                           "To change them, edit conditions/" + def.Id + ".json (field types: text, dropdown, items)."));
-            foreach (var f in def.Fields)
-                fieldsNote.Add(Theme.Body($"• {f.DisplayLabel} — {f.Type}" + (f.Type == FieldKinds.Items ? $" of {f.Condition}" : f.Options.Count > 0 ? $" ({f.Options.Count} values)" : ""), 14));
-        }
-
+            Spacing = 8,
+            Children =
+            {
+                Theme.SectionTitle("Values"),
+                Theme.Secondary("The list offered in the form. A short form (optional) is what {key|short} prints, e.g. Vehicle → Veh, to keep labels short."),
+                _optionRows,
+                addOption,
+            },
+        });
         var form = new VerticalStackLayout
         {
             Padding = new Thickness(20, 16, 20 + Theme.ScrollGutter, 16), Spacing = 16, MaximumWidthRequest = 820,
             Children =
             {
                 _errorBox,
-                FieldsCard(fieldsNote),
+                Theme.Card(parts),
                 Theme.Card(new VerticalStackLayout
                 {
                     Spacing = 16,
@@ -102,17 +110,7 @@ public sealed class ConditionEditorPage : ContentPage
                         _inputDropdown, _inputText, _allowCustomRow,
                     },
                 }),
-                Theme.Card(new VerticalStackLayout
-                {
-                    Spacing = 8,
-                    Children =
-                    {
-                        Theme.SectionTitle("Values"),
-                        Theme.Secondary("The list offered in the form. A short form (optional) is what {key|short} prints, e.g. Vehicle → Veh, to keep labels short."),
-                        _optionRows,
-                        addOption,
-                    },
-                }),
+                valuesCard,
                 Theme.Card(new VerticalStackLayout
                 {
                     Spacing = 8,
@@ -128,20 +126,15 @@ public sealed class ConditionEditorPage : ContentPage
                         Theme.Field("Maximum length (characters)", _maxLength, "Longer values are rejected unless their short form fits.", out _),
                     },
                 }),
-                new HorizontalStackLayout { Spacing = 8, Children = { save, cancel } },
+                new HorizontalStackLayout { Spacing = 8, Children = { save, publish, cancel } },
             },
         };
         Content = new ScrollView { Content = form };
+        valuesCard.IsVisible = !def.HasFields; // a module with parts has records, not a list of values
+        parts.PartsChanged += () => { valuesCard.IsVisible = !def.HasFields; RebuildDefaults(); };
 
         UpdateIdLine();
         RebuildOptions();
-    }
-
-    private static View FieldsCard(VerticalStackLayout note)
-    {
-        var card = Theme.Card(note);
-        card.IsVisible = note.IsVisible;
-        return card;
     }
 
     private void UpdateIdLine()
@@ -236,7 +229,7 @@ public sealed class ConditionEditorPage : ContentPage
         }
     }
 
-    private async Task SaveAsync()
+    private async Task SaveAsync(bool publish)
     {
         var c = new ConditionDef
         {
@@ -251,8 +244,8 @@ public sealed class ConditionEditorPage : ContentPage
             Options = _options.Where(o => !string.IsNullOrWhiteSpace(o.Value))
                               .Select(o => new ConditionOption(o.Value.Trim(), string.IsNullOrWhiteSpace(o.Short) ? null : o.Short.Trim())).ToList(),
         };
-        // Multi-field structure isn't edited on this form: carry it over unchanged.
-        c.Fields = _def.Fields; c.Format = _def.Format; c.DetailFormat = _def.DetailFormat; c.Joiner = _def.Joiner; c.MaxItems = _def.MaxItems;
+        // The parts (multi-field structure) were edited in place on _def by the Parts card.
+        c.Fields = _def.Fields.Where(f => !string.IsNullOrWhiteSpace(f.Key)).ToList(); c.Format = _def.Format; c.DetailFormat = _def.DetailFormat; c.Joiner = _def.Joiner; c.MaxItems = _def.MaxItems;
         var ordered = c.Options.Select(o => o.Value).Where(_defaults.Contains).ToList();
         if (c.HasFields) c.Default = _def.Default;
         else c.Default = c.IsSet
@@ -268,6 +261,7 @@ public sealed class ConditionEditorPage : ContentPage
             foreach (var e in r.Errors) _errorLines.Add(new Label { Text = "• " + e }.Fg(Theme.OnErrorContainer));
             return;
         }
+        if (publish) await LibraryPage.PublishConditionAsync(_github, _repo, c.Id);
         await Navigation.PopAsync();
     }
 }
