@@ -71,7 +71,7 @@
     <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" Condition="$(TargetFramework.Contains('-android'))" />
     <!-- lablink: sends scanned label details to a desktop program over Bluetooth LE. LabLink.Maui is the phone's
          Bluetooth side and brings the LabLink core with it (packages/, see nuget.config). -->
-    <PackageReference Include="LabLink.Maui" Version="0.1.3" Condition="$(TargetFramework.Contains('-android'))" />
+    <PackageReference Include="LabLink.Maui" Version="0.1.4" Condition="$(TargetFramework.Contains('-android'))" />
     <PackageReference Include="SkiaSharp" Version="3.116.1" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
