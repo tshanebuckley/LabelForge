@@ -165,7 +165,7 @@ public static partial class ConditionValidator
         foreach (var f in c.Fields)
         {
             if (!IdRegex().IsMatch(f.Key ?? "")) r.Errors.Add($"Field key '{f.Key}' must be lowercase letters, digits or _.");
-            else if (!keys.Add(f.Key)) r.Errors.Add($"Field '{f.Key}' is listed twice.");
+            else if (!keys.Add(f.Key!)) r.Errors.Add($"Field '{f.Key}' is listed twice.");
             if (f.Type is not (FieldKinds.Text or FieldKinds.Dropdown or FieldKinds.Number or FieldKinds.Date or FieldKinds.Items))
                 r.Errors.Add($"Field '{f.Key}': type must be text, dropdown, number, date or items.");
             if (f.Units.Count > 0 && f.Type != FieldKinds.Number) r.Errors.Add($"Field '{f.Key}': units only apply to number fields.");
