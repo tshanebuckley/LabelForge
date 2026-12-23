@@ -951,6 +951,29 @@ Test("settings a newer version adds are kept when saving", () =>
     True(ConditionStore.Serialize(c).Contains("colourHint"), "condition keeps unknown settings");
 });
 
+Test("a template built the way the Build view builds one is valid and prints", () =>
+{
+    // what Build's buttons add: a module, a field, a repeat, a running number, a line, a QR code
+    var s = new LabelSchema { Id = "built", Name = "Built" };
+    s.Conditions.Add(new LabelForge.Core.Conditions.ConditionRef { Ref = "cell_line" });
+    s.Fields.Add(new FieldDef { Key = "field1", Label = "Field 1", Default = System.Text.Json.Nodes.JsonValue.Create("S1") });
+    s.Repeat.Axes.Add(new AxisDef { Name = "r1", From = 1, To = 2 });
+    s.Repeat.Counter = new CounterDef { Name = "n", Start = 1 };
+    s.Lines.Add(new LineDef { Text = "{field1} {cell_line|short} R{r1} #{n:000}" });
+    s.Qr = new QrDef { Content = QrDef.Contents.All };
+    var json = SchemaJson.Serialize(s);
+    var again = SchemaJson.Parse(json);
+    var r = SchemaValidator.Validate(again, lib);
+    True(r.IsValid, r.ToString());
+    var vals = FieldValues.FromDefaults(again, lib, today);
+    vals["cell_line"] = "HeLa"; // a module with no starting value is filled in on the Print screen
+    var x = JobExpander.Expand(again, vals, today, lib);
+    True(x.Ok, string.Join(";", x.Errors));
+    True(x.Labels.Count >= 2, "labels: " + x.Labels.Count);
+    Eq("S1", TemplateString.Render(again.Lines[0].Text, x.Labels[0].Vars).Split(' ')[0], "field printed");
+    True(TemplateString.Render(again.Lines[0].Text, x.Labels[^1].Vars).Contains("R2"), "repeat printed");
+});
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 

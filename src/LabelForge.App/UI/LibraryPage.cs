@@ -150,7 +150,9 @@ public sealed class LibraryPage : ContentPage
             else if (choice != "Replace mine") return "Not imported.";
         }
         // Conditions it needs that this phone doesn't have: fetch them from the library too.
-        var shared = await _github.ListAsync("conditions");
+        var missing = schema.Conditions.Any(r => _conditions.Library.Find(r.Ref) is null);
+        var shared = missing && _github.Has("conditions") ? await _github.ListAsync("conditions") : new List<GitHubLibraryService.Item>();
+        if (missing && !_github.Has("conditions")) notes.Add("It uses modules this phone doesn't have: choose a modules library in Library settings to import them.");
         foreach (var r in schema.Conditions)
             await ImportMissingConditionAsync(r.Ref, shared, notes, depth: 0);
 
@@ -164,10 +166,10 @@ public sealed class LibraryPage : ContentPage
     {
         if (depth > 4 || _conditions.Library.Find(id) is not null) return;
         var item = shared.FirstOrDefault(i => i.Name == id);
-        if (item is null) { notes.Add($"Condition \"{id}\" isn't in the library; add it before printing."); return; }
+        if (item is null) { if (shared.Count > 0 || _github.Has("conditions")) notes.Add($"Module \"{id}\" isn't in the modules library; add it before printing."); return; }
         var c = ConditionStore.Parse(await _github.DownloadAsync(item));
         _conditions.Save(c);
-        notes.Add($"Also imported the condition \"{c.DisplayName}\".");
+        notes.Add($"Also imported the module \"{c.DisplayName}\".");
         foreach (var f in c.Fields.Where(f => f.Condition is not null))
             await ImportMissingConditionAsync(f.Condition!, shared, notes, depth + 1);
     }

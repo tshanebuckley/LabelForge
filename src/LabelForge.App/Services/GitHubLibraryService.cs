@@ -209,6 +209,7 @@ public sealed class GitHubLibraryService
             r = r with { Holds = holds };
             if (w) wrote = $"Linked. LabelForge added {LibraryFlag.FileName} to it: a library of {LibraryFlag.Describe(holds)}.";
             else if (holds.Length == 0) wrote = $"Linked. Its {LibraryFlag.FileName} doesn't name one kind: choose what it holds (What it holds).";
+            else if (kind is not null && kind != holds) wrote = $"Linked. Its {LibraryFlag.FileName} already says it holds {LibraryFlag.Describe(holds)}; change that with What it holds.";
         }
         catch (HttpRequestException e) { wrote = $"Linked, but {LibraryFlag.FileName} couldn't be added ({e.Message}): check the token has Contents: read and write."; }
         _config.Libraries = LibraryRepos.With(_config.Libraries, r);
@@ -308,23 +309,24 @@ public sealed class GitHubLibraryService
         ChooseIfOnly(kept);
         if (HasLibrary && kept.FirstOrDefault(l => l.FullName.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase)) is { } lib)
             _config.LibraryRepo = lib.FullName; // GitHub's own capitals
-        if (HasStore && kept.FirstOrDefault(l => l.FullName.Equals(_config.StoreRepo, StringComparison.OrdinalIgnoreCase)) is { } store)
+        if (_config.HasOwnStore && kept.FirstOrDefault(l => l.FullName.Equals(_config.StoreRepo, StringComparison.OrdinalIgnoreCase)) is { } store)
             _config.StoreRepo = store.FullName;
+        if (_config.HasOwnConditions && kept.FirstOrDefault(l => l.FullName.Equals(_config.ConditionsRepo, StringComparison.OrdinalIgnoreCase)) is { } mods)
+            _config.ConditionsRepo = mods.FullName;
         return Libraries;
     }
 
     private bool IsChosen(string repo) => LibraryFlag.AllKinds.Any(k => repo.Equals(RepoFor(k), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// For each kind: with no library of its own chosen (none, or only the old shared one), the only library that
-    /// holds it is chosen.
+    /// For each kind with no usable library chosen (none, or one marked for another kind), the only library that
+    /// holds it is chosen. A library in use is never switched away from here (that's the user's choice).
     /// </summary>
     private void ChooseIfOnly(IReadOnlyList<LibraryRepo> list)
     {
         foreach (var kind in LibraryFlag.AllKinds)
         {
-            var chosen = list.FirstOrDefault(l => l.FullName.Equals(RepoFor(kind), StringComparison.OrdinalIgnoreCase));
-            if (chosen?.CanHold(kind) == true) continue;
+            if (Has(kind)) continue;
             if (list.Where(l => l.CanHold(kind)).ToList() is [var only]) UseFor(only);
         }
     }
@@ -545,7 +547,10 @@ public sealed class GitHubLibraryService
     {
         var repo = await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{Store}", null, ct);
         if (repo?["full_name"]?.ToString() is { } full && full != _config.StoreRepo && full.Equals(_config.StoreRepo, StringComparison.OrdinalIgnoreCase))
-            _config.StoreRepo = full;
+        {
+            if (_config.HasOwnStore) _config.StoreRepo = full;
+            else _config.LibraryRepo = full; // the store is still the old shared library
+        }
         return repo?["private"]?.GetValue<bool>() == true;
     }
 
@@ -650,7 +655,19 @@ public sealed class GitHubLibraryService
 
     private static async Task<JsonNode?> SendAsync(HttpMethod method, string url, JsonNode? body, CancellationToken ct, string? token = null)
     {
+        var implicitToken = token is null;
         token ??= await TokenForUrlAsync(url); // the repository's link, else the account: private libraries work, higher rate limit
+        try { return await SendOnceAsync(method, url, body, ct, token); }
+        catch (HttpRequestException e) when (implicitToken && !string.IsNullOrEmpty(token) && method == HttpMethod.Get
+                                             && e.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            // An expired or revoked token: public libraries can still be read without one.
+            return await SendOnceAsync(method, url, body, ct, null);
+        }
+    }
+
+    private static async Task<JsonNode?> SendOnceAsync(HttpMethod method, string url, JsonNode? body, CancellationToken ct, string? token)
+    {
         using var req = new HttpRequestMessage(method, url);
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         req.Headers.Add("X-GitHub-Api-Version", "2022-11-28");

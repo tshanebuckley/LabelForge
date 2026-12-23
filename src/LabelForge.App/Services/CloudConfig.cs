@@ -31,6 +31,11 @@ public sealed class CloudConfig
         get => Preferences.Get("cloud.StoreRepo", "") is { Length: > 0 } r ? r : LibraryRepo;
         set => Preferences.Set("cloud.StoreRepo", LabelForge.Core.Jobs.LibraryRepos.Normalize(value));
     }
+    /// <summary>A label store of its own is chosen (not the templates library standing in for it).</summary>
+    public bool HasOwnStore => Preferences.Get("cloud.StoreRepo", "").Length > 0;
+    /// <summary>A modules library of its own is chosen.</summary>
+    public bool HasOwnConditions => Preferences.Get("cloud.ConditionsRepo", "").Length > 0;
+
     public string StoreBranch
     {
         get => Preferences.Get("cloud.StoreRepo", "").Length > 0 ? Preferences.Get("cloud.StoreBranch", "main") : LibraryBranch;
