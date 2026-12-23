@@ -1,8 +1,10 @@
-# LabelForge: Brady M511 label app for slides and tubes
+# LabelForge: Brady label app for slides and tubes
 
-An Android app (.NET MAUI, C#) that drives a **Brady M511 on continuous tape** through Brady's
-official C# SDK (`BradyCorp.Maui.SDK`). It is built to run on a **PinePhone Pro with GloDroid (Android)**,
-docked to a monitor and keyboard. Templates are JSON schemas; the input form is generated from them.
+An Android app (.NET MAUI, C#) that prints lab labels on a **Brady M211 or M511 on continuous tape** through Brady's
+official C# SDK (`BradyCorp.Maui.SDK`). It runs on Android 8 or later: phones, tablets (it is used on a 7" Android 14
+tablet), or a phone docked to a monitor and keyboard. Templates and conditions (the modules templates are built from)
+are JSON files; the input form is generated from them, and both can be made in the app. Shared work lives in GitHub
+repositories, and label details can be sent to a desktop program over an encrypted Bluetooth link (lablink).
 
 ## What it does differently from the stock app (tape saving)
 
@@ -28,24 +30,32 @@ estimate uses the lead-in you measure (Printer tab).
 ## Repository layout
 
 ```
-templates/                 built-in schemas (slide, 1.5 ml tube, calibration); bundled into the APK
-src/LabelForge.Core/       schema, validation, batch expansion, layout, strip planning (no dependencies)
-src/LabelForge.App/        MAUI Android app: generated form, preview, printer adapter, keyboard shortcuts
+templates/                 built-in templates (organoid slide, calibration), bundled into the APK
+  examples/                more templates to import (standard slide, 1.5 ml tube)
+conditions/                built-in conditions (stains, sections, panels, cell line, organoid type and age,
+                           virus infection, treatment), bundled into the APK; examples/ has more to import
+src/LabelForge.Core/       schema, conditions, validation, batch expansion, layout, strip planning, QR content,
+                           library flags (no dependencies)
+src/LabelForge.App/        MAUI app: generated form, preview, editors, printer, scanner, GitHub libraries, lablink
   Services/BradyPrinterService.cs   ← the only file that calls the Brady SDK
-tests/LabelForge.Core.Tests/       17 tests, run with `dotnet run` (no NuGet needed)
+  Services/GitHubLibraryService.cs  ← GitHub libraries, tokens and label pages
+  Services/LinkService.cs           ← the lablink link to a desktop program
+packages/                  lablink's .nupkg files (not on nuget.org; nuget.config points here)
+tests/LabelForge.Core.Tests/       56 tests, run with `dotnet run`
 tests/LabelForge.Render.Tests/     renders strips with the app's real SkiaSharp code to PNG (desktop)
-tools/render_preview.py    renders the test runner's strip output to PNG
+tools/                     build, release and signing scripts behind the .cmd files; render_preview.py
+.github/workflows/         Android release: builds and signs the APK for every release (or on demand)
 ```
 
-## Before you build: check the phone first (10 minutes)
+## Before you build: check an unusual device first (10 minutes)
 
-GloDroid is a community Android port. Before building anything, confirm the two things this app depends on:
+On ordinary Android phones and tablets this isn't needed. On a community Android port (such as GloDroid on a
+PinePhone Pro), first confirm the two things this app depends on:
 
-1. **Bluetooth LE reaches the M511.** Install Brady's own demo APK (sdk.bradyid.com → "Download a Demo App
-   for the Brady Android SDK") on the PinePhone and check that it finds and prints to the M511. If that fails,
-   the problem is the OS's Bluetooth stack, not this app.
-2. **Dock video and keyboard.** Plug in the USB-C dock (Pine64's docking bar is the most reliable choice on the
-   PinePhone Pro) and confirm HDMI output and a USB keyboard work under GloDroid.
+1. **Bluetooth LE reaches the printer.** Install Brady's own demo APK (sdk.bradyid.com → "Download a Demo App
+   for the Brady Android SDK") and check that it finds and prints to the printer. If that fails, the problem is the
+   OS's Bluetooth stack, not this app.
+2. **Dock video and keyboard** (if docked). Plug in the USB-C dock and confirm HDMI output and a USB keyboard work.
 
 ## Build and install
 
@@ -54,7 +64,7 @@ Needs the .NET 10 SDK, the MAUI Android workload, a JDK 17 and the Android SDK (
 
 ```bash
 dotnet workload install maui-android
-dotnet run --project tests/LabelForge.Core.Tests     # 17 core tests, no device needed
+dotnet run --project tests/LabelForge.Core.Tests     # 56 core tests, no device needed
 dotnet build src/LabelForge.App -f net10.0-android -c Release
 adb install -r src/LabelForge.App/bin/Release/net10.0-android/android-arm64/org.labelforge.brady-Signed.apk
 ```
@@ -63,16 +73,16 @@ The first build downloads `BradyCorp.Maui.SDK` 3.4.2, SkiaSharp and QRCoder from
 
 ### What has been verified
 
-- **Core logic:** 17 tests pass (`tests/LabelForge.Core.Tests`).
+- **Core logic:** 56 tests pass (`tests/LabelForge.Core.Tests`); the release workflow runs them on every build.
 - **Rendering:** `tests/LabelForge.Render.Tests` runs the app's real SkiaSharp renderer and checks that each strip is
-  the exact pixel size for 300 dpi and pure black and white. QR codes were decoded back to their data.
-- **App code:** every file compiles with zero errors and zero warnings for Android (Android 36
-  refs, MAUI 10.0.130, `BradyCorp.Maui.SDK` 3.4.2, `LabLink.Maui` 0.1.1; 0.1.2 and 0.1.3 were first compiled by the v1.0.17 and v1.0.18 release builds; the update to 0.1.4 has not been compiled yet) and for the shared code; the Windows variant
-  (Windows App SDK) was last compile-checked on .NET 9. Brady calls were
-  checked against the package's own assemblies and XML docs. The job builder shared by the printer and the
-  simulator was run here, and it produces the expected images and `PrintAsync` sizes.
-- **Not yet done:** the full `dotnet build` (XAML, resources, APK packaging), which needs the MAUI workload;
-  running the Windows build; and running on the PinePhone with the M511.
+  the exact pixel size for the printer's resolution and pure black and white. QR codes were decoded back to their data.
+- **Builds:** every release is built by GitHub Actions with the full .NET 10 MAUI toolchain (MAUI 10.0.130,
+  `BradyCorp.Maui.SDK` 3.4.2, `LabLink.Maui` 0.1.4) into a signed APK; v1.0.20 is the latest. Brady calls were checked
+  against the package's own assemblies and XML docs.
+- **Devices:** printing on the M211 from an Android phone; the app also runs on a 7" Android 14 tablet. The Windows
+  variant (simulated printer) was last built on .NET 9.
+- **Not yet tried on a device** (new in 1.0.20): the GitHub library setup (account token, linking, New token, the
+  link check), the template and condition editors, and Save & publish.
 
 Facts from Brady's package docs that the app relies on: `PrintAsync` sizes are in **inches**; `bitmapWidth` is the
 size **across** the tape (at most the supply width); `SupplyWidth` is in **millimetres** (Brady's website says
@@ -134,7 +144,7 @@ any number of templates. The condition editor makes them as a form: name, set or
   suggestions). Values can have a **short form** printed with `{key|short}` (Vehicle → Veh) to keep labels short.
 - **Optional conditions** have a trash button on their section and come back with **Add condition**.
 
-Built-ins: Antibody stain, Section, Staining panel, Cell line, Organoid type, Organoid age. More examples
+Built-ins: Antibody stain, Section, Staining panel, Cell line, Organoid type, Organoid age, Virus infection, Treatment (with its agents). More examples
 (Treatment, Genotype, Timepoint, Sex, Stain, Tissue) are in `conditions/examples`, and two more templates
 (standard slide, 1.5 ml tube) in `templates/examples`. Import them on the Templates tab ("Import file" or
 "Paste JSON"); a condition file goes into the app's conditions folder. A template lists the conditions it uses:
@@ -177,13 +187,12 @@ by "Save as template". Under **Text & margins**: font (condensed, sans-serif, mo
 smallest text size (text that doesn't fit shrinks down to the smallest, then warns), margin and line spacing.
 "Use template defaults" undoes all of these, and **Save to template** writes them into the template file.
 
-The template editor (Templates → Edit, or New template) builds a template without JSON, in three views of the same template:
+The template editor (Templates → Edit, or New template) builds a template without JSON, in four views of the same template:
 
 - **Build:** its structure. *Modules*: the conditions it uses, in order (add from the Conditions tab's list; placeholder name; optional, and on at the start). *Fields*: its own inputs (key, type text/integer/choice/list/date/yes-no, label, help, required, limits, choices, format, starting value). *Labels per batch*: extra repeats (from a list field, given values or a number range), a running number, copies of each label. *Text lines*: the text with placeholders (insert them from a list of everything the template offers), size, alignment, bold, "only when" a yes/no field, "repeat for each" part of a multi-part module, and an on/off switch in the form. *QR code*: on/off and what it holds. Everything can be moved up/down or removed.
 - **Layout:** tape width, length (shortest/longest, or fixed), font, largest/smallest text, margin, line spacing, date format and QR size.
+- **All settings:** every setting in the file as a form made from the file itself: text, numbers and yes/no get inputs, groups open and close, lists of groups get items to add, move and remove, and any group can get a new setting. So a setting added in a newer version of the template format can be changed here too, without an app update. (The condition editor has the same under **All settings…**.) Settings this version doesn't know are kept when a template or condition is saved. Lists of plain values are typed one per line.
 - **JSON:** the whole template (with a reference). In JSON the font is `"label": { "font": "condensed" }`.
-
-- **All settings:** every setting in the file as a form made from the file itself: text, numbers and yes/no get inputs, groups open and close, lists of groups get items to add, move and remove, and any group can get a new setting. So a setting added in a newer version of the template format can be changed here too, without an app update. (The condition editor has the same under **All settings…**.) Settings this version doesn't know are kept when a template or condition is saved.
 
 **Check** shows what still needs fixing. **Save** keeps the template on this phone; **Save & publish** also sends it to the linked templates library and its modules to the modules library (with several linked libraries of a kind, LabelForge asks which).
 
@@ -236,7 +245,13 @@ No Google account or Play Store needed: the app is a signed APK attached to a Gi
 3. On github.com: repository → Settings → Secrets and variables → Actions → New repository secret. Add the four secrets exactly as listed, then delete `github-secrets.txt`.
 4. **Back up `Documents\LabelForge-signing`.** Android only installs an update signed with the same key; if the key is lost, every phone has to uninstall LabelForge (losing its templates and settings) before installing a new build.
 
-**Making a release:** github.com → Releases → Draft a new release → new tag such as `v1.0.0` → Publish. About 15 minutes later `LabelForge-1.0.0.apk` appears on the release (watch it on the Actions tab). *Actions → Android release → Run workflow* makes a test APK without a release. `build-release.cmd` builds the same signed APK on the PC instead, into `release\`.
+**Making a release:** github.com → Releases → Draft a new release → new tag such as `v1.0.0` on `main` → *Generate release notes* → Publish, or from a terminal:
+
+```
+gh release create v1.0.0 --repo <you>/<repo> --target main --title "LabelForge 1.0.0" --generate-notes
+```
+
+About 5 minutes later `LabelForge-1.0.0.apk` and `SHA256SUMS.txt` appear on the release (watch it on the Actions tab). *Actions → Android release → Run workflow* makes a test APK without a release. `build-release.cmd` builds the same signed APK on the PC instead, into `release\`.
 
 **Installing on the phone:** open `github.com/<you>/<repo>/releases/latest` in the phone's browser, tap the `.apk`, and allow that browser to install unknown apps when Android asks. To get updates automatically, install **Obtainium** (from its GitHub releases or F-Droid) and add your repository's URL; it checks GitHub releases and installs new APKs.
 
@@ -272,11 +287,11 @@ The organoid template adds a QR code with every detail by default (switch it off
 
 ## QR codes that link to a web page
 
-Instead of all the details, a QR code can hold a short link: *Print → Text & margins → QR code → What the QR code holds → A link to a web page with all the details* (or set it in the template). When you print, LabelForge saves one page per label in the shared library repository (one commit per print run), in a folder for the day and numbered in print order: `l/2026-12-14/007_k3q9x2ma.md` (the 8 random characters keep names unique when two phones print on the same day), then prints the labels with each page's address. Any phone camera opens the page in the browser; LabelForge's own scanner shows the details without leaving the app.
+Instead of all the details, a QR code can hold a short link: *Print → Text & margins → QR code → What the QR code holds → A link to a web page with all the details* (or set it in the template). When you print, LabelForge saves one page per label in the label store (one commit per print run), in a folder for the day and numbered in print order: `l/2026-12-14/007_k3q9x2ma.md` (the 8 random characters keep names unique when two phones print on the same day), then prints the labels with each page's address. Any phone camera opens the page in the browser; LabelForge's own scanner shows the details without leaving the app.
 
-- **Needs** the shared library set up and GitHub connected (below). If saving fails, LabelForge offers to print with all the details in the code instead.
+- **Needs** a label store: a GitHub library that holds label pages, linked in Library settings (see *Shared library* below) and chosen under **Label pages go to** next to this setting. If saving fails, LabelForge offers to print with all the details in the code instead.
 - **Public:** anyone with a label's link can read its page, and anyone can browse a public repository. Keep confidential information off the labels, or use a private repository (then only people with GitHub access to it can open the pages).
-- **Smaller code:** github.com addresses work with no set-up. For shorter addresses (a smaller code, more room for text), switch on GitHub Pages for the repository (Settings → Pages → Deploy from a branch → main, / (root)) and tick *Shorter links with GitHub Pages* in Library settings. On the M211 (19 mm tape), the organoid label's link QR code usually goes on its own piece to cut off; the preview shows which.
+- **Smaller code:** github.com addresses work with no set-up. For shorter addresses (a smaller code, more room for text), switch on GitHub Pages for the label store (Settings → Pages → Deploy from a branch → main, / (root)) and tick *Shorter links with GitHub Pages* in Library settings. On the M211 (19 mm tape), the organoid label's link QR code usually goes on its own piece to cut off; the preview shows which.
 
 ## Brady Printer Preview on the Print screen
 
@@ -367,8 +382,8 @@ the top bar stacks, and multi-field forms drop to one column.
 
 ## Templates (schemas)
 
-Saved as one JSON file per template in the app's data folder. On the Templates tab you can edit (with a
-built-in reference and validation), duplicate, copy JSON to the clipboard, share the file, import from a file
+Saved as one JSON file per template in the app's data folder. On the Templates tab you can make and edit them in the
+template editor (see *Label length, text and margins*; its JSON view has a reference and validation), duplicate, copy JSON to the clipboard, share the file, import from a file
 or the clipboard, and restore the built-ins. **Save as template** on the Print tab keeps the layout and stores
 what you typed as the new defaults, e.g. "Tubes – mutant screen".
 
@@ -407,15 +422,16 @@ what you typed as the new defaults, e.g. "Tubes – mutant screen".
   `{n:000}` and `{date:yyMMdd}`; filters `{cond|upper}`.
 - **Lines** share the tape width by `size`. `align` sets left, center or right; `showIf` names a bool field.
 
-Built-ins: **Microscope slide** (3/4 in tape, max 24 mm, so it fits across the frosted end), **1.5 ml tube**
-(1/2 in tape, max 28 mm around a ~34 mm circumference, optional QR, one strip per condition), **Calibration**.
+Built-ins: **Organoid slide** (see *Multi-field conditions* above) and **Calibration**. In `templates/examples` to
+import: **Microscope slide** (3/4 in tape, max 24 mm, so it fits across the frosted end) and **1.5 ml tube** (1/2 in
+tape, max 28 mm around a ~34 mm circumference, optional QR, one strip per condition).
 
 ## Notes
 
-- The PinePhone Pro has been discontinued by Pine64; keep a GloDroid image backed up.
+- On a PinePhone Pro (discontinued by Pine64), keep a GloDroid image backed up.
 - Die-cut labels have their own fixed length. If die-cut stock is loaded, the app warns you.
 - Printing is pure black on white with no anti-aliasing, and QR modules are snapped to whole printer dots
-  (300 dpi on the M511) so codes scan reliably.
+  (300 dpi on the M511, 203 dpi on the M211) so codes scan reliably.
 - **To check later (lablink, low concern):** lablink's .NET package uses YamlDotNet 16.3.0, which has a high-severity
   bug ([GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h): a crafted YAML document crashes
   whatever *reads* it, fixed in 18.1.2). LabelForge only sends messages and never parses YAML, so it isn't exposed;
