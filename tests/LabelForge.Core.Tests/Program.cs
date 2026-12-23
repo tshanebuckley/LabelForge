@@ -982,6 +982,14 @@ Test("GitHub's token end dates are read", () =>
     Eq(null, LibraryRepos.ParseTokenExpiry("soon"), "not a date");
 });
 
+Test("a damaged library list is read as empty, not a crash", () =>
+{
+    Eq(0, LibraryRepos.FromJson("not json").Count, "not json");
+    Eq(0, LibraryRepos.FromJson("{\"a\":1}").Count, "an object");
+    Eq(1, LibraryRepos.FromJson("[\"text\", 3, {\"full_name\":\"o/n\",\"private\":\"yes\"}]").Count, "odd items skipped");
+    Eq(null, LibraryRepos.FromGitHub(System.Text.Json.Nodes.JsonValue.Create("x")), "not an object");
+});
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 

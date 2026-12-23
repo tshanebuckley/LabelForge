@@ -91,9 +91,9 @@ public static class LibraryRepos
 
     /// <summary>A repository from GitHub's JSON (the list or one repository), or null without a full name.
     /// The kept list's own JSON also carries "holds".</summary>
-    public static LibraryRepo? FromGitHub(JsonNode? repo) =>
-        repo?["full_name"]?.ToString() is { Length: > 0 } full
-            ? new LibraryRepo(full, repo["private"]?.GetValue<bool>() == true, repo["description"]?.ToString() ?? "",
+    public static LibraryRepo? FromGitHub(JsonNode? node) =>
+        node is JsonObject repo && repo["full_name"]?.ToString() is { Length: > 0 } full
+            ? new LibraryRepo(full, repo["private"] is JsonValue p && p.TryGetValue<bool>(out var priv) && priv, repo["description"]?.ToString() ?? "",
                 repo["default_branch"]?.ToString() is { Length: > 0 } b ? b : "main", repo["holds"]?.ToString() ?? "")
             : null;
 
@@ -128,7 +128,7 @@ public static class LibraryRepos
     public static List<LibraryRepo> FromJson(string? json)
     {
         try { return (JsonNode.Parse(json ?? "[]") as JsonArray ?? []).Select(FromGitHub).OfType<LibraryRepo>().ToList(); }
-        catch (JsonException) { return new(); }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { return new(); } // a damaged list: start again
     }
 
     /// <summary>Why a new repository name won't do (GitHub's rules), or null when it will.</summary>
