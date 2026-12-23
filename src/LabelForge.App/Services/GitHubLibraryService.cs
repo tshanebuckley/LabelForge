@@ -200,7 +200,7 @@ public sealed class GitHubLibraryService
         // reading its files shows the token has Contents (an empty repository answers 404, which is fine)
         try { await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{repo}/contents/", null, ct, token); }
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound) { }
-        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Forbidden)
+        catch (HttpRequestException e) when (Refused(e) && e.StatusCode == HttpStatusCode.Forbidden)
         {
             throw new InvalidOperationException("This token can't read the repository's files. Make it with Contents: read and write.");
         }
@@ -213,13 +213,17 @@ public sealed class GitHubLibraryService
         {
             try
             {
-                var (holds, w) = await EnsureFlagAsync(r, kind ?? (planned is { Length: > 0 } p ? p : null), token, ct);
+                var (holds, w, existing) = await EnsureFlagAsync(r, kind ?? (planned is { Length: > 0 } p ? p : null), token, ct);
+                // Writing the flag proved the token can save there; with a flag already there, a dry run does.
+                // (no flag and nothing written: any file at the top of the repository will do)
+                if (!w && (existing ?? await AnyFileAsync(r, token, ct)) is { } probe && !await CanWriteAsync(r, probe, token, ct))
+                    throw new HttpRequestException("can't write", null, HttpStatusCode.Forbidden);
                 r = r with { Holds = holds };
                 if (w) wrote = $"Linked. LabelForge added {LibraryFlag.FileName} to it: a library of {LibraryFlag.Describe(holds)}.";
                 else if (holds.Length == 0) wrote = $"Linked. Its {LibraryFlag.FileName} doesn't name one kind: choose what it holds (What it holds).";
                 else if (kind is not null && kind != holds) wrote = $"Linked. Its {LibraryFlag.FileName} already says it holds {LibraryFlag.Describe(holds)}; change that with What it holds.";
             }
-            catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+            catch (HttpRequestException e) when (Refused(e))
             {
                 throw new InvalidOperationException($"This token can't save to {repo}. Make it with \"Only select repositories\" → {repo} and Contents: read and write.");
             }
@@ -255,6 +259,11 @@ public sealed class GitHubLibraryService
             Preferences.Remove(LegacyRepoKey);
         }
     }
+
+    /// <summary>GitHub said no to the token (403/404), not "too many requests" (also a 403).</summary>
+    private static bool Refused(HttpRequestException e) =>
+        e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound
+        && !e.Message.Contains("limit", StringComparison.OrdinalIgnoreCase);
 
     private static InvalidOperationException NotAccepted() =>
         new("GitHub doesn't accept this token. Copy the whole token again (it's shown only once after Generate token), or make another one.");
@@ -441,7 +450,9 @@ public sealed class GitHubLibraryService
     /// <summary>The kind <paramref name="repo"/> holds, from its flag; writes the flag first if it has none, with
     /// <paramref name="kind"/> (needs the library linked). Returns the kind ("" if it must be chosen) and whether
     /// the flag was just written.</summary>
-    private async Task<(string Holds, bool Wrote)> EnsureFlagAsync(LibraryRepo repo, string? kind, string token, CancellationToken ct)
+    /// <summary>The flag of <paramref name="repo"/> read with <paramref name="token"/>, written if it has none and a
+    /// kind is given. <c>Existing</c> is the file that was already there (left as it is), else null.</summary>
+    private async Task<(string Holds, bool Wrote, JsonObject? Existing)> EnsureFlagAsync(LibraryRepo repo, string? kind, string token, CancellationToken ct)
     {
         // read with the token being linked: the account token sees no files, and an earlier link may have run out
         JsonObject? file;
@@ -452,15 +463,57 @@ public sealed class GitHubLibraryService
             string? holds = null;
             try { if (file["content"]?.ToString() is { } b64) holds = LibraryFlag.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(b64.Replace("\n", "")))); }
             catch (FormatException) { }
-            return (holds ?? "", false); // there is a file: never overwritten here (What it holds does that)
+            return (holds ?? "", false, file); // there is a file: never overwritten here (What it holds does that)
         }
-        if (kind is null) return ("", false);
+        if (kind is null) return ("", false, null);
         await SendAsync(HttpMethod.Put, $"https://api.github.com/repos/{repo.FullName}/contents/{LibraryFlag.FileName}", new JsonObject
         {
             ["message"] = "LabelForge: a library of " + LibraryFlag.Describe(kind),
             ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(LibraryFlag.Text(kind))),
         }, ct, token);
-        return (kind, true);
+        return (kind, true, null);
+    }
+
+    /// <summary>
+    /// A dry run of saving: puts the flag file back with its own contents but a version (sha) that isn't its own.
+    /// GitHub checks the token's permission before the version, so a token that can't write there is refused
+    /// (403/404) and one that can gets "not the current version" (409/422) — nothing is saved either way. Should
+    /// GitHub ever take it anyway, the file is unchanged (its own contents). Only a clear refusal counts against
+    /// the token: anything else (offline, an answer not expected) lets the link go ahead as before.
+    /// </summary>
+    /// <summary>A file at the top of <paramref name="repo"/> with its contents, for the dry run; null for an empty
+    /// repository or when none can be read.</summary>
+    private static async Task<JsonObject?> AnyFileAsync(LibraryRepo repo, string token, CancellationToken ct)
+    {
+        try
+        {
+            var top = await SendOnceAsync(HttpMethod.Get, $"https://api.github.com/repos/{repo.FullName}/contents/", null, ct, token) as JsonArray;
+            var small = top?.OfType<JsonObject>().FirstOrDefault(f => f["type"]?.ToString() == "file" && (f["size"]?.GetValue<long>() ?? long.MaxValue) < 100_000);
+            if (small?["path"]?.ToString() is not { } path) return null;
+            return await SendOnceAsync(HttpMethod.Get, $"https://api.github.com/repos/{repo.FullName}/contents/{Uri.EscapeDataString(path)}", null, ct, token) as JsonObject;
+        }
+        catch (HttpRequestException) { return null; }
+    }
+
+    private static async Task<bool> CanWriteAsync(LibraryRepo repo, JsonObject existing, string token, CancellationToken ct)
+    {
+        var sha = existing["sha"]?.ToString() ?? "";
+        var content = (existing["content"]?.ToString() ?? "").Replace("\n", "");
+        var path = Uri.EscapeDataString(existing["path"]?.ToString() ?? LibraryFlag.FileName);
+        if (content.Length == 0) return true; // nothing to put back safely: not tried
+        var notIt = sha.StartsWith('0') ? new string('f', 40) : new string('0', 40);
+        try
+        {
+            await SendOnceAsync(HttpMethod.Put, $"https://api.github.com/repos/{repo.FullName}/contents/{path}", new JsonObject
+            {
+                ["message"] = "LabelForge: link check (not saved)",
+                ["content"] = content,
+                ["sha"] = notIt,
+            }, ct, token);
+            return true; // taken after all: same contents, nothing changed
+        }
+        catch (HttpRequestException e) when (Refused(e)) { return false; }
+        catch (HttpRequestException) { return true; } // 409/422 (or a rate limit): it may write; anything else: not known, don't block
     }
 
     /// <summary>Changes what a linked library holds (rewrites its flag file). It stops being the chosen library for
