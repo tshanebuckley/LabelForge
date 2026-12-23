@@ -147,7 +147,7 @@ public sealed class GitHubLibraryService
     /// <summary>GitHub's new-token page filled in for the account token: Metadata read and Repository creation
     /// read/write, one year. The user chooses "All repositories" there (GitHub has no link parameter for it).</summary>
     public string AccountTokenUrl => Query(
-        Q("name", $"LabelForge account {DateTime.Now:yyyy-MM-dd}"),
+        Q("name", $"LabelForge account {DateTime.Now:yyMMdd-HHmm}"),
         Q("description", "LabelForge app: list your LabelForge libraries and make new ones. Choose All repositories below. It can't read or change files."),
         "expires_in=365", "metadata=read", "repository_creation=write");
 
@@ -179,8 +179,9 @@ public sealed class GitHubLibraryService
     /// <summary>GitHub's new-token page filled in for linking <paramref name="repo"/>: Contents read/write, one year,
     /// its owner. The user picks "Only select repositories" → that repository there.</summary>
     public string LinkTokenUrl(string repo) => Query(
-        // GitHub wants every token's name to be different: the date keeps a new token for the same library apart
-        Q("name", $"LabelForge {Shorten(repo.Split('/').Last(), 22)} {DateTime.Now:yyyy-MM-dd}"),
+        // GitHub wants every token's name different and at most 40 characters: the date and time keep a new token
+        // for the same library apart ("LabelForge " 11 + name 17 + " yyMMdd-HHmm" 12 = 40)
+        Q("name", $"LabelForge {Shorten(repo.Split('/').Last(), 17)} {DateTime.Now:yyMMdd-HHmm}"),
         Q("description", $"LabelForge app: publish templates, conditions and label pages to {repo}. Choose Only select repositories → {repo} below."),
         "expires_in=365", "contents=write", Q("target_name", repo.Split('/')[0]));
 
@@ -276,7 +277,10 @@ public sealed class GitHubLibraryService
             using var res = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
             if (res.Headers.TryGetValues("github-authentication-token-expiration", out var v) && LibraryRepos.ParseTokenExpiry(v.FirstOrDefault()) is { } at)
                 Preferences.Set(key + ExpiresSuffix, at.ToString("O"));
-            else Preferences.Remove(key + ExpiresSuffix); // a token without an end date
+            else if (res.StatusCode == HttpStatusCode.Unauthorized)
+                Preferences.Set(key + ExpiresSuffix, DateTimeOffset.UtcNow.ToString("O")); // already expired or revoked
+            else if (res.IsSuccessStatusCode)
+                Preferences.Set(key + ExpiresSuffix, "never"); // a token without an end date: not asked again
         }
         catch { /* only for showing when to renew */ }
     }
@@ -356,6 +360,7 @@ public sealed class GitHubLibraryService
                 || IsLinked(r.FullName) || IsChosen(r.FullName)));
         _config.Libraries = kept;
         _config.LibrariesCheckedAt = DateTimeOffset.Now;
+        await FillExpiriesAsync(token, ct);
         ChooseIfOnly(kept);
         if (HasLibrary && kept.FirstOrDefault(l => l.FullName.Equals(_config.LibraryRepo, StringComparison.OrdinalIgnoreCase)) is { } lib)
             _config.LibraryRepo = lib.FullName; // GitHub's own capitals
@@ -364,6 +369,19 @@ public sealed class GitHubLibraryService
         if (_config.HasOwnConditions && kept.FirstOrDefault(l => l.FullName.Equals(_config.ConditionsRepo, StringComparison.OrdinalIgnoreCase)) is { } mods)
             _config.ConditionsRepo = mods.FullName;
         return Libraries;
+    }
+
+    /// <summary>End dates for tokens saved before LabelForge kept them (or a token without one known yet).</summary>
+    private static async Task FillExpiriesAsync(string? accountToken, CancellationToken ct)
+    {
+        if (!string.IsNullOrEmpty(accountToken) && !Preferences.ContainsKey(AccountKey + ExpiresSuffix))
+            await KeepExpiryAsync(AccountKey, "https://api.github.com/user", accountToken, ct);
+        foreach (var repo in LinkedNames().Take(20))
+        {
+            if (Preferences.ContainsKey(RepoKey(repo) + ExpiresSuffix)) continue;
+            var token = await CloudConfig.GetSecretAsync(RepoKey(repo)) ?? (IsLegacy(repo) ? await CloudConfig.GetSecretAsync(LegacyTokenKey) : null);
+            if (!string.IsNullOrEmpty(token)) await KeepExpiryAsync(RepoKey(repo), $"https://api.github.com/repos/{repo}", token, ct);
+        }
     }
 
     private bool IsChosen(string repo) => LibraryFlag.AllKinds.Any(k => repo.Equals(RepoFor(k), StringComparison.OrdinalIgnoreCase));
@@ -711,8 +729,10 @@ public sealed class GitHubLibraryService
         catch (HttpRequestException e) when (implicitToken && !string.IsNullOrEmpty(token) && method == HttpMethod.Get
                                              && e.StatusCode == HttpStatusCode.Unauthorized)
         {
-            // An expired or revoked token: public libraries can still be read without one.
-            return await SendOnceAsync(method, url, body, ct, null);
+            // An expired or revoked token: public libraries can still be read without one. If that fails too (a
+            // private library), the token's problem is the one to report.
+            try { return await SendOnceAsync(method, url, body, ct, null); }
+            catch (HttpRequestException) { throw e; }
         }
     }
 

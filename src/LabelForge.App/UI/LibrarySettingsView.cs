@@ -395,7 +395,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         if (at is not { } when) return null;
         var days = (when - DateTimeOffset.Now).TotalDays;
         var date = when.ToLocalTime().ToString("d MMM yyyy");
-        return days < 0 ? $"expired on {date}: make a new one (New token)."
+        return days < 0 ? $"stopped working ({date}: expired or revoked): make a new one (New token)."
             : days < 30 ? $"expires in {Math.Max(1, (int)Math.Ceiling(days))} day{((int)Math.Ceiling(days) == 1 ? "" : "s")} ({date}): make a new one soon (New token)."
             : $"expires {date}.";
     }
