@@ -204,24 +204,34 @@ public sealed class GitHubLibraryService
         {
             throw new InvalidOperationException("This token can't read the repository's files. Make it with Contents: read and write.");
         }
+        // What it holds: its flag file, written now if it has none. Before keeping the token: a token that can't
+        // write there (read-only, or made for another library) must not replace one that works.
+        var r = LibraryRepos.FromGitHub(found);
+        var planned = r is null ? null : _config.Libraries.FirstOrDefault(k => k.FullName.Equals(r.FullName, StringComparison.OrdinalIgnoreCase))?.Holds;
+        string? wrote = null;
+        if (r is not null)
+        {
+            try
+            {
+                var (holds, w) = await EnsureFlagAsync(r, kind ?? (planned is { Length: > 0 } p ? p : null), token, ct);
+                r = r with { Holds = holds };
+                if (w) wrote = $"Linked. LabelForge added {LibraryFlag.FileName} to it: a library of {LibraryFlag.Describe(holds)}.";
+                else if (holds.Length == 0) wrote = $"Linked. Its {LibraryFlag.FileName} doesn't name one kind: choose what it holds (What it holds).";
+                else if (kind is not null && kind != holds) wrote = $"Linked. Its {LibraryFlag.FileName} already says it holds {LibraryFlag.Describe(holds)}; change that with What it holds.";
+            }
+            catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+            {
+                throw new InvalidOperationException($"This token can't save to {repo}. Make it with \"Only select repositories\" → {repo} and Contents: read and write.");
+            }
+            catch (HttpRequestException e) { wrote = $"Linked, but {LibraryFlag.FileName} couldn't be added ({e.Message}). Try What it holds later."; }
+        }
+
         var renewed = IsLinked(repo);
         await CloudConfig.SetSecretAsync(RepoKey(repo), token);
         SetLinked(repo, true);
         await KeepExpiryAsync(RepoKey(repo), $"https://api.github.com/repos/{repo}", token, ct);
         if (renewed) await DropLegacyAsync(repo); // the new token replaces the earlier single connection too
-        if (LibraryRepos.FromGitHub(found) is not { } r) return null;
-        // keep what was chosen for it (a new library), then make sure its flag says it's a library
-        var planned = _config.Libraries.FirstOrDefault(k => k.FullName.Equals(r.FullName, StringComparison.OrdinalIgnoreCase))?.Holds;
-        string? wrote = null;
-        try
-        {
-            var (holds, w) = await EnsureFlagAsync(r, kind ?? (planned is { Length: > 0 } p ? p : null), token, ct);
-            r = r with { Holds = holds };
-            if (w) wrote = $"Linked. LabelForge added {LibraryFlag.FileName} to it: a library of {LibraryFlag.Describe(holds)}.";
-            else if (holds.Length == 0) wrote = $"Linked. Its {LibraryFlag.FileName} doesn't name one kind: choose what it holds (What it holds).";
-            else if (kind is not null && kind != holds) wrote = $"Linked. Its {LibraryFlag.FileName} already says it holds {LibraryFlag.Describe(holds)}; change that with What it holds.";
-        }
-        catch (HttpRequestException e) { wrote = $"Linked, but {LibraryFlag.FileName} couldn't be added ({e.Message}): check the token has Contents: read and write."; }
+        if (r is null) return null;
         _config.Libraries = LibraryRepos.With(_config.Libraries, r);
         ChooseIfOnly(_config.Libraries);
         if (renewed && wrote is null) wrote = $"The new token is in use for {repo}. Revoke the old one on GitHub (Manage tokens) when you like.";
@@ -433,7 +443,17 @@ public sealed class GitHubLibraryService
     /// the flag was just written.</summary>
     private async Task<(string Holds, bool Wrote)> EnsureFlagAsync(LibraryRepo repo, string? kind, string token, CancellationToken ct)
     {
-        if (await ReadFlagAsync(repo, ct) is { } holds) return (holds, false);
+        // read with the token being linked: the account token sees no files, and an earlier link may have run out
+        JsonObject? file;
+        try { file = await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{repo.FullName}/contents/{LibraryFlag.FileName}", null, ct, token) as JsonObject; }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound) { file = null; }
+        if (file is not null)
+        {
+            string? holds = null;
+            try { if (file["content"]?.ToString() is { } b64) holds = LibraryFlag.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(b64.Replace("\n", "")))); }
+            catch (FormatException) { }
+            return (holds ?? "", false); // there is a file: never overwritten here (What it holds does that)
+        }
         if (kind is null) return ("", false);
         await SendAsync(HttpMethod.Put, $"https://api.github.com/repos/{repo.FullName}/contents/{LibraryFlag.FileName}", new JsonObject
         {
@@ -756,7 +776,7 @@ public sealed class GitHubLibraryService
                 HttpStatusCode.NotFound when !string.IsNullOrEmpty(token) => "GitHub can't find the repository with this token. Link it again, choosing \"Only select repositories\" and that repository.",
                 HttpStatusCode.Unauthorized => "The GitHub token isn't valid any more (expired or revoked). Make a new one: Library settings → the library → New token (or Connect to GitHub → New token).",
                 HttpStatusCode.Forbidden when msg?.Contains("rate limit", StringComparison.OrdinalIgnoreCase) == true => "GitHub's limit for browsing without signing in was reached. Sign in or try again in an hour.",
-                HttpStatusCode.Forbidden => "The GitHub token can't do this. A library's link needs Contents: read and write; the account token Repository creation.",
+                HttpStatusCode.Forbidden => "The GitHub token can't do this. A library's link needs Contents: read and write, made for that library (Only select repositories → it); the account token Repository creation. Library settings → New token makes a replacement.",
                 HttpStatusCode.Conflict => "Someone changed this file at the same time. Try again.",
                 _ => $"GitHub: {msg}",
             };
