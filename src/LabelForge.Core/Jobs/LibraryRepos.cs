@@ -152,4 +152,15 @@ public static class LibraryRepos
         if (t.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) t = t[..^4];
         return t;
     }
+
+    /// <summary>GitHub writes "2027-12-22 05:00:00 UTC" or "2027-12-22 05:00:00 -0500".</summary>
+    public static DateTimeOffset? ParseTokenExpiry(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var t = text.Trim().Replace(" UTC", " +0000");
+        var m = System.Text.RegularExpressions.Regex.Match(t, @"^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})\s*([+-]\d{2}):?(\d{2})$");
+        if (m.Success && DateTimeOffset.TryParse($"{m.Groups[1]}T{m.Groups[2]}{m.Groups[3]}:{m.Groups[4]}",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at)) return at;
+        return DateTimeOffset.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out at) ? at : null;
+    }
 }

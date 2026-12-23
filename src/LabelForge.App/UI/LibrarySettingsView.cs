@@ -18,7 +18,8 @@ public sealed class LibrarySettingsView : VerticalStackLayout
 {
     private readonly CloudConfig _config;
     private readonly GitHubLibraryService _github;
-    private string? _linking;   // the library whose link panel is open
+    private string? _linking;   // the library whose link panel is open (linking, or a new token for a linked one)
+    private bool _renewAccount; // the new account token form is open
     private string? _editing;   // the library whose "what it holds" panel is open
     private string? _note;      // a note after linking (e.g. the flag file was added)
     private bool _looked;        // looked on GitHub once on this screen (first time)
@@ -74,17 +75,39 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         if (_github.AccountUser is { } who)
         {
             card.Add(Theme.Body($"Connected as {who}: LabelForge can list your libraries and make new ones."));
+            if (ExpiryText(_github.AccountExpires) is { } when) card.Add(ExpiryLabel(_github.AccountExpires, "The account token " + when));
+            var renew = Theme.TextButton("New token", Theme.Icons.Refresh);
+            SemanticProperties.SetDescription(renew, "Make a new account token");
+            renew.Clicked += (_, _) => { _renewAccount = !_renewAccount; Build(); };
             var disconnect = Theme.Outlined("Disconnect", Theme.Icons.Logout);
             disconnect.Clicked += async (_, _) => { await _github.DisconnectAccountAsync(); Rebuild(); };
-            card.Add(Theme.Wrap(disconnect, ManageTokens()));
+            card.Add(Theme.Wrap(renew, disconnect, ManageTokens()));
+            if (!_renewAccount) return;
+            card.Add(Indented(AccountTokenForm("Paste & replace", "The current token stays in use until the new one checks out. Afterwards, revoke the old one on GitHub (Manage tokens).")));
             return;
         }
         card.Add(Theme.Secondary("One token for your account lists the LabelForge libraries you can see and makes new ones. It can't read or change any files: each library gets its own link (step 2). Browsing a public library needs neither."));
-        card.Add(Theme.Body("On GitHub (LabelForge fills in the form): under Repository access choose \"All repositories\". Check the permissions: Metadata (read) and Repository creation (read and write); if Repository creation is missing, tap Add permissions and search for it. Tap Generate token, copy it, and come back."));
+        card.Add(AccountTokenForm("Paste & connect", null));
+    }
+
+    /// <summary>Making and pasting the account token: connecting, or replacing the token in use.</summary>
+    private View AccountTokenForm(string button, string? note)
+    {
+        var stack = new VerticalStackLayout { Spacing = 8 };
+        if (note is not null) stack.Add(Theme.Secondary(note));
+        stack.Add(Theme.Body("On GitHub (LabelForge fills in the form): under Repository access choose \"All repositories\". Check the permissions: Metadata (read) and Repository creation (read and write); if Repository creation is missing, tap Add permissions and search for it. Tap Generate token, copy it, and come back."));
         var make = Theme.Tonal("Make the account token on GitHub", Theme.Icons.OpenInNew);
         make.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri(_github.AccountTokenUrl));
-        card.Add(make);
-        card.Add(TokenEntry("Paste & connect", async token => { await _github.ConnectAccountAsync(token); Rebuild(); }));
+        stack.Add(make);
+        stack.Add(TokenEntry(button, async token =>
+        {
+            var renewing = _github.AccountUser is not null;
+            await _github.ConnectAccountAsync(token);
+            if (renewing) _note = "The new account token is in use. Revoke the old one on GitHub (Manage tokens) when you like.";
+            _renewAccount = false;
+            Rebuild();
+        }));
+        return stack;
     }
 
     // ---- 2. the libraries this phone knows, each with its link
@@ -139,6 +162,8 @@ public sealed class LibrarySettingsView : VerticalStackLayout
                 }.Where(x => x is not null))),
             },
         };
+        if (linked && ExpiryText(_github.LinkExpires(lib.FullName)) is { } when)
+            text.Add(ExpiryLabel(_github.LinkExpires(lib.FullName), "Its token " + when));
         var open = Theme.Icon(Theme.Icons.OpenInNew, $"Open {lib.FullName} on GitHub");
         open.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri($"https://github.com/{lib.FullName}"));
         var buttons = new List<View>();
@@ -162,7 +187,11 @@ public sealed class LibrarySettingsView : VerticalStackLayout
                 await _github.UnlinkAsync(lib.FullName);
                 Rebuild();
             };
+            var renew = Theme.TextButton("New token", Theme.Icons.Refresh);
+            SemanticProperties.SetDescription(renew, $"Make a new token for {lib.FullName}");
+            renew.Clicked += (_, _) => { _linking = _linking == lib.FullName ? null : lib.FullName; Build(); };
             buttons.Add(holds);
+            buttons.Add(renew);
             buttons.Add(unlink);
         }
         else
@@ -176,7 +205,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         head.Add(text, 0, 0);
         head.Add(open, 1, 0);
         var stack = new VerticalStackLayout { Spacing = 4, Children = { head, Theme.Wrap(buttons.ToArray()) } };
-        if (_linking == lib.FullName && !linked) stack.Add(LinkPanel(lib));
+        if (_linking == lib.FullName) stack.Add(LinkPanel(lib, linked));
         if (_editing == lib.FullName && linked) stack.Add(HoldsPanel(lib));
         return stack;
     }
@@ -232,14 +261,16 @@ public sealed class LibrarySettingsView : VerticalStackLayout
 
     /// <summary>Linking one library: a token for only that repository, Contents read and write; for a repository
     /// without a flag file, also what it will hold (written into the flag).</summary>
-    private View LinkPanel(LibraryRepo lib)
+    private View LinkPanel(LibraryRepo lib, bool renewing)
     {
         var repo = lib.FullName;
-        var make = Theme.Tonal($"Make the token for {repo.Split('/').Last()} on GitHub", Theme.Icons.OpenInNew);
+        var make = Theme.Tonal($"Make {(renewing ? "a new" : "the")} token for {repo.Split('/').Last()} on GitHub", Theme.Icons.OpenInNew);
         make.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri(_github.LinkTokenUrl(repo)));
         var stack = new VerticalStackLayout { Spacing = 8 };
+        if (renewing)
+            stack.Add(Theme.Secondary("For a token that expired, was revoked, or is about to run out. The current token stays in use until the new one checks out; afterwards, revoke the old one on GitHub (Manage tokens)."));
         Func<string?> chosen = () => null;
-        if (!lib.IsMarked)
+        if (!lib.IsMarked && !renewing)
         {
             var (c, view) = KindChoice(null, "link-" + repo);
             chosen = c;
@@ -248,9 +279,9 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         }
         stack.Add(Theme.Body($"On GitHub (LabelForge fills in the form): under Repository access choose \"Only select repositories\" → {repo}. The permission is Contents: read and write. Tap Generate token, copy it, and come back."));
         stack.Add(make);
-        stack.Add(TokenEntry("Paste & link", async token =>
+        stack.Add(TokenEntry(renewing ? "Paste & replace" : "Paste & link", async token =>
         {
-            if (!lib.IsMarked && chosen() is null) throw new ArgumentException("Choose what it will hold first.");
+            if (!lib.IsMarked && !renewing && chosen() is null) throw new ArgumentException("Choose what it will hold first.");
             _note = await _github.LinkAsync(repo, token, chosen());
             _linking = null;
             Rebuild();
@@ -356,6 +387,25 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         var manage = Theme.TextButton("Manage tokens on GitHub", Theme.Icons.OpenInNew);
         manage.Clicked += async (_, _) => await Launcher.Default.OpenAsync(new Uri("https://github.com/settings/personal-access-tokens"));
         return manage;
+    }
+
+    /// <summary>"expires 22 Dec 2027", "expires in 5 days", "expired on …"; null when not known.</summary>
+    private static string? ExpiryText(DateTimeOffset? at)
+    {
+        if (at is not { } when) return null;
+        var days = (when - DateTimeOffset.Now).TotalDays;
+        var date = when.ToLocalTime().ToString("d MMM yyyy");
+        return days < 0 ? $"expired on {date}: make a new one (New token)."
+            : days < 30 ? $"expires in {Math.Max(1, (int)Math.Ceiling(days))} day{((int)Math.Ceiling(days) == 1 ? "" : "s")} ({date}): make a new one soon (New token)."
+            : $"expires {date}.";
+    }
+
+    private static Label ExpiryLabel(DateTimeOffset? at, string text)
+    {
+        var soon = at is { } w && (w - DateTimeOffset.Now).TotalDays < 30;
+        var label = Theme.Secondary(text);
+        if (soon) label.Fg(Theme.Error);
+        return label;
     }
 
     private static string Ago(DateTimeOffset at)

@@ -974,6 +974,14 @@ Test("a template built the way the Build view builds one is valid and prints", (
     True(TemplateString.Render(again.Lines[0].Text, x.Labels[^1].Vars).Contains("R2"), "repeat printed");
 });
 
+Test("GitHub's token end dates are read", () =>
+{
+    Eq(new DateTimeOffset(2027, 12, 22, 5, 0, 0, TimeSpan.Zero), LibraryRepos.ParseTokenExpiry("2027-12-22 05:00:00 UTC"), "UTC");
+    Eq(new DateTimeOffset(2027, 12, 22, 5, 0, 0, TimeSpan.FromHours(-5)), LibraryRepos.ParseTokenExpiry("2027-12-22 05:00:00 -0500"), "offset");
+    Eq(null, LibraryRepos.ParseTokenExpiry(""), "none");
+    Eq(null, LibraryRepos.ParseTokenExpiry("soon"), "not a date");
+});
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 

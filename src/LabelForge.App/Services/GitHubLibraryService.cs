@@ -155,12 +155,15 @@ public sealed class GitHubLibraryService
     public async Task ConnectAccountAsync(string token, CancellationToken ct = default)
     {
         token = CheckShape(token);
-        var first = (await SendAsync(HttpMethod.Get, "https://api.github.com/user/repos?per_page=1", null, ct, token) as JsonArray)?.FirstOrDefault();
+        JsonNode? first;
+        try { first = (await SendAsync(HttpMethod.Get, "https://api.github.com/user/repos?per_page=1", null, ct, token) as JsonArray)?.FirstOrDefault(); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized) { throw NotAccepted(); }
         string login = first?["owner"]?["login"]?.ToString() ?? "GitHub";
         try { login = (await SendAsync(HttpMethod.Get, "https://api.github.com/user", null, ct, token))?["login"]?.ToString() ?? login; }
         catch { /* the name is only for display */ }
         await CloudConfig.SetSecretAsync(AccountKey, token);
         Preferences.Set(AccountUserKey, login);
+        await KeepExpiryAsync(AccountKey, "https://api.github.com/user", token, ct);
         try { await RefreshLibrariesAsync(ct); } catch { /* the list can be refreshed later */ }
     }
 
@@ -168,6 +171,7 @@ public sealed class GitHubLibraryService
     {
         await CloudConfig.SetSecretAsync(AccountKey, null);
         Preferences.Remove(AccountUserKey);
+        Preferences.Remove(AccountKey + ExpiresSuffix);
     }
 
     // ------------------------------------------------------------------ links (one token per library)
@@ -175,7 +179,8 @@ public sealed class GitHubLibraryService
     /// <summary>GitHub's new-token page filled in for linking <paramref name="repo"/>: Contents read/write, one year,
     /// its owner. The user picks "Only select repositories" → that repository there.</summary>
     public string LinkTokenUrl(string repo) => Query(
-        Q("name", Shorten($"LabelForge {repo.Split('/').Last()}", 40)),
+        // GitHub wants every token's name to be different: the date keeps a new token for the same library apart
+        Q("name", $"LabelForge {Shorten(repo.Split('/').Last(), 22)} {DateTime.Now:yyyy-MM-dd}"),
         Q("description", $"LabelForge app: publish templates, conditions and label pages to {repo}. Choose Only select repositories → {repo} below."),
         "expires_in=365", "contents=write", Q("target_name", repo.Split('/')[0]));
 
@@ -186,6 +191,7 @@ public sealed class GitHubLibraryService
         token = CheckShape(token);
         JsonNode? found;
         try { found = await SendAsync(HttpMethod.Get, $"https://api.github.com/repos/{repo}", null, ct, token); }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized) { throw NotAccepted(); }
         catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound)
         {
             throw new InvalidOperationException($"This token can't see {repo}. When making it, choose \"Only select repositories\" and pick {repo}.");
@@ -197,8 +203,11 @@ public sealed class GitHubLibraryService
         {
             throw new InvalidOperationException("This token can't read the repository's files. Make it with Contents: read and write.");
         }
+        var renewed = IsLinked(repo);
         await CloudConfig.SetSecretAsync(RepoKey(repo), token);
         SetLinked(repo, true);
+        await KeepExpiryAsync(RepoKey(repo), $"https://api.github.com/repos/{repo}", token, ct);
+        if (renewed) await DropLegacyAsync(repo); // the new token replaces the earlier single connection too
         if (LibraryRepos.FromGitHub(found) is not { } r) return null;
         // keep what was chosen for it (a new library), then make sure its flag says it's a library
         var planned = _config.Libraries.FirstOrDefault(k => k.FullName.Equals(r.FullName, StringComparison.OrdinalIgnoreCase))?.Holds;
@@ -214,13 +223,20 @@ public sealed class GitHubLibraryService
         catch (HttpRequestException e) { wrote = $"Linked, but {LibraryFlag.FileName} couldn't be added ({e.Message}): check the token has Contents: read and write."; }
         _config.Libraries = LibraryRepos.With(_config.Libraries, r);
         ChooseIfOnly(_config.Libraries);
+        if (renewed && wrote is null) wrote = $"The new token is in use for {repo}. Revoke the old one on GitHub (Manage tokens) when you like.";
         return wrote;
     }
 
     public async Task UnlinkAsync(string repo)
     {
         await CloudConfig.SetSecretAsync(RepoKey(repo), null);
+        Preferences.Remove(RepoKey(repo) + ExpiresSuffix);
         SetLinked(repo, false);
+        await DropLegacyAsync(repo);
+    }
+
+    private static async Task DropLegacyAsync(string repo)
+    {
         if (IsLegacyName(repo))
         {
             await CloudConfig.SetSecretAsync(LegacyTokenKey, null); // the earlier connection was this library's
@@ -229,7 +245,41 @@ public sealed class GitHubLibraryService
         }
     }
 
+    private static InvalidOperationException NotAccepted() =>
+        new("GitHub doesn't accept this token. Copy the whole token again (it's shown only once after Generate token), or make another one.");
+
     private static string Shorten(string text, int max) => text.Length <= max ? text : text[..max];
+
+    // ------------------------------------------------------------------ when tokens run out
+
+    private const string ExpiresSuffix = ".expires";
+
+    /// <summary>When the library's link token runs out (GitHub says so with each answer), or null if it doesn't or
+    /// isn't known.</summary>
+    public DateTimeOffset? LinkExpires(string repo) => Expiry(RepoKey(repo));
+
+    /// <summary>When the account token runs out, or null.</summary>
+    public DateTimeOffset? AccountExpires => Expiry(AccountKey);
+
+    private static DateTimeOffset? Expiry(string key) =>
+        DateTimeOffset.TryParse(Preferences.Get(key + ExpiresSuffix, ""), System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : null;
+
+    /// <summary>Asks GitHub once when <paramref name="token"/> runs out and keeps the answer next to it.</summary>
+    private static async Task KeepExpiryAsync(string key, string url, string token, CancellationToken ct)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+            using var res = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (res.Headers.TryGetValues("github-authentication-token-expiration", out var v) && LibraryRepos.ParseTokenExpiry(v.FirstOrDefault()) is { } at)
+                Preferences.Set(key + ExpiresSuffix, at.ToString("O"));
+            else Preferences.Remove(key + ExpiresSuffix); // a token without an end date
+        }
+        catch { /* only for showing when to renew */ }
+    }
 
     private static string CheckShape(string token)
     {
@@ -684,7 +734,7 @@ public sealed class GitHubLibraryService
             var friendly = res.StatusCode switch
             {
                 HttpStatusCode.NotFound when !string.IsNullOrEmpty(token) => "GitHub can't find the repository with this token. Link it again, choosing \"Only select repositories\" and that repository.",
-                HttpStatusCode.Unauthorized => "The GitHub token isn't valid any more (expired or revoked). Link the library (or connect to GitHub) again.",
+                HttpStatusCode.Unauthorized => "The GitHub token isn't valid any more (expired or revoked). Make a new one: Library settings → the library → New token (or Connect to GitHub → New token).",
                 HttpStatusCode.Forbidden when msg?.Contains("rate limit", StringComparison.OrdinalIgnoreCase) == true => "GitHub's limit for browsing without signing in was reached. Sign in or try again in an hour.",
                 HttpStatusCode.Forbidden => "The GitHub token can't do this. A library's link needs Contents: read and write; the account token Repository creation.",
                 HttpStatusCode.Conflict => "Someone changed this file at the same time. Try again.",
