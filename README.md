@@ -416,3 +416,9 @@ Built-ins: **Microscope slide** (3/4 in tape, max 24 mm, so it fits across the f
 - Die-cut labels have their own fixed length. If die-cut stock is loaded, the app warns you.
 - Printing is pure black on white with no anti-aliasing, and QR modules are snapped to whole printer dots
   (300 dpi on the M511) so codes scan reliably.
+- **To check later (lablink, low concern):** lablink's .NET package uses YamlDotNet 16.3.0, which has a high-severity
+  bug ([GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h): a crafted YAML document crashes
+  whatever *reads* it, fixed in 18.1.2). LabelForge only sends messages and never parses YAML, so it isn't exposed;
+  a .NET program receiving through lablink would be. Fix it in lablink (`bindings/dotnet/LabLink/LabLink.csproj`,
+  YamlDotNet 18.1.2, then run its tests: a major-version update), then move LabelForge to the new lablink version.
+  The build's NU1903 warning goes away with it.
