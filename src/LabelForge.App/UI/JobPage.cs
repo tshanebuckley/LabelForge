@@ -298,6 +298,7 @@ public sealed class JobPage : TabView
     public override void OnShown()
     {
         Shortcuts.Handler += OnShortcut;
+        _refreshLibraryChoice?.Invoke(); // a label store added or linked in Library settings meanwhile
         Replan();
     }
 
@@ -443,11 +444,11 @@ public sealed class JobPage : TabView
     /// Where a link QR code's label pages go: one of the libraries LabelForge knows (Templates → Shared library →
     /// Library settings adds and links them). The choice is the active library, so the next print saves there.
     /// </summary>
+    private Action? _refreshLibraryChoice;
+
     private View LibraryChoice()
     {
-        // label stores only (a library holds one kind), plus the store in use if it isn't marked yet
-        var libs = _github.Libraries.Where(l => l.CanHold(LibraryFlag.Labels)
-            || (!l.IsMarked && _github.HasStore && l.FullName.Equals(_github.Config.StoreRepo, StringComparison.OrdinalIgnoreCase))).ToList();
+        var libs = new List<LibraryRepo>();
         var hint = Theme.Secondary("");
         void Explain()
         {
@@ -458,21 +459,29 @@ public sealed class JobPage : TabView
                     : $"{_github.Config.StoreRepo} isn't linked: link it in Templates → Shared library → Library settings so LabelForge can save the pages.";
             hint.Fg(_github.CanSavePages ? Theme.OnSurfaceVariant : Theme.Warning);
         }
-        var picker = new Picker
+        var picker = new Picker { Title = "Library for the label pages" };
+        var filling = false;
+        void Fill()
         {
-            Title = "Library for the label pages",
-            ItemsSource = libs.Select(l => l.FullName + (_github.IsLinked(l.FullName) ? "" : "  (not linked)")).ToList(),
-            SelectedIndex = libs.FindIndex(l => l.FullName.Equals(_github.Config.StoreRepo, StringComparison.OrdinalIgnoreCase)),
-            IsEnabled = libs.Count > 0,
-        };
+            // label stores only (a library holds one kind), plus the store in use if it isn't marked yet
+            libs = _github.Libraries.Where(l => l.CanHold(LibraryFlag.Labels)
+                || (!l.IsMarked && _github.HasStore && l.FullName.Equals(_github.Config.StoreRepo, StringComparison.OrdinalIgnoreCase))).ToList();
+            filling = true;
+            picker.ItemsSource = libs.Select(l => l.FullName + (_github.IsLinked(l.FullName) ? "" : "  (not linked)")).ToList();
+            picker.SelectedIndex = libs.FindIndex(l => l.FullName.Equals(_github.Config.StoreRepo, StringComparison.OrdinalIgnoreCase));
+            picker.IsEnabled = libs.Count > 0;
+            filling = false;
+            Explain();
+        }
         picker.SelectedIndexChanged += (_, _) =>
         {
-            if (picker.SelectedIndex < 0 || picker.SelectedIndex >= libs.Count) return;
+            if (filling || picker.SelectedIndex < 0 || picker.SelectedIndex >= libs.Count) return;
             _github.UseStore(libs[picker.SelectedIndex]);
             Explain();
             QueueReplan(); // the links in the preview follow the store
         };
-        Explain();
+        Fill();
+        _refreshLibraryChoice = Fill;
         return new VerticalStackLayout { Spacing = 4, Children = { Theme.Field("Label pages go to", picker, null, out _), hint } };
     }
 

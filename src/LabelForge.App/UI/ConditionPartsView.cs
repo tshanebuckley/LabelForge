@@ -48,7 +48,7 @@ public sealed class ConditionPartsView : VerticalStackLayout
         var keys = string.Join(" ", _def.Fields.Select(f => $"{{{f.Key}}}"));
         Add(Theme.Field("On the label", Entry(_def.Format ?? "", keys, v => _def.Format = Null(v)), "How one value prints, e.g. {target}-{color}. Empty: the parts with spaces.", out _));
         Add(Theme.Field("In the QR code", Entry(_def.DetailFormat ?? "", "same as on the label", v => _def.DetailFormat = Null(v)), "The full form, e.g. {target} {dilution} {host} {color}.", out _));
-        Add(Pair(Theme.Field("Between values", Entry(_def.Joiner, ", ", v => _def.Joiner = v.Length > 0 ? v : ", "), "e.g. | between stains", out _),
+        Add(Pair(Theme.Field("Between values", Entry(_def.Joiner, ", ", v => _def.Joiner = v.Length > 0 ? v : ", ", trim: false), "Spaces count, e.g. \" | \" between stains", out _),
                  Theme.Field("Most values", Number(_def.MaxItems, v => _def.MaxItems = v), "Empty: no limit.", out _)));
     }
 
@@ -135,10 +135,10 @@ public sealed class ConditionPartsView : VerticalStackLayout
         return g;
     }
 
-    private static Entry Entry(string text, string placeholder, Action<string> set)
+    private static Entry Entry(string text, string placeholder, Action<string> set, bool trim = true)
     {
         var e = new Entry { Text = text, Placeholder = placeholder, IsSpellCheckEnabled = false };
-        e.TextChanged += (_, a) => set((a.NewTextValue ?? "").Trim());
+        e.TextChanged += (_, a) => set(trim ? (a.NewTextValue ?? "").Trim() : a.NewTextValue ?? "");
         return e;
     }
 
