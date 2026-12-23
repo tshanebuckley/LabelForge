@@ -942,6 +942,15 @@ Test("libraries: which repositories, the kept list, names", () =>
     Eq("2026-12-01/001_abcdefgh", LabelPages.PageNameFromUrl("https://github.com/other/labelforge-x/blob/main/l/2026-12-01/001_abcdefgh.md", "other/labelforge-x"), "page of another library");
 });
 
+Test("settings a newer version adds are kept when saving", () =>
+{
+    var json = """{ "id": "t", "name": "T", "futureThing": { "a": 1 }, "label": { "tapeWidthMm": 12, "newGeometry": true }, "fields": [ { "key": "x", "type": "text", "shiny": "yes" } ], "lines": [ { "text": "{x}", "glow": 2 } ] }""";
+    var again = SchemaJson.Serialize(SchemaJson.Parse(json));
+    foreach (var k in new[] { "futureThing", "newGeometry", "shiny", "glow" }) True(again.Contains(k), "kept " + k);
+    var c = ConditionStore.Parse("""{ "id": "c", "name": "C", "options": ["a"], "colourHint": "red", "fields": [] }""");
+    True(ConditionStore.Serialize(c).Contains("colourHint"), "condition keeps unknown settings");
+});
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 

@@ -31,6 +31,9 @@ public static class ConditionInputs
 /// </summary>
 public sealed class ConditionDef
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     public int SchemaVersion { get; set; } = 1;
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
@@ -155,6 +158,9 @@ public static class FieldKinds
 /// <summary>One field of a multi-field condition.</summary>
 public sealed class ConditionField
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     public string Key { get; set; } = "";
     public string? Label { get; set; }
     public string Type { get; set; } = FieldKinds.Text;
@@ -280,6 +286,9 @@ public sealed class ConditionRecord
 /// <summary>How a template uses a condition from the library.</summary>
 public sealed class ConditionRef
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     /// <summary>Id of the condition in the library.</summary>
     public string Ref { get; set; } = "";
 

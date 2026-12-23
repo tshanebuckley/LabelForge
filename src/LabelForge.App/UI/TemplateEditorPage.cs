@@ -28,6 +28,9 @@ public sealed class TemplateEditorPage : ContentPage
     private readonly Button _tabLayout = Theme.Outlined("Layout", Theme.Icons.Tune);
     private readonly ScrollView _buildView = new();
     private bool _onBuild = true;
+    private readonly Button _tabAll = Theme.Outlined("All settings", Theme.Icons.Settings);
+    private readonly ScrollView _allView = new();
+    private System.Text.Json.Nodes.JsonObject? _allNode;   // what All settings edits (null when not on it)
     private readonly Button _tabJson = Theme.Outlined("JSON", Theme.Icons.Edit);
     private LabelSchema? _schema;   // what the Layout form edits
     private bool _onJson;
@@ -57,6 +60,7 @@ public sealed class TemplateEditorPage : ContentPage
 
         _tabBuild.Clicked += (_, _) => ShowBuild();
         _tabLayout.Clicked += (_, _) => ShowLayout();
+        _tabAll.Clicked += (_, _) => ShowAll();
         _tabJson.Clicked += (_, _) => ShowJson();
         var check = Theme.Outlined("Check", Theme.Icons.Check);
         check.Clicked += (_, _) => Check(out _);
@@ -67,8 +71,8 @@ public sealed class TemplateEditorPage : ContentPage
         ToolTipProperties.SetText(publish, "Save on this phone and publish to the templates library (its modules go to the modules library)");
         publish.Clicked += async (_, _) => await SaveAsync(publish: true);
 
-        var tabs = Theme.Wrap(_tabBuild, _tabLayout, _tabJson);
-        _tabBuild.Margin = _tabLayout.Margin = new Thickness(0, 0, 8, 0);
+        var tabs = Theme.Wrap(_tabBuild, _tabLayout, _tabAll, _tabJson);
+        _tabBuild.Margin = _tabLayout.Margin = _tabAll.Margin = new Thickness(0, 0, 8, 0);
         var actions = Theme.Wrap(check, publish, save);
         check.Margin = publish.Margin = new Thickness(0, 0, 8, 0);
         var top = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
@@ -101,9 +105,31 @@ public sealed class TemplateEditorPage : ContentPage
     /// <summary>Reads the JSON into the schema the forms edit, when coming from the JSON view (or opening).</summary>
     private bool LoadSchema(string form)
     {
+        if (_allNode is not null)
+        {
+            // leaving All settings: its JSON becomes the template the forms edit
+            try { _schema = SchemaJson.Parse(_allNode.ToJsonString()); _allNode = null; return true; }
+            catch (Exception ex) { Show(false, $"A setting can't be read ({ex.Message}). Fix it in All settings or JSON."); return false; }
+        }
         if (!_onJson && _schema is not null) return true;
         try { _schema = SchemaJson.Parse(_editor.Text ?? ""); return true; }
         catch (Exception ex) { Show(false, $"Fix the JSON before using the {form} form: " + ex.Message); return false; }
+    }
+
+    /// <summary>Every setting of the template, from the JSON itself (so settings added later can be edited too).</summary>
+    private void ShowAll()
+    {
+        if (_allNode is not null) return;
+        string json;
+        if (_onJson) json = _editor.Text ?? "";
+        else json = _schema is null ? _editor.Text ?? "" : SchemaJson.Serialize(_schema);
+        try { _allNode = System.Text.Json.Nodes.JsonNode.Parse(json, documentOptions: new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true }) as System.Text.Json.Nodes.JsonObject; }
+        catch (Exception ex) { Show(false, "Fix the JSON first: " + ex.Message); return; }
+        if (_allNode is null) { Show(false, "The template isn't a JSON object."); return; }
+        _onJson = false; _onBuild = false;
+        _allView.Content = new JsonFormView(_allNode);
+        _body.Content = _allView;
+        Highlight();
     }
 
     private bool ShowBuild()
@@ -128,7 +154,8 @@ public sealed class TemplateEditorPage : ContentPage
 
     private void ShowJson()
     {
-        if (!_onJson && _schema is not null) _editor.Text = SchemaJson.Serialize(_schema);
+        if (_allNode is not null) { _editor.Text = _allNode.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }); _allNode = null; }
+        else if (!_onJson && _schema is not null) _editor.Text = SchemaJson.Serialize(_schema);
         _onJson = true; _onBuild = false;
         _body.Content = _jsonView;
         Highlight();
@@ -137,8 +164,9 @@ public sealed class TemplateEditorPage : ContentPage
     private void Highlight()
     {
         // Selected view: tonal; the other: outlined. Instant, no animation.
-        Style(_tabBuild, !_onJson && _onBuild);
-        Style(_tabLayout, !_onJson && !_onBuild);
+        Style(_tabBuild, !_onJson && _allNode is null && _onBuild);
+        Style(_tabLayout, !_onJson && _allNode is null && !_onBuild);
+        Style(_tabAll, _allNode is not null);
         Style(_tabJson, _onJson);
         static void Style(Button b, bool on)
         {
@@ -149,7 +177,8 @@ public sealed class TemplateEditorPage : ContentPage
         }
     }
 
-    private string CurrentJson() => _onJson || _schema is null ? _editor.Text ?? "" : SchemaJson.Serialize(_schema);
+    private string CurrentJson() =>
+        _allNode is not null ? _allNode.ToJsonString() : _onJson || _schema is null ? _editor.Text ?? "" : SchemaJson.Serialize(_schema);
 
     // ----------------------------------------------------------- layout form
 

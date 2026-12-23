@@ -10,6 +10,9 @@ namespace LabelForge.Core.Schema;
 /// </summary>
 public sealed class LabelSchema
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     public int SchemaVersion { get; set; } = 1;
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
@@ -33,6 +36,9 @@ public sealed class LabelSchema
 /// <summary>Physical layout and tape-saving rules. All lengths in millimetres.</summary>
 public sealed class LabelGeometry
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     /// <summary>Tape width used when no printer is connected (0.75 in = 19.05 mm).</summary>
     public double TapeWidthMm { get; set; } = 19.05;
 
@@ -115,6 +121,9 @@ public static class FieldTypes
 /// <summary>One input in the generated form.</summary>
 public sealed class FieldDef
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     public string Key { get; set; } = "";
     public string Type { get; set; } = FieldTypes.Text;
     public string? Label { get; set; }
@@ -141,6 +150,9 @@ public sealed class FieldDef
 /// </summary>
 public sealed class RepeatDef
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     public List<AxisDef> Axes { get; set; } = new();
     public CounterDef? Counter { get; set; }
 
@@ -155,6 +167,9 @@ public sealed class RepeatDef
 /// </summary>
 public sealed class AxisDef
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     public string Name { get; set; } = "";
     public string? Field { get; set; }
     public List<string>? Values { get; set; }
@@ -166,6 +181,9 @@ public sealed class AxisDef
 /// <summary>A running number that increases by <see cref="Step"/> on every label.</summary>
 public sealed class CounterDef
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     public string Name { get; set; } = "n";
     public JsonNode? Start { get; set; }
     public int Step { get; set; } = 1;
@@ -174,6 +192,9 @@ public sealed class CounterDef
 /// <summary>A text line. <see cref="Text"/> uses placeholders like "{cond} R{rep:00}".</summary>
 public sealed class LineDef
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     public string Text { get; set; } = "";
 
     /// <summary>Relative height; the available tape width is shared out by these weights.</summary>
@@ -213,6 +234,9 @@ public sealed class LineDef
 
 public sealed class QrDef
 {
+    /// <summary>Settings this version doesn't know (e.g. from a newer LabelForge): kept as they are on save.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
+
     /// <summary>"template" (default): encode <see cref="Text"/>. "all": encode every value of the label, including
     /// lines that are switched off and full multi-field details (each condition's detail format). "link": the address
     /// of a web page with all the details (saved to a GitHub repository when printing): a short code that any phone

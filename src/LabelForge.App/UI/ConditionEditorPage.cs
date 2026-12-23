@@ -67,6 +67,20 @@ public sealed class ConditionEditorPage : ContentPage
         var publish = Theme.Outlined("Save & publish", Theme.Icons.CloudUpload);
         ToolTipProperties.SetText(publish, "Save on this phone and publish to the modules library");
         publish.Clicked += async (_, _) => await SaveAsync(publish: true);
+        var all = Theme.TextButton("All settings…", Theme.Icons.Settings);
+        ToolTipProperties.SetText(all, "Every setting of this condition, including ones this form doesn't show");
+        all.Clicked += async (_, _) => await Navigation.PushAsync(new JsonSettingsPage($"All settings: {(_name.Text ?? "").Trim()}",
+            ConditionStore.Serialize(BuildCurrent()), async json =>
+            {
+                ConditionDef c;
+                try { c = ConditionStore.Parse(json); }
+                catch (Exception ex) { return "A setting can't be read: " + ex.Message; }
+                var r = _repo.Save(c);
+                if (!r.IsValid) return string.Join("\n", r.Errors);
+                await Navigation.PopAsync(); // the settings page
+                await Navigation.PopAsync(); // this editor: saved
+                return null;
+            }));
         var cancel = Theme.TextButton("Cancel");
         cancel.Clicked += async (_, _) => await Navigation.PopAsync();
 
@@ -126,7 +140,7 @@ public sealed class ConditionEditorPage : ContentPage
                         Theme.Field("Maximum length (characters)", _maxLength, "Longer values are rejected unless their short form fits.", out _),
                     },
                 }),
-                new HorizontalStackLayout { Spacing = 8, Children = { save, publish, cancel } },
+                Theme.Wrap(save, publish, all, cancel),
             },
         };
         Content = new ScrollView { Content = form };
@@ -229,29 +243,34 @@ public sealed class ConditionEditorPage : ContentPage
         }
     }
 
+    /// <summary>The condition as the form now has it: the condition itself with the form's values applied.</summary>
+    private ConditionDef BuildCurrent()
+    {
+        var c = ConditionStore.Parse(ConditionStore.Serialize(_def));
+        c.Id = _isNew ? _repo.Store.UniqueId(_name.Text ?? "") : _def.Id;
+        c.Name = (_name.Text ?? "").Trim();
+        c.Description = string.IsNullOrWhiteSpace(_description.Text) ? null : _description.Text.Trim();
+        c.Kind = _kindSet.IsChecked ? ConditionKinds.Set : ConditionKinds.Single;
+        c.Input = _inputDropdown.IsChecked ? ConditionInputs.Dropdown : ConditionInputs.Text;
+        c.AllowCustom = _inputText.IsChecked || _allowCustom.IsToggled;
+        c.Required = _required.IsToggled;
+        c.MaxLength = int.TryParse(_maxLength.Text, out var ml) && ml > 0 ? ml : null;
+        c.Options = _options.Where(o => !string.IsNullOrWhiteSpace(o.Value))
+                            .Select(o => new ConditionOption(o.Value.Trim(), string.IsNullOrWhiteSpace(o.Short) ? null : o.Short.Trim())).ToList();
+        c.Fields = c.Fields.Where(f => !string.IsNullOrWhiteSpace(f.Key)).ToList();
+        var ordered = c.Options.Select(o => o.Value).Where(_defaults.Contains).ToList();
+        if (!c.HasFields)
+            c.Default = c.IsSet
+                ? new JsonArray(ordered.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray())
+                : JsonValue.Create(ordered.FirstOrDefault() ?? "");
+        return c;
+    }
+
     private async Task SaveAsync(bool publish)
     {
-        var c = new ConditionDef
-        {
-            Id = _isNew ? _repo.Store.UniqueId(_name.Text ?? "") : _def.Id,
-            Name = (_name.Text ?? "").Trim(),
-            Description = string.IsNullOrWhiteSpace(_description.Text) ? null : _description.Text.Trim(),
-            Kind = _kindSet.IsChecked ? ConditionKinds.Set : ConditionKinds.Single,
-            Input = _inputDropdown.IsChecked ? ConditionInputs.Dropdown : ConditionInputs.Text,
-            AllowCustom = _inputText.IsChecked || _allowCustom.IsToggled,
-            Required = _required.IsToggled,
-            MaxLength = int.TryParse(_maxLength.Text, out var ml) && ml > 0 ? ml : null,
-            Options = _options.Where(o => !string.IsNullOrWhiteSpace(o.Value))
-                              .Select(o => new ConditionOption(o.Value.Trim(), string.IsNullOrWhiteSpace(o.Short) ? null : o.Short.Trim())).ToList(),
-        };
-        // The parts (multi-field structure) were edited in place on _def by the Parts card.
-        c.Fields = _def.Fields.Where(f => !string.IsNullOrWhiteSpace(f.Key)).ToList(); c.Format = _def.Format; c.DetailFormat = _def.DetailFormat; c.Joiner = _def.Joiner; c.MaxItems = _def.MaxItems;
-        var ordered = c.Options.Select(o => o.Value).Where(_defaults.Contains).ToList();
-        if (c.HasFields) c.Default = _def.Default;
-        else c.Default = c.IsSet
-            ? new JsonArray(ordered.Select(v => (JsonNode?)JsonValue.Create(v)).ToArray())
-            : JsonValue.Create(ordered.FirstOrDefault() ?? "");
-
+        // Start from the condition itself (parts edited in place by the Parts card, and every setting this form
+        // doesn't show, e.g. prefixes or ones from a newer version), then apply the form.
+        var c = BuildCurrent();
         var r = _repo.Save(c);
         _errorLines.Children.Clear();
         if (!r.IsValid)

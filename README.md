@@ -183,6 +183,8 @@ The template editor (Templates → Edit, or New template) builds a template with
 - **Layout:** tape width, length (shortest/longest, or fixed), font, largest/smallest text, margin, line spacing, date format and QR size.
 - **JSON:** the whole template (with a reference). In JSON the font is `"label": { "font": "condensed" }`.
 
+- **All settings:** every setting in the file as a form made from the file itself: text, numbers and yes/no get inputs, groups open and close, lists of groups get items to add, move and remove, and any group can get a new setting. So a setting added in a newer version of the template format can be changed here too, without an app update. (The condition editor has the same under **All settings…**.) Settings this version doesn't know are kept when a template or condition is saved.
+
 **Check** shows what still needs fixing. **Save** keeps the template on this phone; **Save & publish** also sends it to the linked templates library and its modules to the modules library (with several linked libraries of a kind, LabelForge asks which).
 
 Dates print with separators (`yy-MM-dd`, e.g. 26-12-14, by default); the QR code always uses `yyyy-MM-dd`.
