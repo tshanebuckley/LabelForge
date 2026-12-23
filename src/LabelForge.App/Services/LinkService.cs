@@ -116,7 +116,7 @@ public sealed class LinkService
             LinkLog.Add($"Link closed: {reason}{(current ? "" : " (an earlier link)")}{(ConnectedAt is null && current ? $"; the handshake never finished ({(DateTimeOffset.Now - StartedAt).TotalSeconds:0} s after advertising started)" : "")}.");
             _reply?.TrySetResult((false, "The link closed: " + reason + "."));
             if (current) { _sender = null; StopWatch(); Set(LinkPhase.Closed, Describe(reason)); }
-            sender.Dispose();
+            try { sender.Dispose(); } catch { /* Stop may have disposed it already */ }
         });
         LinkLog.Add("Bluetooth: " + AdapterState(context));
         try { sender.Start(); }

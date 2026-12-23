@@ -461,8 +461,9 @@ public sealed class BradyPrinterService : IPrinterService
 
     /// <summary>
     /// Asks for exactly what a BLE scan + connect needs. MAUI's built-in Permissions.Bluetooth is NOT used: on
-    /// Android 12+ it also demands BLUETOOTH_ADVERTISE, and because the app doesn't declare that, it threw before
-    /// the scan began, so the printer could never be found.
+    /// Android 12+ it also demands BLUETOOTH_ADVERTISE, which threw before the scan began when the app didn't declare
+    /// it (the printer could never be found). The desktop link now declares and asks for it itself; the printer
+    /// asks only for scanning and connecting.
     /// </summary>
     private sealed class BleScanConnect : Permissions.BasePlatformPermission
     {

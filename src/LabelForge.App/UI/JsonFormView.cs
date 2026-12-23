@@ -8,7 +8,7 @@ namespace LabelForge.App.UI;
 /// "All settings": a form made from the JSON itself, not from a fixed list, so every setting of a template or
 /// condition can be changed in the app, including ones a newer LabelForge (or a hand-edited file) adds.
 /// Text, numbers and yes/no get their own inputs; groups open and close; lists of groups get items to add
-/// (shaped like the last one), move and remove; lists of plain values are typed with commas. Any group can
+/// (shaped like the last one), move and remove; lists of plain values are typed one per line. Any group can
 /// get a new setting, and any setting can be removed (it then takes its default).
 /// </summary>
 public sealed class JsonFormView : VerticalStackLayout
@@ -162,26 +162,38 @@ public sealed class JsonFormView : VerticalStackLayout
             e.TextChanged += (_, a) =>
             {
                 var t = (a.NewTextValue ?? "").Trim();
-                if (t.Length == 0) set(null);
-                else if (long.TryParse(t, NumberStyles.Integer, Inv, out var l)) set(l);
+                if (t.Length == 0) return; // keeps the last number until one is typed (an empty number can't be read back)
+                if (long.TryParse(t, NumberStyles.Integer, Inv, out var l)) set(l);
                 else if (double.TryParse(t, NumberStyles.Float, Inv, out var d)) set(d);
             };
             return e;
         }
         var text = new Entry { Text = value?.ToString() ?? "", IsSpellCheckEnabled = false };
-        text.TextChanged += (_, a) => set(string.IsNullOrEmpty(a.NewTextValue) ? null : a.NewTextValue);
+        // an emptied text stays text (""); one that had no value goes back to none
+        text.TextChanged += (_, a) => set(string.IsNullOrEmpty(a.NewTextValue) ? (value is null ? null : JsonValue.Create("")) : JsonValue.Create(a.NewTextValue));
         return text;
     }
 
-    /// <summary>A list of plain values typed with commas (numbers stay numbers).</summary>
+    /// <summary>A list of plain values, one per line (so a value may hold commas). Numbers stay numbers and
+    /// yes/no stays yes/no when every line is one.</summary>
     private static View PlainList(JsonArray list, Action<JsonNode?> set)
     {
-        var e = new Entry { Text = string.Join(", ", list.Select(x => x?.ToString())), IsSpellCheckEnabled = false, Placeholder = "a, b, c" };
+        var e = new Editor
+        {
+            Text = string.Join("\n", list.Select(x => x is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.String ? v.GetValue<string>() : x?.ToJsonString() ?? "")),
+            AutoSize = EditorAutoSizeOption.TextChanges, IsSpellCheckEnabled = false, Placeholder = "one per line",
+        };
+        // a list of texts stays texts, even ones that look like numbers ("1", "2" as tube names)
+        var texts = list.Count > 0 && list.All(x => x is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.String);
         e.TextChanged += (_, a) =>
         {
-            var parts = (a.NewTextValue ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var numbers = parts.Length > 0 && parts.All(p => double.TryParse(p, NumberStyles.Float, Inv, out double _));
-            set(new JsonArray(parts.Select(p => numbers ? (JsonNode?)JsonValue.Create(double.Parse(p, Inv)) : JsonValue.Create(p)).ToArray()));
+            var parts = (a.NewTextValue ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var numbers = !texts && parts.Length > 0 && parts.All(p => double.TryParse(p, NumberStyles.Float, Inv, out double _));
+            var flags = !texts && parts.Length > 0 && parts.All(p => p is "true" or "false");
+            set(new JsonArray(parts.Select(p =>
+                numbers ? (JsonNode?)JsonValue.Create(double.Parse(p, Inv))
+                : flags ? JsonValue.Create(p == "true")
+                : JsonValue.Create(p)).ToArray()));
         };
         return e;
     }

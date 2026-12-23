@@ -84,7 +84,13 @@ public sealed class TemplateBuilderView : VerticalStackLayout
         {
             var f = _s.Fields[i];
             var type = new Picker { ItemsSource = FieldTypes.All.ToList(), SelectedItem = f.Type };
-            type.SelectedIndexChanged += (_, _) => { f.Type = (string)type.SelectedItem; Build(); };
+            type.SelectedIndexChanged += (_, _) =>
+            {
+                if ((string)type.SelectedItem == f.Type) return;
+                f.Type = (string)type.SelectedItem;
+                f.Default = null; // a starting value of the old type (a list's items, a date) doesn't fit the new one
+                Build();
+            };
             var rows = new VerticalStackLayout
             {
                 Spacing = 6,
@@ -116,7 +122,16 @@ public sealed class TemplateBuilderView : VerticalStackLayout
                     rows.Add(Theme.Field("Longest", Number(f.MaxLength, v => f.MaxLength = v), "Characters; empty = no limit.", out _));
                     break;
             }
-            rows.Add(Theme.Field("Starts with", Entry(DefaultText(f), f.Type == FieldTypes.Date ? "today, or yyyy-MM-dd" : "", v => f.Default = ParseDefault(f, v)), null, out _));
+            if (f.Type == FieldTypes.Bool)
+                rows.Add(Check("Starts switched on", f.Default is JsonValue on && on.TryGetValue<bool>(out var b) && b, v => f.Default = v ? JsonValue.Create(true) : null));
+            else
+                rows.Add(Theme.Field("Starts with", Entry(DefaultText(f), f.Type switch
+                {
+                    FieldTypes.Date => "today, or yyyy-MM-dd",
+                    FieldTypes.List => "a, b (choices, by commas)",
+                    FieldTypes.Integer => "a whole number",
+                    _ => "",
+                }, v => f.Default = ParseDefault(f, v)), null, out _));
             card.Add(Theme.Card(rows, 10));
         }
         var add = Theme.Tonal("Add a field", Theme.Icons.Add);
@@ -143,7 +158,7 @@ public sealed class TemplateBuilderView : VerticalStackLayout
         if (v.Length == 0) return null;
         return f.Type switch
         {
-            FieldTypes.Integer when int.TryParse(v, out var n) => JsonValue.Create(n),
+            FieldTypes.Integer => int.TryParse(v, out var n) ? JsonValue.Create(n) : null, // not a number yet: none
             FieldTypes.Bool => JsonValue.Create(v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase)),
             FieldTypes.List => new JsonArray(v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => (JsonNode?)JsonValue.Create(x)).ToArray()),
             _ => JsonValue.Create(v),
