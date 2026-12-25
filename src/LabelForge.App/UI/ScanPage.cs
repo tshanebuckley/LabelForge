@@ -31,14 +31,19 @@ public sealed class ScanPage : ContentPage
     // Slides or tubes to print labels for: sent by another program (labtrack) as one or more codes, or looked up by
     // the code on a label that is already stuck on. Scanning goes on until "Print these", so a series goes in one run.
     private readonly Action<LabDomain.Doc> _openJob;
+
+    /// <summary>labtrack's own record of a thing with this code, from the runs saved here; null if there is none.</summary>
+    private readonly Func<string, LabDomain.Doc?>? _findLabItem;
     private readonly LabDomain.Parts _parts = new();
     private readonly DataRepos _data;
     private readonly List<(LabDomain.Item Item, string Where)> _basket = new();
     private readonly ContentView _basketHost = new() { Margin = new Thickness(16, 4, 16, 0) };
 
-    public ScanPage(TemplateRepository templates, ConditionRepository conditions, GitHubLibraryService github, DataRepos data, Action<LabDomain.Doc> openJob)
+    public ScanPage(TemplateRepository templates, ConditionRepository conditions, GitHubLibraryService github, DataRepos data, Action<LabDomain.Doc> openJob,
+                    Func<string, LabDomain.Doc?>? findLabItem = null)
     {
         _openJob = openJob;
+        _findLabItem = findLabItem;
         _data = data;
         _github = github;
         _templates = templates;
@@ -417,6 +422,15 @@ public sealed class ScanPage : ContentPage
     {
         var lib = _conditions.Library;
         LinkLog.Add($"Label scanned (template {data.TemplateId}, {data.Entries.Count} details) while the link is {Link.Phase.ToString().ToLowerInvariant()}.");
+        // labtrack's own record of this thing, kept since the labels were made. The slide's QR code holds its code
+        // and the details someone needs at the microscope; the record itself travels this way, so what the desktop
+        // gets is what labtrack wrote rather than what fitted on a label.
+        var code = data.Entries.FirstOrDefault(e => string.Equals(e.Key, "code", StringComparison.OrdinalIgnoreCase)).Value ?? "";
+        var record = code.Length > 0 ? _findLabItem?.Invoke(code) : null;
+        if (record is not null && LinkFields.DocumentKindOf(Link.Kinds) is { } takes)
+            LinkLog.Add($"{Link.App} takes \"{takes}\", and labtrack's record of {code} is here: sending that instead of the label's details.");
+        else if (record is not null)
+            LinkLog.Add($"labtrack's record of {code} is here, but {Link.App} takes no labdomain document: sending the label's details.");
         var send = Theme.FilledButton($"Send to {Link.App}", Theme.Icons.Send);
         send.HorizontalOptions = LayoutOptions.Start;
         var outcome = new Label { FontSize = 14, LineBreakMode = LineBreakMode.WordWrap, IsVisible = false };
@@ -426,7 +440,7 @@ public sealed class ScanPage : ContentPage
         showYaml.Clicked += (_, _) =>
         {
             yaml.IsVisible = !yaml.IsVisible;
-            if (yaml.IsVisible) yaml.Text = Link.Message(data, schema, lib);
+            if (yaml.IsVisible) yaml.Text = Link.Message(data, schema, lib, record);
             showYaml.Text = yaml.IsVisible ? "Hide the message" : "Show the message (YAML)";
         };
         void Refresh()
@@ -442,7 +456,7 @@ public sealed class ScanPage : ContentPage
         {
             send.IsEnabled = false;
             send.Text = "Sending…";
-            var (accepted, note) = await Link.SendAsync(data, schema, lib);
+            var (accepted, note) = await Link.SendAsync(data, schema, lib, record);
             outcome.IsVisible = true;
             outcome.Text = (accepted ? "✓ " + Link.App + " accepted it" : "✗ Not accepted") + (note.Length > 0 ? ": " + note : ".");
             outcome.Fg(accepted ? Theme.Primary : Theme.Error);

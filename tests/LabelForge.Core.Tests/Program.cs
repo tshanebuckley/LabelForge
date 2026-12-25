@@ -1092,6 +1092,56 @@ Test("a QR code that holds just the thing's code", () =>
     Eq(0, SchemaValidator.Validate(s, lib).Errors.Count, string.Join("; ", SchemaValidator.Validate(s, lib).Errors));
 });
 
+// ---- passing labtrack's own record on to a desktop program
+// The slide's QR code holds its code and what someone needs at the microscope. labtrack's record travels
+// another way: LabelForge kept it when the labels were made, and sends it when a desktop takes one.
+
+Test("one thing out of a labtrack job, as a document of its own", () =>
+{
+    var job = Job("slides");
+    True(job.Items.Count > 1, $"the job has several things ({job.Items.Count})");
+    var code = job.Items[1].Code;
+    var one = LabItems.One(job, code);
+    True(one is not null, "the thing is found by its code");
+    True(one!.Items.Count == 1, $"one thing only, not {one.Items.Count}");
+    True(one.Items[0].Code == code, $"and it is {code}");
+    True(one.Kind == job.Kind && one.From == job.From, "the document keeps what it was");
+    // Round trip through the compact code, which is how it travels: a field value is a scalar.
+    var read = LabDomain.Doc.Read(one.Code());
+    True(read.Items.Count == 1 && read.Items[0].Code == code, "it survives its compact code");
+    True(LabDomain.Doc.IsCode(one.Code()), "and labdomain knows that code for one of its own");
+    True(LabItems.One(job, "NOPE-9999") is null, "a code that is not there finds nothing");
+    True(LabItems.One(job, "") is null, "and nor does no code");
+});
+
+Test("the thing is found across the runs that were saved", () =>
+{
+    var slides = Job("slides");
+    var tubes = Job("tubes");
+    var jobs = new[] { null, "not json at all", tubes.ToJson(), slides.ToJson() };
+    var want = slides.Items[0].Code;
+    var found = LabItems.Find(jobs, want);
+    True(found is not null && found.Items[0].Code == want, $"{want} is found past a run that cannot be read");
+    var fromTubes = tubes.Items[0].Code;
+    True(LabItems.Find(jobs, fromTubes)?.Items[0].Code == fromTubes, "and so is one in the other job");
+    True(LabItems.Find(jobs, "NOPE-9999") is null, "a code in none of them finds nothing");
+    True(LabItems.Find(new string?[] { null }, want) is null, "and no jobs find nothing");
+});
+
+Test("a document is sent only to a desktop that takes one", () =>
+{
+    True(LinkFields.DocumentKindOf(new[] { "labdomain.document", "iris.metadata" }) == "labdomain.document",
+        "the labdomain kind is recognised");
+    True(LinkFields.DocumentKindOf(new[] { "iris.metadata" }) is null,
+        "a desktop that takes no document says so by not listing one");
+    True(LinkFields.DocumentKindOf(new[] { "LABDOMAIN.Doc" }) == "LABDOMAIN.Doc", "whatever its letters");
+    True(LinkFields.DocumentKindOf(Array.Empty<string>()) is null, "and none at all is none");
+    // The old choice is untouched, so a desktop that was never updated gets what it always got.
+    True(LinkFields.ChooseKind(new[] { "iris.metadata" }) == "iris.metadata", "flat fields still chosen");
+    True(LinkFields.ChooseKind(new[] { "labelforge.label", "iris.metadata" }) == "labelforge.label", "and ours first");
+});
+
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 

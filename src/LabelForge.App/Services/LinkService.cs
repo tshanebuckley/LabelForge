@@ -33,6 +33,9 @@ public sealed class LinkService
     public string App { get; private set; } = "";
     /// <summary>The message kind LabelForge sends this program (one of those its code lists).</summary>
     public string Kind { get; private set; } = "";
+
+    /// <summary>Every kind the desktop program said it accepts, so a document can be sent when it takes one.</summary>
+    public IReadOnlyList<string> Kinds { get; private set; } = Array.Empty<string>();
     public DateTimeOffset Expires { get; private set; }
     /// <summary>Why the last link ended, or why it couldn't start.</summary>
     public string Status { get; private set; } = "";
@@ -85,6 +88,7 @@ public sealed class LinkService
 
         App = session.App;
         Kind = kind;
+        Kinds = session.Kinds.ToList();
         Expires = session.Expires;
         Sent = 0;
         ConnectedAt = null;
@@ -137,10 +141,10 @@ public sealed class LinkService
     }
 
     /// <summary>Sends one scanned label's details and waits for the program's answer.</summary>
-    public async Task<(bool Accepted, string Note)> SendAsync(QrData data, LabelSchema? schema, ConditionLibrary? library)
+    public async Task<(bool Accepted, string Note)> SendAsync(QrData data, LabelSchema? schema, ConditionLibrary? library, LabDomain.Doc? document = null)
     {
         if (_sender is null || !CanSend) return (false, Phase == LinkPhase.Connected ? "This link has sent as many labels as it can: scan a new desktop code." : "Not linked.");
-        var text = Message(data, schema, library);
+        var text = Message(data, schema, library, document);
         _reply = new TaskCompletionSource<(bool, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
         Set(LinkPhase.Sending, $"Sending to {App}…");
         var started = DateTimeOffset.Now;
@@ -165,8 +169,22 @@ public sealed class LinkService
     }
 
     /// <summary>The YAML message for a scanned label (what <see cref="SendAsync"/> sends).</summary>
-    public string Message(QrData data, LabelSchema? schema, ConditionLibrary? library)
+    public string Message(QrData data, LabelSchema? schema, ConditionLibrary? library, LabDomain.Doc? document = null)
     {
+        // With labtrack's own document in hand and a desktop that takes one, the document goes: it says far more
+        // than a label can hold (every condition with the time it began, the stains with their targets, the age),
+        // and it says it in the vocabulary both ends already share, so nothing is mapped to anyone's field names.
+        // A field value is a scalar, so it travels as its compact code.
+        if (document is not null && LinkFields.DocumentKindOf(Kinds) is { } kind)
+        {
+            var carried = new Document(kind)
+            {
+                SentBy = $"LabelForge {AppInfo.Current.VersionString}",
+                Description = LinkFields.DocumentDescription(document, schema),
+            };
+            carried.Add(LinkFields.DocumentField, document.Code(), "labtrack's own record of this thing, as a labdomain document.");
+            return carried.Text();
+        }
         var doc = new Document(Kind.Length > 0 ? Kind : LinkFields.PreferredKind)
         {
             SentBy = $"LabelForge {AppInfo.Current.VersionString}",

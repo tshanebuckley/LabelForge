@@ -196,4 +196,39 @@ public static class LabItems
             List<ConditionRecord> l => string.Join(", ", l.Select(Plain)),
             _ => "",
         }).Where(s => s.Length > 0));
+
+    /// <summary>
+    /// The one thing in a labtrack job with this code, as a document of its own. labtrack gave LabelForge the whole
+    /// job; a desktop program is looking at one slide's images, so it is sent that slide and not the rest.
+    /// Null when the job has no such code.
+    /// </summary>
+    public static Doc? One(Doc job, string code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return null;
+        var want = code.Trim();
+        var item = job.Items.FirstOrDefault(i => string.Equals(i.Code, want, StringComparison.OrdinalIgnoreCase));
+        if (item is null) return null;
+        var one = Doc.FromJson(job.ToJson());
+        one.Items.Clear();
+        one.Items.Add(item);
+        return one;
+    }
+
+    /// <summary>
+    /// The first of these labtrack jobs holding this code, as a one-thing document. The jobs are the `LabJob` of the
+    /// runs LabelForge has saved: labtrack's own document, kept when the labels were made, so the details can be
+    /// passed on later without the slide's own QR code having to carry them.
+    /// </summary>
+    public static Doc? Find(IEnumerable<string?> jobsAsJson, string code)
+    {
+        foreach (var json in jobsAsJson)
+        {
+            if (string.IsNullOrWhiteSpace(json)) continue;
+            Doc job;
+            try { job = Doc.FromJson(json); }
+            catch { continue; }   // a run saved by another version: passed over, not thrown
+            if (One(job, code) is { } one) return one;
+        }
+        return null;
+    }
 }

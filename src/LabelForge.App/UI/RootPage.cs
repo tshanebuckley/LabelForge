@@ -11,6 +11,8 @@ public sealed class RootPage : ContentPage
 {
     public static RootPage? Current { get; private set; }
 
+    private readonly RunRepository _runs;
+
     private readonly TabView[] _tabs;
     private readonly (string Icon, string Title)[] _meta;
     private readonly Grid _bar = new() { ColumnSpacing = 0 };
@@ -22,8 +24,10 @@ public sealed class RootPage : ContentPage
     private readonly AppState _state;
 
     public RootPage(JobPage print, ConditionsPage conditions, TemplatesPage templates, PrinterPage printer, AboutPage about,
-                    TemplateRepository templateRepo, ConditionRepository conditionRepo, GitHubLibraryService github, DataRepos data, AppState state)
+                    TemplateRepository templateRepo, ConditionRepository conditionRepo, GitHubLibraryService github, DataRepos data, AppState state,
+                    RunRepository runs)
     {
+        _runs = runs;
         _github = github;
         _data = data;
         _state = state;
@@ -96,7 +100,7 @@ public sealed class RootPage : ContentPage
 
 #if ANDROID
     private async Task OpenScanAsync(TemplateRepository t, ConditionRepository c) =>
-        await Navigation.PushModalAsync(new ScanPage(t, c, _github, _data, OpenJob), animated: false);
+        await Navigation.PushModalAsync(new ScanPage(t, c, _github, _data, OpenJob, _runs.FindLabItem), animated: false);
 
     /// <summary>A job from another program was scanned: show it on the Print tab.</summary>
     private void OpenJob(LabDomain.Doc job)

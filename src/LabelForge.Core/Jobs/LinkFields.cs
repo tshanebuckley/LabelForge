@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using LabDomain;
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Schema;
 
@@ -20,12 +21,34 @@ public static partial class LinkFields
     /// <summary>What LabelForge sends. The receiver's QR code lists the kinds it accepts.</summary>
     public const string PreferredKind = "labelforge.label";
 
+    /// <summary>
+    /// The receiver's kind for a labdomain document, if it accepts one. The receiver names that kind and lists it in
+    /// its QR code; LabelForge only recognises one, so nothing has to be agreed with it, and nothing in labdomain or
+    /// lablink knows about the other. Null when the receiver takes no such kind, and then flat fields are sent as
+    /// before — so a desktop program that has not been updated is unaffected.
+    /// </summary>
+    /// <summary>The field a labdomain document travels in, as its compact code.</summary>
+    public const string DocumentField = "document";
+
+    public static string? DocumentKindOf(IReadOnlyList<string> kinds) =>
+        kinds.FirstOrDefault(k => k.Contains("labdomain", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The kind to send: LabelForge's own if the receiver accepts it, else one for metadata, else its first.</summary>
     public static string? ChooseKind(IReadOnlyList<string> kinds) =>
         kinds.FirstOrDefault(k => k.Equals(PreferredKind, StringComparison.OrdinalIgnoreCase))
         ?? kinds.FirstOrDefault(k => k.Contains("label", StringComparison.OrdinalIgnoreCase))
         ?? kinds.FirstOrDefault(k => k.Contains("metadata", StringComparison.OrdinalIgnoreCase))
         ?? kinds.FirstOrDefault();
+
+    /// <summary>A sentence describing a message that carries labtrack's own document.</summary>
+    public static string DocumentDescription(Doc document, LabelSchema? schema)
+    {
+        var item = document.Items.FirstOrDefault();
+        var what = item?.Code is { Length: > 0 } c ? c : "one thing";
+        var from = string.IsNullOrWhiteSpace(document.From) ? "labtrack" : document.From;
+        return $"{what}, as {from} recorded it, passed on by LabelForge"
+               + (schema is null ? "." : $" (the label was printed from \"{schema.Name}\").");
+    }
 
     /// <summary>A sentence describing the message as a whole.</summary>
     public static string Description(QrData data, LabelSchema? schema) =>

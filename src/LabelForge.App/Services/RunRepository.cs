@@ -43,6 +43,22 @@ public sealed class RunRepository
 
     public async Task<SavedRun> LoadAsync(Entry e) => SavedRun.FromJson(await File.ReadAllTextAsync(e.LocalPath));
 
+    /// <summary>
+    /// The thing with this code, as labtrack recorded it, from the runs saved here: newest first, so a slide
+    /// relabelled after staining is found as it is now. labtrack's whole document is kept with each run
+    /// (<see cref="SavedRun.LabJob"/>), which is why the slide's own QR code does not have to carry it.
+    /// </summary>
+    public LabDomain.Doc? FindLabItem(string code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return null;
+        var jobs = List().OrderByDescending(e => e.SavedAtUtc).Select(e =>
+        {
+            try { return SavedRun.FromJson(File.ReadAllText(e.LocalPath)).LabJob; }
+            catch { return null; }   // a run this version cannot read is passed over, not thrown
+        });
+        return LabelForge.Core.Jobs.LabItems.Find(jobs, code);
+    }
+
     public void DeleteFromPhone(Entry e)
     {
         if (File.Exists(e.LocalPath)) File.Delete(e.LocalPath);
