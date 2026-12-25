@@ -21,17 +21,17 @@ public static partial class LinkFields
     /// <summary>What LabelForge sends. The receiver's QR code lists the kinds it accepts.</summary>
     public const string PreferredKind = "labelforge.label";
 
-    /// <summary>
-    /// The receiver's kind for a labdomain document, if it accepts one. The receiver names that kind and lists it in
-    /// its QR code; LabelForge only recognises one, so nothing has to be agreed with it, and nothing in labdomain or
-    /// lablink knows about the other. Null when the receiver takes no such kind, and then flat fields are sent as
-    /// before — so a desktop program that has not been updated is unaffected.
-    /// </summary>
-    /// <summary>The field a labdomain document travels in, as its compact code.</summary>
-    public const string DocumentField = "document";
+    /// <summary>The field a labdomain document travels in, as its compact code: labdomain's own name for it.</summary>
+    public const string DocumentField = LabDomain.Doc.LinkField;
 
+    /// <summary>
+    /// The receiver's kind for a labdomain document, if it accepts one. The name is labdomain's own
+    /// (<see cref="LabDomain.Doc.LinkKind"/>, section 4 of its spec), so LabelForge and the receiver agree on it by both using
+    /// labdomain rather than by agreeing anything with each other. Null when the receiver takes no such kind, and
+    /// then flat fields are sent as before — so a desktop program that has not been updated is unaffected.
+    /// </summary>
     public static string? DocumentKindOf(IReadOnlyList<string> kinds) =>
-        kinds.FirstOrDefault(k => k.Contains("labdomain", StringComparison.OrdinalIgnoreCase));
+        kinds.FirstOrDefault(k => k.Equals(LabDomain.Doc.LinkKind, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The kind to send: LabelForge's own if the receiver accepts it, else one for metadata, else its first.</summary>
     public static string? ChooseKind(IReadOnlyList<string> kinds) =>

@@ -39,15 +39,19 @@ jobs:
       # LabDomain.GitHub carries labdomain's Rust library for six systems and is 11 MB, so it is not kept
       # in this repository (see packages/README.md). The version comes from the csproj, so this cannot
       # fetch a different one from the one the app asks for.
-      - name: LabDomain.GitHub from labdomain's release
+      - name: LabDomain from labdomain's release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          v=$(grep -o 'Include="LabDomain.GitHub" Version="[^"]*"' src/LabelForge.App/LabelForge.App.csproj \
-              | grep -o 'Version="[^"]*"' | cut -d'"' -f2)
-          test -n "$v" || { echo "no LabDomain.GitHub version in the csproj"; exit 1; }
-          echo "LabDomain.GitHub $v"
-          gh release download "v$v" -R tshanebuckley/labdomain -p "LabDomain.GitHub.$v.nupkg" -D packages/
-          unzip -l "packages/LabDomain.GitHub.$v.nupkg" | grep -c 'runtimes/.*/native/' | grep -qx 6 \
+          core=$(grep -o 'Include="LabDomain" Version="[^"]*"' src/LabelForge.Core/LabelForge.Core.csproj \
+                 | grep -o 'Version="[^"]*"' | cut -d'"' -f2)
+          app=$(grep -o 'Include="LabDomain.GitHub" Version="[^"]*"' src/LabelForge.App/LabelForge.App.csproj \
+                | grep -o 'Version="[^"]*"' | cut -d'"' -f2)
+          test -n "$core" -a -n "$app" || { echo "no LabDomain version in a csproj"; exit 1; }
+          test "$core" = "$app" || { echo "LabDomain $core and LabDomain.GitHub $app: they must match"; exit 1; }
+          echo "LabDomain $core"
+          gh release download "v$core" -R tshanebuckley/labdomain -D packages/ \
+            -p "LabDomain.$core.nupkg" -p "LabDomain.GitHub.$core.nupkg"
+          unzip -l "packages/LabDomain.GitHub.$core.nupkg" | grep -c 'runtimes/.*/native/' | grep -qx 6 \
             || { echo "that package does not carry all six native libraries"; exit 1; }
 
       - name: MAUI Android workload

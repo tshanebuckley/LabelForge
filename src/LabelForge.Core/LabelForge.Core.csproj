@@ -12,7 +12,7 @@
 
   <ItemGroup>
     <!-- The vocabulary shared with labtrack: slides and tubes to print labels for, read from a QR code. -->
-    <PackageReference Include="LabDomain" Version="0.3.0" />
+    <PackageReference Include="LabDomain" Version="0.4.0" />
   </ItemGroup>
 
 </Project>

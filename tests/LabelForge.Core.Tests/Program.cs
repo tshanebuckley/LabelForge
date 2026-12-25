@@ -1134,7 +1134,11 @@ Test("a document is sent only to a desktop that takes one", () =>
         "the labdomain kind is recognised");
     True(LinkFields.DocumentKindOf(new[] { "iris.metadata" }) is null,
         "a desktop that takes no document says so by not listing one");
-    True(LinkFields.DocumentKindOf(new[] { "LABDOMAIN.Doc" }) == "LABDOMAIN.Doc", "whatever its letters");
+    True(LinkFields.DocumentKindOf(new[] { "LABDOMAIN.DOCUMENT" }) == "LABDOMAIN.DOCUMENT", "whatever its letters");
+    True(LinkFields.DocumentKindOf(new[] { "labdomain.something-else" }) is null, "and only the name labdomain gives");
+    // The name is labdomain's, not LabelForge's: both ends agree by using labdomain, not with each other.
+    True(LinkFields.DocumentKindOf(new[] { LabDomain.Doc.LinkKind }) == LabDomain.Doc.LinkKind, "labdomain's own name");
+    True(LinkFields.DocumentField == LabDomain.Doc.LinkField, "and the field is labdomain's name too");
     True(LinkFields.DocumentKindOf(Array.Empty<string>()) is null, "and none at all is none");
     // The old choice is untouched, so a desktop that was never updated gets what it always got.
     True(LinkFields.ChooseKind(new[] { "iris.metadata" }) == "iris.metadata", "flat fields still chosen");

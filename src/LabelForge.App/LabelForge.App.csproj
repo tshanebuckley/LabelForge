@@ -75,7 +75,7 @@
     <PackageReference Include="SkiaSharp" Version="3.116.1" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
     <!-- Modules, templates and data in repositories on GitHub: labdomain's Rust library (see labdomain/SPEC.md). -->
-    <PackageReference Include="LabDomain.GitHub" Version="0.3.0" />
+    <PackageReference Include="LabDomain.GitHub" Version="0.4.0" />
   </ItemGroup>
 
   <ItemGroup>
