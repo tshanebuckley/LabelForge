@@ -1,0 +1,52 @@
+// Slides tracked in labtrack: scan its code and every slide gets its own label. Fields named code, box, date_… and the
+// conditions are filled in per slide; "details" takes what has no place of its own (it is in the QR code).
+{
+  "schemaVersion": 1,
+  "id": "slide-tracked",
+  "name": "Tracked slide (from labtrack)",
+  "description": "One label per slide sent by labtrack: its code, what it is of, its sections and stains, infection and treatment. Every detail is in the QR code. Can be filled in by hand too.",
+  "items": [ "slide", "coverslip" ],
+  "label": {
+    "tapeWidthMm": 19.05,
+    "usePrinterTapeWidth": true,
+    "lengthMode": "auto",
+    "minLengthMm": 12,
+    "maxLengthMm": 25,
+    "marginMm": 0.7,
+    "lineSpacing": 1.05,
+    "condensed": true,
+    "minFontMm": 1.4,
+    "maxFontMm": 2.8,
+    "cutGuides": "line",
+    "cutBetween": "none",
+    "maxStripMm": 400
+  },
+  "conditions": [
+    { "ref": "cell_line", "optional": true },
+    { "ref": "organoid_type", "optional": true },
+    { "ref": "organoid_age", "optional": true },
+    { "ref": "panel", "optional": true },
+    { "ref": "virus_infection", "optional": true, "enabled": false },
+    { "ref": "treatment", "optional": true, "enabled": false }
+  ],
+  "fields": [
+    { "key": "code", "type": "text", "label": "Code", "help": "The slide's code in labtrack, e.g. SL-0004." },
+    { "key": "date_collected", "type": "date", "label": "Date collected", "default": "today", "format": "yy-MM-dd" },
+    { "key": "date_sectioned", "type": "date", "label": "Date sectioned", "default": "today", "format": "yy-MM-dd" },
+    { "key": "box", "type": "text", "label": "Box" },
+    { "key": "details", "type": "text", "label": "Other details", "help": "Goes into the QR code." },
+    { "key": "copies", "type": "integer", "label": "Copies of each label", "default": 1, "min": 1, "max": 20 },
+    { "key": "qr", "type": "bool", "label": "Add QR code with its code", "default": true }
+  ],
+  "repeat": { "copiesEach": "copies" },
+  "lines": [
+    { "id": "code", "label": "Code & collection date", "toggle": true, "text": "{code} {date_collected}", "size": 1.1, "bold": true },
+    { "id": "sample", "label": "Cell line, type & age", "toggle": true, "text": "{cell_line} {organoid_type|short} {organoid_age}", "size": 1.0 },
+    { "id": "sections", "label": "Sections & stains", "toggle": true, "forEach": "panel.sections", "text": "{position|short}: {stains}", "size": 1.0 },
+    { "id": "infection", "label": "Infection", "toggle": true, "text": "{virus_infection}", "size": 0.9 },
+    { "id": "treatment", "label": "Treatment", "toggle": true, "text": "{treatment}", "size": 0.9 },
+    { "id": "sectioned", "label": "Date sectioned", "toggle": true, "visible": false, "text": "Sect {date_sectioned}", "size": 0.9 },
+    { "id": "box", "label": "Box", "toggle": true, "visible": false, "text": "{box}", "size": 0.9 }
+  ],
+  "qr": { "content": "code", "text": "LabelForge slide-tracked\ncode = {code}", "showIf": "qr", "placement": "auto" }
+}

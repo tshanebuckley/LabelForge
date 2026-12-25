@@ -42,6 +42,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<StripRenderer>();
         builder.Services.AddSingleton<CloudConfig>();
         builder.Services.AddSingleton<GitHubLibraryService>();
+        builder.Services.AddSingleton<DataRepos>();
         builder.Services.AddSingleton<RunRepository>();
         builder.Services.AddSingleton<TapeTracker>();
         builder.Services.AddSingleton<PrintStats>();

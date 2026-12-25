@@ -214,3 +214,25 @@ foreach (var (name, setup) in new (string, Action<LabelSchema>)[]
     File.WriteAllBytes(Path.Combine(outDir, "guides-m211.png"), bytes);
     Console.WriteLine($"guides: {ps.Strips[0].Labels.Count} labels, {ws}x{hs} px");
 }
+
+// Slides and tubes sent by labtrack, on the M211 (16 mm band, 203 dpi): one label each, details in the QR code.
+foreach (var (id, file) in new[] { ("slide-tracked", "slides"), ("tube-tracked", "tubes") })
+{
+    var ts = SchemaJson.Parse(File.ReadAllText(Path.Combine(tpl, id + ".json")));
+    var job = LabDomain.Doc.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "labtrack", file + ".txt")));
+    var tv = FieldValues.FromDefaults(ts, lib, today);
+    var limits = new PrinterLimits(16.0, 203);
+    var labels = JobExpander.Expand(ts, tv, today, lib, job).Labels;
+    foreach (var (content, name) in new[] { ("all", id), ("link", id + "-link"), ("code", id + "-code") })
+    {
+        ts.Qr!.Content = content;
+        foreach (var l in labels) l.Link = "https://tshanebuckley.github.io/labels/l/2026-12-13/001_00000000";
+        var tp = PrintPlanner.Build(ts, labels, tv, 19.05, measurer, 9, limits, oneJob: true);
+        Console.WriteLine($"{name}: {tp.Labels.Count} labels, {tp.PrintedLengthMm:0} mm");
+        foreach (var w in tp.Warnings.Distinct()) Console.WriteLine("    WARNING " + w);
+        foreach (var q in tp.Labels.SelectMany(l => l.Ops.OfType<QrOp>()).Take(4))
+            Console.WriteLine($"    QR {q.SizeMm:0.0} mm, {System.Text.Encoding.UTF8.GetByteCount(q.Text)} bytes, {LabelLayoutEngine.QrDotsPerCell(q.Text, q.SizeMm, limits)} dots/cell");
+        using var bmp = renderer.Render(tp.Strips[0], 203);
+        File.WriteAllBytes(Path.Combine(outDir, $"{name}.png"), StripRenderer.ToPng(bmp));
+    }
+}

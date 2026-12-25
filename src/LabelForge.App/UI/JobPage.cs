@@ -79,6 +79,11 @@ public sealed class JobPage : TabView
     private List<SchemaStore.Entry> _entries = new();
     private LabelSchema? _schema;
     private FieldValues? _values;
+    /// <summary>Slides or tubes another program sent: one label each, instead of what the form alone would give.</summary>
+    private LabDomain.Doc? _job;
+    private HashSet<string> _given = new();   // the conditions and fields they fill in (not asked for here)
+    private readonly Border _jobCard;
+    private readonly VerticalStackLayout _jobHost = new() { Spacing = 6 };
     private DynamicForm? _form;
     private readonly List<ConditionSection> _sections = new();
     private PrintPlan? _plan;
@@ -125,6 +130,9 @@ public sealed class JobPage : TabView
         // ----- left: details + conditions
         var addCondition = Theme.Outlined("Add condition", Theme.Icons.Add);
         addCondition.Clicked += async (_, _) => await AddConditionAsync();
+        _jobCard = Theme.Card(_jobHost);
+        _jobCard.IsVisible = false;
+        _left.Add(_jobCard);
         // Label-wide overrides first: they apply to every label of this print (the template keeps its defaults).
         _left.Add(Theme.Card(new VerticalStackLayout
         {
@@ -215,6 +223,7 @@ public sealed class JobPage : TabView
         _state.TemplatesChanged += () => MainThread.BeginInvokeOnMainThread(ReloadTemplateList);
         _state.TemplateSelected += id => MainThread.BeginInvokeOnMainThread(() => { ReloadTemplateList(); SelectInPicker(id); });
         _conditions.Changed += () => MainThread.BeginInvokeOnMainThread(() => { if (_schema is not null) LoadTemplate(_schema.Id, keepValues: true); });
+        _state.JobReceived += job => MainThread.BeginInvokeOnMainThread(() => OpenJob(job));
         _printer.PropertyChanged += OnPrinterChanged;
 
         ReloadTemplateList();
@@ -363,11 +372,13 @@ public sealed class JobPage : TabView
         _templateInfo.Text = (string.IsNullOrWhiteSpace(_schema.Description) ? "" : _schema.Description + "\n") +
                              $"{g.TapeWidthMm:0.##} mm tape · {length}";
 
+        BuildJobCard();
         ApplyRememberedLength();
-        _form = new DynamicForm(_schema, _values, skipKeys: _schema.Qr?.ShowIf is { } qk ? new[] { qk } : null);
+        var skip = _given.Concat(_schema.Qr?.ShowIf is { } qk ? new[] { qk } : Array.Empty<string>()).ToList();
+        _form = new DynamicForm(_schema, _values, skipKeys: skip);
         _form.Changed += QueueReplan;
         _detailsHost.Children.Clear();
-        if (_schema.Fields.Count > 0) _detailsHost.Add(_form);
+        if (_schema.Fields.Any(f => !skip.Contains(f.Key))) _detailsHost.Add(_form);
         else _detailsHost.Add(Theme.Secondary("This template has no other inputs."));
 
         BuildConditionSections();
@@ -554,7 +565,7 @@ public sealed class JobPage : TabView
             if (o.QrAutoSize == true) q.SizeMm = null;
             else if (o.QrSize is double qs && qs >= 5) q.SizeMm = qs;
             if (o.QrPlacement is { Length: > 0 } qp && QrDef.Placements.All.Contains(qp)) q.Placement = qp;
-            if (o.QrContent is QrDef.Contents.All or QrDef.Contents.Link or QrDef.Contents.Template) q.Content = o.QrContent;
+            if (o.QrContent is QrDef.Contents.All or QrDef.Contents.Link or QrDef.Contents.Template or QrDef.Contents.Code) q.Content = o.QrContent;
             if (o.QrEdge is double qe && qe >= 0) q.EdgeMm = qe;
             if (o.QrGap is double qg && qg >= 0) q.GapMm = qg;
         }
@@ -718,6 +729,7 @@ public sealed class JobPage : TabView
         foreach (var r in _schema.Conditions)
         {
             var key = r.EffectiveKey;
+            if (_given.Contains(key)) continue; // each slide or tube has its own
             if (r.Optional && !_values.IsEnabled(key)) continue;
             var def = library.Find(r.Ref);
             if (def is null)
@@ -745,7 +757,9 @@ public sealed class JobPage : TabView
             if (TextStyleEditor(key, def.DisplayName) is { } style) section.AddFooter(style);
             _conditionsHost.Add(section);
         }
-        if (_schema.Conditions.Count == 0)
+        if (_job is not null && _sections.Count == 0)
+            _conditionsHost.Add(Theme.Secondary("Each label has its own, from the list above. A condition you add here goes on every label."));
+        else if (_schema.Conditions.Count == 0)
             _conditionsHost.Add(Theme.Secondary("This template doesn't use any conditions."));
     }
 
@@ -888,7 +902,9 @@ public sealed class JobPage : TabView
         _stats.Children.Clear();
         if (_schema is null || _values is null || _form is null) { UpdatePrintButton(); return; }
 
-        var expansion = JobExpander.Expand(_schema, _values, DateTime.Today, _conditions.Library);
+        var expansion = _job is null
+            ? JobExpander.Expand(_schema, _values, DateTime.Today, _conditions.Library)
+            : JobExpander.Expand(_schema, _values, DateTime.Today, _conditions.Library, _job);
         _form.ShowErrors(expansion.FieldErrors);
         foreach (var s in _sections) s.ShowError(expansion.FieldErrors.TryGetValue(s.Key, out var m) ? m : null);
 
@@ -1292,8 +1308,14 @@ public sealed class JobPage : TabView
         LabelSchema template;
         try { template = _repo.Load(_schema.Id); } catch { template = _schema; } // the template as saved, without this screen's adjustments
         // A fresh id; the Saved runs screen gives it the open run's id only for "Update this run".
-        return SavedRun.Capture(name, template, _values, _conditions.Library,
-                                Preferences.Get(OverridesKey, (string?)null), _plan?.Labels.Count ?? 0);
+        var run = SavedRun.Capture(name, template, _values, _conditions.Library,
+                                   Preferences.Get(OverridesKey, (string?)null), _plan?.Labels.Count ?? 0);
+        if (_job is not null)
+        {
+            run.LabJob = _job.ToJson();
+            run.Summary = $"{LabItems.Count(_job)} from {JobSource(_job)} · {run.Summary}".TrimEnd(' ', '·');
+        }
+        return run;
     }
 
     /// <summary>After a save: this screen now holds that run (so "Update this run" updates it next time).</summary>
@@ -1301,6 +1323,51 @@ public sealed class JobPage : TabView
     {
         _currentRunId = run.Id;
         _currentRunName = run.Name;
+    }
+
+    // ------------------------------------------------ slides and tubes from another program
+
+    private static string JobSource(LabDomain.Doc job) => (job.From ?? "another program").Split(' ')[0];
+
+    /// <summary>Labels for the slides or tubes of a scanned job, on the template last used for that kind, else one made for it.</summary>
+    private void OpenJob(LabDomain.Doc job)
+    {
+        if (job.Items.Count == 0) return;
+        var kind = job.Items[0].What ?? "";
+        var fits = new List<string>();
+        foreach (var e in _entries)
+            try { if (LabItems.IsFor(_repo.Load(e.Id), job)) fits.Add(e.Id); }
+            catch (Exception) { /* a damaged template: the Templates tab says so */ }
+        var last = Preferences.Get(JobTemplateKey(kind), (string?)null);
+        var id = _entries.Any(e => e.Id == last) ? last : fits.FirstOrDefault() ?? _schema?.Id;
+        if (id is null) return;
+        _job = job;
+        SelectInPicker(id); // (its own starting values: nothing left over from the last run)
+    }
+
+    private static string JobTemplateKey(string kind) => $"job-template:{kind}";
+
+    /// <summary>The card that says what the labels are for, with a way back to labels from the form alone.</summary>
+    private void BuildJobCard()
+    {
+        _jobHost.Children.Clear();
+        _jobCard.IsVisible = _job is not null;
+        _given = _job is null || _schema is null ? new() : LabItems.Provided(_schema, _job);
+        if (_job is null || _schema is null) return;
+        Preferences.Set(JobTemplateKey(_job.Items[0].What ?? ""), _schema.Id); // the template chosen for this kind, for next time
+        var codes = _job.Items.Select(i => i.Code ?? "?").ToList();
+        _jobHost.Add(Theme.SectionTitle($"{LabItems.Count(_job)} from {JobSource(_job)}"));
+        if (_job.Name is { Length: > 0 } name) _jobHost.Add(Theme.Body(name));
+        _jobHost.Add(Theme.Secondary(codes.Count <= 12 ? string.Join(", ", codes) : $"{string.Join(", ", codes.Take(10))} … {codes[^1]}"));
+        _jobHost.Add(Theme.Secondary("One label each, with its own details. Choose another template above to lay them out differently."));
+        var remove = Theme.TextButton("Close this list", Theme.Icons.Close);
+        remove.HorizontalOptions = LayoutOptions.Start;
+        remove.Clicked += (_, _) =>
+        {
+            _job = null;
+            LoadTemplate(_schema.Id);
+        };
+        _jobHost.Add(remove);
     }
 
     private async Task OpenRunAsync(SavedRun run)
@@ -1347,6 +1414,10 @@ public sealed class JobPage : TabView
         if (run.Overrides is not null) Preferences.Set($"label:{schema.Id}", run.Overrides.ToJsonString());
         else Preferences.Remove($"label:{schema.Id}");
 
+        _job = null;
+        if (run.LabJob is not null)
+            try { _job = LabDomain.Doc.FromJson(run.LabJob); }
+            catch (LabDomain.LabDomainException e) { notes.Add("The run's list of slides or tubes couldn't be read: " + e.Message); }
         _values = values;
         var idx = _entries.FindIndex(e => e.Id == schema.Id);
         _suppressPicker = true;

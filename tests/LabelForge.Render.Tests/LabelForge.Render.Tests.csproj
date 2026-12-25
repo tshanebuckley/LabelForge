@@ -16,6 +16,7 @@
     <Compile Include="../../src/LabelForge.App/Services/PrintJobBuilder.cs" Link="App/PrintJobBuilder.cs" />
     <None Include="../../templates/**/*.json" CopyToOutputDirectory="PreserveNewest" Link="templates/%(Filename)%(Extension)" />
     <None Include="../../conditions/**/*.json" CopyToOutputDirectory="PreserveNewest" Link="conditions/%(Filename)%(Extension)" />
+    <None Include="../LabelForge.Core.Tests/labtrack/*.txt" CopyToOutputDirectory="PreserveNewest" LinkBase="labtrack" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="3.116.1" />

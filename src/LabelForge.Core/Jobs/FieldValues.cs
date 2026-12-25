@@ -30,6 +30,23 @@ public sealed class FieldValues
     /// <summary>Ids of toggleable template lines the user switched off.</summary>
     public HashSet<string> HiddenLines { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>A copy to change without changing this one (records are copied too).</summary>
+    public FieldValues Copy()
+    {
+        var c = new FieldValues();
+        foreach (var (key, value) in _values)
+            c[key] = value switch
+            {
+                List<ConditionRecord> l => l.Select(r => r.Clone()).ToList(),
+                ConditionRecord r => r.Clone(),
+                List<string> l => l.ToList(),
+                _ => value,
+            };
+        c.Disabled.UnionWith(Disabled);
+        c.HiddenLines.UnionWith(HiddenLines);
+        return c;
+    }
+
     /// <summary>Records of a multi-field set condition (a live list the UI edits).</summary>
     public List<ConditionRecord> SetRecords(string key)
     {

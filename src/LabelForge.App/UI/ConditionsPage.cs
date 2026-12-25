@@ -10,12 +10,13 @@ public sealed class ConditionsPage : TabView
     private readonly TemplateRepository _templates;
     private readonly VerticalStackLayout _list = new() { Spacing = 12 };
 
+    private readonly DataRepos _data;
     private readonly GitHubLibraryService _github;
     private readonly AppState _state;
 
-    public ConditionsPage(ConditionRepository repo, TemplateRepository templates, GitHubLibraryService github, AppState state)
+    public ConditionsPage(ConditionRepository repo, TemplateRepository templates, GitHubLibraryService github, DataRepos data, AppState state)
     {
-        _repo = repo; _templates = templates; _github = github; _state = state;
+        _repo = repo; _templates = templates; _github = github; _state = state; _data = data;
         Title = "Conditions";
         this.Bg(Theme.Background);
 
@@ -33,7 +34,7 @@ public sealed class ConditionsPage : TabView
         // No page title: the highlighted tab already says where you are.
         var library = Theme.Outlined("Shared library", Theme.Icons.Public);
         library.Clicked += async (_, _) =>
-            await Navigation.PushModalAsync(new LibraryPage(_github, _templates, _repo, _state, "conditions"), animated: false);
+            await Navigation.PushModalAsync(new LibraryPage(_github, _templates, _repo, _data, _state, "conditions"), animated: false);
         var header = Theme.Wrap(add, library, restore);
 
         Content = new ScrollView

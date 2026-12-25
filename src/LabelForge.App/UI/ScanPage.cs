@@ -28,8 +28,18 @@ public sealed class ScanPage : ContentPage
     private readonly ContentView _linkHost = new() { Margin = new Thickness(16, 4, 16, 0) };
     private static LinkService Link => LinkService.Current;
 
-    public ScanPage(TemplateRepository templates, ConditionRepository conditions, GitHubLibraryService github)
+    // Slides or tubes to print labels for: sent by another program (labtrack) as one or more codes, or looked up by
+    // the code on a label that is already stuck on. Scanning goes on until "Print these", so a series goes in one run.
+    private readonly Action<LabDomain.Doc> _openJob;
+    private readonly LabDomain.Parts _parts = new();
+    private readonly DataRepos _data;
+    private readonly List<(LabDomain.Item Item, string Where)> _basket = new();
+    private readonly ContentView _basketHost = new() { Margin = new Thickness(16, 4, 16, 0) };
+
+    public ScanPage(TemplateRepository templates, ConditionRepository conditions, GitHubLibraryService github, DataRepos data, Action<LabDomain.Doc> openJob)
     {
+        _openJob = openJob;
+        _data = data;
         _github = github;
         _templates = templates;
         _conditions = conditions;
@@ -115,7 +125,7 @@ public sealed class ScanPage : ContentPage
 
         var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
         root.Add(top, 0, 0);
-        root.Add(_linkHost, 0, 1);
+        root.Add(new VerticalStackLayout { Children = { _linkHost, _basketHost } }, 0, 1);
         root.Add(_cameraBox, 0, 2);
         root.Add(new ScrollView { Content = body }, 0, 3);
         root.Add(_footer, 0, 4);
@@ -297,6 +307,7 @@ public sealed class ScanPage : ContentPage
     {
         Interlocked.Exchange(ref _handling, 0);
         _result.Clear();
+        UpdateBasket();
         _cameraBox.IsVisible = true;
         _footer.IsVisible = _zoomRow.IsVisible = true;
         _again.IsVisible = _copy.IsVisible = false;
@@ -453,10 +464,156 @@ public sealed class ScanPage : ContentPage
         });
     }
 
+    /// <summary>
+    /// A labdomain code: slides or tubes to print labels for. A long list comes as several codes; they are gathered here, in
+    /// any order, and then opened together.
+    /// </summary>
+    private async Task ReadJobAsync(string text)
+    {
+        LabDomain.Doc? job;
+        try
+        {
+            var doc = LabDomain.Doc.Read(text);
+            if (doc.Kind != LabDomain.Doc.Labels)
+            {
+                await DisplayAlertAsync("Nothing to print", $"This code from {doc.From ?? "another program"} asks for \"{doc.Kind}\", which LabelForge doesn't do.", "OK");
+                StartScanning();
+                return;
+            }
+            job = _parts.Add(doc);
+        }
+        catch (LabDomain.LabDomainException e)
+        {
+            await DisplayAlertAsync("Couldn't read the code", e.Message, "OK");
+            StartScanning();
+            return;
+        }
+        if (job is null)
+        {
+            _hint.Text = $"Code read: {_parts.Have} of {_parts.Of}. Show the next one on the other screen and point the camera at it.";
+            await Task.Delay(1200); // time to go to the next code
+            StartScanning();
+            return;
+        }
+        Add(job.Items, job.Name is { Length: > 0 } name ? name : job.From ?? "labtrack");
+        await Task.Delay(900); // time to show the next code
+        StartScanning();
+    }
+
+    // ------------------------------------------------ the list to print
+
+    /// <summary>Slides and coverslips go on one kind of label, tubes and blocks on another: one list holds one of them.</summary>
+    private static bool Flat(LabDomain.Item item) => item.What is "slide" or "coverslip";
+
+    /// <summary>Adds what was scanned to the list, and says what happened.</summary>
+    private void Add(IReadOnlyList<LabDomain.Item> items, string where)
+    {
+        var (added, again, other) = (0, 0, 0);
+        foreach (var item in items)
+        {
+            if (_basket.Count > 0 && Flat(_basket[0].Item) != Flat(item)) { other++; continue; }
+            if (_basket.Any(b => b.Item.Code == item.Code && item.Code is { Length: > 0 }))
+            {
+                // Scanned twice, or recorded again since: the newer details win, and it is still one label.
+                _basket[_basket.FindIndex(b => b.Item.Code == item.Code)] = (item, where);
+                again++;
+                continue;
+            }
+            _basket.Add((item, where));
+            added++;
+        }
+        var said = added > 0 ? $"{added} added." : "";
+        if (again > 0) said += $" {again} {(again == 1 ? "was" : "were")} in the list already.";
+        if (other > 0) said += $" {other} left out: {(Flat(_basket[0].Item) ? "slides and tubes don't go on the same label" : "tubes and slides don't go on the same label")}. Print these first.";
+        _hint.Text = said.Trim() + " Scan the next code, or print them.";
+        UpdateBasket();
+    }
+
+    /// <summary>The card above the camera: what is in the list, and the way to print it.</summary>
+    private void UpdateBasket()
+    {
+        if (_basket.Count == 0) { _basketHost.Content = null; return; }
+        var codes = _basket.Select(b => b.Item.Code).Where(c => c is { Length: > 0 }).ToList();
+        var shown = codes.Count <= 8 ? string.Join(", ", codes) : string.Join(", ", codes.Take(7)) + $" … {codes[^1]}";
+        var what = Flat(_basket[0].Item) ? "slide" : "tube";
+        var print = Theme.FilledButton($"Print these {_basket.Count}", Theme.Icons.Print);
+        print.Clicked += async (_, _) => await PrintBasketAsync();
+        var clear = Theme.TextButton("Clear", Theme.Icons.Close);
+        clear.Clicked += (_, _) => { _basket.Clear(); UpdateBasket(); StartScanning(); };
+        _basketHost.Content = Theme.Card(new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                new Label { Text = $"{_basket.Count} {what}{(_basket.Count == 1 ? "" : "s")} to print", FontAttributes = FontAttributes.Bold, FontSize = 15 }.Fg(Theme.OnSurface),
+                Theme.Secondary(shown),
+                Theme.Wrap(print, clear),
+            },
+        });
+    }
+
+    private async Task PrintBasketAsync()
+    {
+        if (_basket.Count == 0) return;
+        var where = _basket.Select(b => b.Where).Distinct().ToList();
+        var job = new LabDomain.Doc
+        {
+            Kind = LabDomain.Doc.Labels,
+            From = "LabelForge",
+            Name = string.Join(", ", where.Take(3)) + (where.Count > 3 ? ", …" : ""),
+            Items = _basket.Select(b => b.Item).ToList(),
+        };
+        _basket.Clear();
+        await CloseAsync();
+        _openJob(job);
+    }
+
+    /// <summary>
+    /// A code on a label that is stuck on already (SL-A0004): what it stands for is looked up in the data repositories
+    /// labtrack pushes to, so a new label is printed with what is recorded now (its stains, where it is kept).
+    /// </summary>
+    private async Task LookUpCodeAsync(string code)
+    {
+        code = code.Trim();
+        if (!_data.Any)
+        {
+            await DisplayAlertAsync("Nothing to look it up in",
+                $"\"{code}\" is the code on a label. To print it again with what is recorded now, add the repository labtrack pushes to: "
+                + "Templates → Shared library → Library settings → Data repositories.", "OK");
+            StartScanning();
+            return;
+        }
+        _hint.Text = $"Looking up {code} on GitHub…";
+        var (found, problems) = await _data.LookUpAsync(code);
+        if (found.Count == 0)
+        {
+            var why = problems.Count > 0 ? "\n\n" + string.Join("\n", problems) : "";
+            await DisplayAlertAsync("Not found", $"No sample with the code {code} has been pushed to the repositories this phone knows.{why}", "OK");
+            StartScanning();
+            return;
+        }
+        var one = found[0];
+        if (found.Count > 1)
+        {
+            // Two computers gave the same code before they had letters: the study tells them apart.
+            var pick = await DisplayActionSheetAsync($"{code} is in {found.Count} studies", "Cancel", null,
+                found.Select(f => f.What.Study).ToArray());
+            var at = found.FindIndex(f => f.What.Study == pick);
+            if (at < 0) { StartScanning(); return; }
+            one = found[at];
+        }
+        Add(new[] { one.What.Item }, one.What.Study);
+        StartScanning();
+    }
+
     private void Show(string text)
     {
         // A desktop program's lablink code: link to it instead of showing the text.
         if (LinkService.IsLinkCode(text)) { _ = StartLinkAsync(text); return; }
+        // Slides or tubes from another program: open their labels on the Print tab.
+        if (LabDomain.Doc.IsCode(text)) { _ = ReadJobAsync(text); return; }
+        // The code on a label: look up what it is now, and print it again.
+        if (DataRepos.LooksLikeCode(text) && QrData.Parse(text) is null) { _ = LookUpCodeAsync(text); return; }
 
         _lastText = text;
         _result.Clear();

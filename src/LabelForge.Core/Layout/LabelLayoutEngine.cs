@@ -116,6 +116,7 @@ public sealed class LabelLayoutEngine
             {
                 QrDef.Contents.All => rec.AllData,
                 QrDef.Contents.Link => rec.Link ?? rec.AllData, // no address yet: size it like the details it stands for
+                QrDef.Contents.Code => rec.Code ?? rec.AllData, // nothing has a code here: size it like the details
                 _ => TemplateString.Render(qr.Text, rec.Vars),
             };
             if (qrText.Length == 0) qrText = null;

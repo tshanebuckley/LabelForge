@@ -18,6 +18,12 @@ public sealed class LabelSchema
     public string Name { get; set; } = "";
     public string? Description { get; set; }
 
+    /// <summary>
+    /// What this template is for, when another program sends things to print labels for: "slide", "coverslip", "tube",
+    /// "block". Scanning a job opens a template that lists its kind; any other can still be chosen.
+    /// </summary>
+    public List<string>? Items { get; set; }
+
     public LabelGeometry Label { get; set; } = new();
 
     /// <summary>
@@ -240,12 +246,13 @@ public sealed class QrDef
     /// <summary>"template" (default): encode <see cref="Text"/>. "all": encode every value of the label, including
     /// lines that are switched off and full multi-field details (each condition's detail format). "link": the address
     /// of a web page with all the details (saved to a GitHub repository when printing): a short code that any phone
-    /// camera opens in the browser.</summary>
+    /// camera opens in the browser. "code": the thing's own code (SL-A0004), which LabelForge looks up in a data
+    /// repository when it is scanned, so that the label always shows what is recorded now.</summary>
     public string Content { get; set; } = "template";
 
     public static class Contents
     {
-        public const string Template = "template", All = "all", Link = "link";
+        public const string Template = "template", All = "all", Link = "link", Code = "code";
     }
     public string Text { get; set; } = "";
     public string? ShowIf { get; set; }

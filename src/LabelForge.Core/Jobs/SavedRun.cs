@@ -29,6 +29,9 @@ public sealed class SavedRun
     /// <summary>The Print screen's label adjustments (length, fonts, margins, QR spacing), as that screen stores them.</summary>
     public JsonNode? Overrides { get; set; }
 
+    /// <summary>The slides or tubes another program sent, when the run is for those (labdomain's JSON).</summary>
+    public string? LabJob { get; set; }
+
     public JsonObject? TemplateCopy { get; set; }
     public List<JsonObject> ConditionCopies { get; set; } = new();
 
@@ -191,6 +194,7 @@ public sealed class SavedRun
             ["disabled"] = new JsonArray(Disabled.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray()),
             ["hiddenLines"] = new JsonArray(HiddenLines.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray()),
         };
+        if (LabJob is not null) o["labJob"] = JsonNode.Parse(LabJob);
         if (Overrides is not null) o["overrides"] = Overrides.DeepClone();
         if (TemplateCopy is not null) o["template"] = TemplateCopy.DeepClone();
         if (ConditionCopies.Count > 0) o["conditions"] = new JsonArray(ConditionCopies.Select(c => (JsonNode?)c.DeepClone()).ToArray());
@@ -211,6 +215,7 @@ public sealed class SavedRun
             Values = o["values"]?.DeepClone() as JsonObject ?? new JsonObject(),
             Disabled = (o["disabled"] as JsonArray)?.Select(x => x?.ToString() ?? "").ToList() ?? new(),
             HiddenLines = (o["hiddenLines"] as JsonArray)?.Select(x => x?.ToString() ?? "").ToList() ?? new(),
+            LabJob = o["labJob"]?.ToJsonString(),
             Overrides = o["overrides"]?.DeepClone(),
             TemplateCopy = o["template"]?.DeepClone() as JsonObject,
             ConditionCopies = (o["conditions"] as JsonArray)?.OfType<JsonObject>().Select(c => (JsonObject)c.DeepClone()).ToList() ?? new(),

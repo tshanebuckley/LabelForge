@@ -990,6 +990,108 @@ Test("a damaged library list is read as empty, not a crash", () =>
     Eq(null, LibraryRepos.FromGitHub(System.Text.Json.Nodes.JsonValue.Create("x")), "not an object");
 });
 
+// ---- labels for things another program sent (labtrack's QR codes)
+
+LabDomain.Doc Job(string name) => LabDomain.Doc.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "labtrack", name + ".txt")));
+List<string> Text(LabelSchema s, FieldValues v, LabelRecord r) =>
+    PrintPlanner.Build(s, new List<LabelRecord> { r }, v, 19.05, measurer).Labels[0].Ops.OfType<TextOp>().Select(t => t.Text).ToList();
+
+Test("labtrack slides: one label each, with its own values", () =>
+{
+    var s = Load("slide-tracked");
+    var job = Job("slides");
+    True(LabItems.IsFor(s, job) && !LabItems.IsFor(Load("tube-tracked"), job) && !LabItems.IsFor(Load("slide-organoid"), job), "which template it is for");
+    Eq("4 items", LabItems.Count(job), "slides and a coverslip");
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var r = JobExpander.Expand(s, v, today, lib, job);
+    True(r.Ok, string.Join("; ", r.Errors));
+    Eq("SL-0001 SL-0004 SL-0005 CV-0001", string.Join(" ", r.Labels.Select(l => TemplateString.Render("{code}", l.Vars))), "codes");
+    var stained = Text(s, v, r.Labels[1]);
+    True(stained[0].StartsWith("SL-0004 "), stained[0]);
+    Eq("H9 Ctx d71", stained[1], "what it is of");
+    Eq("L: ICP8-G|SOX2-R", stained[2], "left");
+    Eq("M: ICP8-G|MAP2-FR", stained[3], "middle");
+    True(stained.Contains("HSV1 KOS MOI 0.1 4dpi"), string.Join(" / ", stained));
+    var unstained = Text(s, v, r.Labels[2]);
+    True(unstained.All(t => !t.StartsWith("L:")), "a slide without stains has no section lines");
+    var all = r.Labels[1].AllData;
+    foreach (var part in new[] { "code = SL-0004", "Alexa Fluor 594", "infected 20", "Stained: 20", "Slides 11", "Section thickness: 20 µm", "Fixative: 4% PFA", "From: BL-0002", "Medium: Neural maintenance medium", "-80 °C" })
+        True(all.Contains(part), $"\"{part}\" is missing from the QR code:\n{all}");
+    Eq("SL-0004", QrData.Parse(all)!.Entries.First(e => e.Key == "code").Value, "read back");
+    True(r.Labels[3].AllData.Contains("Cell type: Neural progenitor") || r.Labels[3].AllData.Contains("Cell type = "), "a coverslip's cell type");
+});
+
+Test("labtrack tubes: treatments, wells and boxes", () =>
+{
+    var s = Load("tube-tracked");
+    var job = Job("tubes");
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var r = JobExpander.Expand(s, v, today, lib, job);
+    True(r.Ok, string.Join("; ", r.Errors));
+    Eq(job.Items.Count, r.Labels.Count, "one label each");
+    var tube = r.Labels.First(l => TemplateString.Render("{code}", l.Vars) == "RL-0005");
+    var text = string.Join(" / ", Text(s, v, tube));
+    foreach (var part in new[] { "RNA lysate", "KOLF2.1J", "HSV1 17syn+ MOI 0.1 2dpi", "Acyclovir 50µM", "P-0001 A5" }) True(text.Contains(part), $"{part}: {text}");
+    var mock = r.Labels.First(l => TemplateString.Render("{code}", l.Vars) == "RL-0001");
+    True(!string.Join(" ", Text(s, v, mock)).Contains("Acyclovir"), "one tube's treatment isn't another's");
+    Eq(r.Labels.Count.ToString(), TemplateString.Render("{total}", tube.Vars), "total");
+    v["copies"] = 2;
+    Eq(2 * job.Items.Count, JobExpander.Expand(s, v, today, lib, job).Labels.Count, "copies of each");
+    v["copies"] = 0;
+    True(!JobExpander.Expand(s, v, today, lib, job).Ok, "the form's own fields are still checked");
+});
+
+Test("labtrack things on any other template", () =>
+{
+    // Filled in where it has a place; its own running number goes on; the form gives the rest.
+    var s = Load("slide-organoid");
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var r = JobExpander.Expand(s, v, today, lib, Job("slides"));
+    True(r.Ok, string.Join("; ", r.Errors));
+    Eq("#001 #002 #003 #004", string.Join(" ", r.Labels.Select(l => TemplateString.Render("#{n}", l.Vars))), "numbers");
+    Eq("H9 d71", TemplateString.Render("{cell_line} {organoid_age}", r.Labels[0].Vars));
+});
+
+Test("an older antibody condition: the secondary goes with the other details", () =>
+{
+    var old = new ConditionStore(Path.Combine(AppContext.BaseDirectory, "conditions")).LoadLibrary();
+    old.Find("antibody_stain")!.Fields.RemoveAll(f => f.Key == "secondary");
+    var s = Load("slide-tracked");
+    var r = JobExpander.Expand(s, FieldValues.FromDefaults(s, old, today), today, old, Job("slides"));
+    True(r.Labels[1].AllData.Contains("L SOX2 secondary: Alexa Fluor 594"), r.Labels[1].AllData);
+});
+
+Test("a saved run keeps the things it was for", () =>
+{
+    var s = Load("tube-tracked");
+    var run = SavedRun.Capture("x", s, FieldValues.FromDefaults(s, lib, today), lib);
+    True(SavedRun.FromJson(run.ToJson()).LabJob is null, "none");
+    run.LabJob = Job("tubes").ToJson();
+    var back = LabDomain.Doc.FromJson(SavedRun.FromJson(run.ToJson()).LabJob!);
+    Eq(Job("tubes").ToJson(), back.ToJson());
+});
+
+Test("a QR code that holds just the thing's code", () =>
+{
+    var s = Load("slide-tracked");
+    True(s.Qr!.Content == QrDef.Contents.Code, "the tracked templates hold the code");
+    var job = Job("slides");
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var r = JobExpander.Expand(s, v, today, lib, job);
+    var planned = PrintPlanner.Build(s, r.Labels, v, 19.05, measurer);
+    var codes = planned.Labels.SelectMany(l => l.Ops.OfType<QrOp>()).Select(q => q.Text).ToList();
+    Eq("SL-0001 SL-0004 SL-0005 CV-0001", string.Join(" ", codes), "each label's own code");
+    // Every detail is still there for a label that holds them; a template without codes falls back to those.
+    True(r.Labels[0].AllData.Contains("Fixative"), "the details are kept");
+    s.Qr.Content = QrDef.Contents.Code;
+    var plain = Load("calibration");
+    plain.Qr = new QrDef { Content = QrDef.Contents.Code };
+    var pv = FieldValues.FromDefaults(plain, lib, today);
+    var pr = JobExpander.Expand(plain, pv, today, lib);
+    True(pr.Labels[0].Code is null, "nothing here has a code");
+    Eq(0, SchemaValidator.Validate(s, lib).Errors.Count, string.Join("; ", SchemaValidator.Validate(s, lib).Errors));
+});
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 

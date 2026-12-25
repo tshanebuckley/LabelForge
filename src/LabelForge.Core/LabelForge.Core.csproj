@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Pure .NET library: no NuGet dependencies, so it builds and tests anywhere
-       (desktop, CI, or the PinePhone itself) and is shared by the Android app. -->
+  <!-- Pure .NET library, so it builds and tests anywhere (desktop, CI, or the PinePhone itself) and is shared by the
+       Android app. Its one dependency is LabDomain (packages/, see nuget.config), itself pure .NET with none. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -9,5 +9,10 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>LabelForge.Core</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The vocabulary shared with labtrack: slides and tubes to print labels for, read from a QR code. -->
+    <PackageReference Include="LabDomain" Version="0.3.0" />
+  </ItemGroup>
 
 </Project>

@@ -1,0 +1,52 @@
+// Tubes (fixed organoids, lysates, frozen vials) and blocks tracked in labtrack: scan its code and every one gets its own label.
+{
+  "schemaVersion": 1,
+  "id": "tube-tracked",
+  "name": "Tracked tube (from labtrack)",
+  "description": "One label per tube sent by labtrack: its code, what is in it, what it is of, infection, treatment and where it came from. Wraps the side of a 1.5 ml tube. Every detail is in the QR code. Can be filled in by hand too.",
+  "items": [ "tube", "block" ],
+  "label": {
+    "tapeWidthMm": 19.05,
+    "usePrinterTapeWidth": true,
+    "lengthMode": "auto",
+    "minLengthMm": 10,
+    "maxLengthMm": 32,
+    "marginMm": 0.7,
+    "lineSpacing": 1.05,
+    "condensed": true,
+    "minFontMm": 1.3,
+    "maxFontMm": 3.0,
+    "cutGuides": "line",
+    "cutBetween": "none",
+    "maxStripMm": 400
+  },
+  "conditions": [
+    { "ref": "cell_line", "optional": true },
+    { "ref": "organoid_type", "optional": true, "enabled": false },
+    { "ref": "organoid_age", "optional": true, "enabled": false },
+    { "ref": "virus_infection", "optional": true, "enabled": false },
+    { "ref": "treatment", "optional": true, "enabled": false }
+  ],
+  "fields": [
+    { "key": "code", "type": "text", "label": "Code", "help": "The tube's code in labtrack, e.g. RL-0005." },
+    { "key": "type", "type": "text", "label": "What it is", "help": "e.g. RNA lysate." },
+    { "key": "date_made", "type": "date", "label": "Date", "help": "The day it was filled.", "default": "today", "format": "yy-MM-dd" },
+    { "key": "from", "type": "text", "label": "From", "help": "The dish or well it came from, e.g. P-0001 A5." },
+    { "key": "box", "type": "text", "label": "Box" },
+    { "key": "position", "type": "text", "label": "Position in the box" },
+    { "key": "details", "type": "text", "label": "Other details", "help": "Goes into the QR code." },
+    { "key": "copies", "type": "integer", "label": "Copies of each label", "default": 1, "min": 1, "max": 20 },
+    { "key": "qr", "type": "bool", "label": "Add QR code with its code", "default": true }
+  ],
+  "repeat": { "copiesEach": "copies" },
+  "lines": [
+    { "id": "code", "label": "Code & date", "toggle": true, "text": "{code} {date_made}", "size": 1.2, "bold": true },
+    { "id": "type", "label": "What it is", "toggle": true, "text": "{type}", "size": 1.0 },
+    { "id": "sample", "label": "Cell line, type & age", "toggle": true, "text": "{cell_line} {organoid_type|short} {organoid_age}", "size": 1.0 },
+    { "id": "infection", "label": "Infection", "toggle": true, "text": "{virus_infection}", "size": 0.9 },
+    { "id": "treatment", "label": "Treatment", "toggle": true, "text": "{treatment}", "size": 0.9 },
+    { "id": "from", "label": "Where it came from", "toggle": true, "text": "{from}", "size": 0.9 },
+    { "id": "box", "label": "Box & position", "toggle": true, "visible": false, "text": "{box} {position}", "size": 0.9 }
+  ],
+  "qr": { "content": "code", "text": "LabelForge tube-tracked\ncode = {code}", "showIf": "qr", "placement": "auto" }
+}

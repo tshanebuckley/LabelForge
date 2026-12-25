@@ -74,6 +74,8 @@
     <PackageReference Include="LabLink.Maui" Version="0.1.4" Condition="$(TargetFramework.Contains('-android'))" />
     <PackageReference Include="SkiaSharp" Version="3.116.1" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
+    <!-- Modules, templates and data in repositories on GitHub: labdomain's Rust library (see labdomain/SPEC.md). -->
+    <PackageReference Include="LabDomain.GitHub" Version="0.3.0" />
   </ItemGroup>
 
   <ItemGroup>

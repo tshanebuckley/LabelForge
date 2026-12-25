@@ -14,3 +14,7 @@ release/
 LabelForge-signing/
 tests/render-out/
 tests/LabelForge.Core.Tests/preview-out/
+
+# LabDomain.GitHub carries labdomain's Rust library for six systems and is 11 MB; packages/README.md
+# says where to get the one that matches this app's version.
+packages/LabDomain.GitHub.*.nupkg

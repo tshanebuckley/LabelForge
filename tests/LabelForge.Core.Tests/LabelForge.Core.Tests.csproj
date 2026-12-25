@@ -15,5 +15,7 @@
     <!-- Built-ins and the examples, all copied flat so tests can load any of them by id. -->
     <None Include="../../templates/**/*.json" CopyToOutputDirectory="PreserveNewest" Link="templates/%(Filename)%(Extension)" />
     <None Include="../../conditions/**/*.json" CopyToOutputDirectory="PreserveNewest" Link="conditions/%(Filename)%(Extension)" />
+    <!-- Codes as labtrack shows them (its test labels_for_labelforge_hold_every_detail writes them). -->
+    <None Include="labtrack/*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

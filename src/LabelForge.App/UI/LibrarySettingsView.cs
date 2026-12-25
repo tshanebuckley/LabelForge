@@ -11,6 +11,8 @@ namespace LabelForge.App.UI;
 /// 2. Your libraries — the kept list; each is linked with its own token (only that repository, Contents read and
 ///    write), which is what publishing and label pages use.
 /// 3. Add a library — make a new repository on GitHub, or add one by name (e.g. shared with you).
+/// 4. Data repositories — the ones labtrack pushes graphs and samples to. LabelForge only reads them, to look up the
+///    code on a label (SL-A0004) and print it again with what is recorded now.
 /// Which library label pages go to is chosen with the QR code (Print → On the label → QR code → a link).
 /// Tokens are made and approved on github.com (LabelForge fills in the form): no OAuth app or client IDs.
 /// </summary>
@@ -18,6 +20,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
 {
     private readonly CloudConfig _config;
     private readonly GitHubLibraryService _github;
+    private readonly DataRepos _data;
     private string? _linking;   // the library whose link panel is open (linking, or a new token for a linked one)
     private bool _renewAccount; // the new account token form is open
     private string? _editing;   // the library whose "what it holds" panel is open
@@ -27,9 +30,9 @@ public sealed class LibrarySettingsView : VerticalStackLayout
     /// <summary>Raised when the libraries, links or the connection change, so the list can reload.</summary>
     public event Action? Changed;
 
-    public LibrarySettingsView(CloudConfig config, GitHubLibraryService github)
+    public LibrarySettingsView(CloudConfig config, GitHubLibraryService github, DataRepos data)
     {
-        _config = config; _github = github;
+        _config = config; _github = github; _data = data;
         Spacing = 10;
         Build();
     }
@@ -42,6 +45,7 @@ public sealed class LibrarySettingsView : VerticalStackLayout
         AddAccount(card);
         AddLibraries(card);
         AddNew(card);
+        AddData(card);
         // QR codes that link to a page with the label's details (Print → Adjust layout → What the QR code holds).
         var pages = new CheckBox { IsChecked = _config.PagesLinks, VerticalOptions = LayoutOptions.Center };
         SemanticProperties.SetDescription(pages, "Shorter QR links with GitHub Pages");
@@ -290,6 +294,52 @@ public sealed class LibrarySettingsView : VerticalStackLayout
     }
 
     // ---- 3. a new library on GitHub, or one added by name
+
+    // ---- 4. the data repositories labtrack pushes to (read only)
+
+    private void AddData(VerticalStackLayout card)
+    {
+        card.Add(Theme.SectionTitle("4. Data repositories (labtrack)"));
+        card.Add(Theme.Secondary("Where labtrack pushes its graphs. LabelForge reads them to look up the code on a label and print a new one with "
+            + "what is recorded now — a slide's stains, where it is kept. It never writes to them. A public one needs no token."));
+        foreach (var repo in _data.All)
+        {
+            var remove = Theme.TextButton("Remove", Theme.Icons.Delete);
+            var name = repo.Name;
+            remove.Clicked += async (_, _) => { await _data.ForgetAsync(name); Rebuild(); };
+            var row = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+            row.Add(new VerticalStackLayout { Children = { Theme.Body(repo.Name), Theme.Secondary(repo.Private ? "private" : "public") } }, 0, 0);
+            row.Add(remove, 1, 0);
+            card.Add(row);
+        }
+        var typed = new Entry { Placeholder = "owner/name, or its address", Keyboard = Keyboard.Url, IsSpellCheckEnabled = false };
+        var token = new Entry { Placeholder = "github_pat_… (only for a private one)", IsPassword = true, IsSpellCheckEnabled = false };
+        var status = Theme.Secondary("");
+        var make = Theme.TextButton("Make a token on GitHub", Theme.Icons.OpenInNew);
+        make.Clicked += async (_, _) =>
+        {
+            if (LabDomain.GitHub.Repository.ReadName(typed.Text ?? "") is { } repo)
+                await Launcher.Default.OpenAsync(new Uri(LabDomain.GitHub.Repository.TokenPage("LabelForge", repo)));
+            else Say(status, "Write the repository's name first (owner/name).", true);
+        };
+        var add = Theme.Tonal("Add it", Theme.Icons.Add);
+        add.Clicked += async (_, _) =>
+        {
+            add.IsEnabled = false;
+            Say(status, "Asking GitHub…");
+            try
+            {
+                var known = await _data.AddAsync(typed.Text ?? "", token.Text);
+                _note = $"{known.Name} is added. Scanning a label's code now looks it up there.";
+                Rebuild();
+            }
+            catch (Exception ex) { add.IsEnabled = true; Say(status, ex.Message, true); }
+        };
+        card.Add(Theme.Field("Repository", typed, "The same one labtrack pushes to (Settings → GitHub there).", out _));
+        card.Add(Theme.Field("Token", token, "Contents: read. On GitHub's page choose Only select repositories and this one.", out _));
+        card.Add(Theme.Wrap(make, add));
+        card.Add(status);
+    }
 
     private void AddNew(VerticalStackLayout card)
     {

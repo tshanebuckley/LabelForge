@@ -30,7 +30,7 @@ estimate uses the lead-in you measure (Printer tab).
 ## Repository layout
 
 ```
-templates/                 built-in templates (organoid slide, calibration), bundled into the APK
+templates/                 built-in templates (organoid slide, tracked slide and tube, calibration), bundled into the APK
   examples/                more templates to import (standard slide, 1.5 ml tube)
 conditions/                built-in conditions (stains, sections, panels, cell line, organoid type and age,
                            virus infection, treatment), bundled into the APK; examples/ has more to import
@@ -230,6 +230,39 @@ Preview; the button at the top switches to LabelForge's preview (see below).
 
 In the preview, text that will be cut off is red with a red bar at the label's edge. Tap a label to see the missing part past the dashed cut line.
 
+## Slides and tubes from labtrack
+
+[labtrack](https://github.com/tshanebuckley/labtrack) keeps track of the organoids, plates and samples. Its **Labels** button (Staining, Fixed & samples) shows a QR code with everything about the slides or tubes you ticked:
+
+1. In LabelForge, tap **Scan** and point the camera at the code. A long list comes as several codes: LabelForge says "1 of 2 read" and waits for the next, in any order.
+2. **Scan as many as you like, one after another:** more codes from labtrack, and labels that are already stuck on (see below). A card above the camera counts them up — "6 slides to print". **Print these 6** opens them all as one print run.
+3. The Print tab opens with one label for each, every one with its own code, conditions, stains and dates. A card at the top lists them; **Close this list** goes back to ordinary labels.
+4. Choose the template if you want another layout. *Tracked slide* (slides, coverslips) and *Tracked tube* (tubes, blocks) are made for this, and LabelForge remembers which one you chose for each kind. What came from labtrack isn't asked for again; the rest (copies, conditions labtrack doesn't have) goes on every label.
+
+### What the QR code holds
+
+The tracked templates print **just the thing's code** (SL-A0004). That code is 7 characters, so it prints small and sharp even on the M211's
+19 mm tape, and it never goes out of date: scanning it looks the thing up and shows what is recorded *now*.
+
+Under *QR code → What the QR code holds* there are three others: **all the details** (nothing to look up, but 400–700 characters for a stained
+slide, too dense for the M211 — the preview warns), **a link to a web page** (any phone camera opens it), and the template's own short text.
+
+### Printing a label again, with what is recorded now
+
+A slide gets its label before it is stained, so the label says nothing about the staining. Once the staining is recorded in labtrack:
+
+1. **Scan** the label that is on the slide.
+2. LabelForge looks the code up and adds the slide to the list, with its stains, dates and place as they are now.
+3. Scan the next slide, and the next. **Print these 6** prints them all; stick the new label over the old one.
+
+This needs the repository labtrack pushes to: *Templates → Shared library → Library settings → **4. Data repositories***, by name and (for a private
+one) a token with *Contents: read*. LabelForge only reads them. A code that two computers both gave (from before they had letters) is shown with its
+study, and you pick.
+
+A saved run keeps its list, so labels can be printed again without labtrack.
+
+**For your own templates:** `"items": [ "slide", "coverslip" ]` says what a template is for. Conditions fill in by their id; fields by these keys: `code`, `name`, `type`, `count`, `date_collected`, `date_fixed`, `date_made`, `date_sectioned`, `storage_unit`, `box`, `position`, `from`, and `details` for everything the template has no other place for. The codes are [labdomain](https://github.com/tshanebuckley/labdomain)'s, so any program that writes them can send labels here; its .NET library is in `packages/`, as LabLink is.
+
 ## Reading a label's QR code (Android)
 
 Phone camera apps treat plain text in a QR code as a web search. Use the scan button at the right of the tab bar (Ctrl+5 with a keyboard) instead: it reads the code with the camera and lists every field by name (Cell line, Date sectioned, Treatment…), with one section or record per line. *Copy text* puts the raw text on the clipboard. The first time, Android asks for camera permission. Small codes: phone cameras can't focus closer than about 10 cm, so hold the label 15–20 cm away and use the **Zoom** slider until the code fills the frame (the zoom is remembered); LabelForge refocuses on the frame every few seconds, and tapping the picture focuses there. If it still won't read, **Take a photo instead** opens your phone's camera app (which switches to its close-up lens on its own) and reads the code from the photo.
@@ -422,7 +455,7 @@ what you typed as the new defaults, e.g. "Tubes – mutant screen".
   `{n:000}` and `{date:yyMMdd}`; filters `{cond|upper}`.
 - **Lines** share the tape width by `size`. `align` sets left, center or right; `showIf` names a bool field.
 
-Built-ins: **Organoid slide** (see *Multi-field conditions* above) and **Calibration**. In `templates/examples` to
+Built-ins: **Organoid slide** (see *Multi-field conditions* above), **Tracked slide** and **Tracked tube** (see *Slides and tubes from labtrack*) and **Calibration**. In `templates/examples` to
 import: **Microscope slide** (3/4 in tape, max 24 mm, so it fits across the frosted end) and **1.5 ml tube** (1/2 in
 tape, max 28 mm around a ~34 mm circumference, optional QR, one strip per condition).
 

@@ -18,11 +18,15 @@ public sealed class RootPage : ContentPage
     private readonly ContentView _host = new();
     private int _selected = -1;
     private readonly GitHubLibraryService _github;
+    private readonly DataRepos _data;
+    private readonly AppState _state;
 
     public RootPage(JobPage print, ConditionsPage conditions, TemplatesPage templates, PrinterPage printer, AboutPage about,
-                    TemplateRepository templateRepo, ConditionRepository conditionRepo, GitHubLibraryService github)
+                    TemplateRepository templateRepo, ConditionRepository conditionRepo, GitHubLibraryService github, DataRepos data, AppState state)
     {
         _github = github;
+        _data = data;
+        _state = state;
         Current = this;
         Title = "LabelForge";
         NavigationPage.SetHasNavigationBar(this, false);
@@ -92,7 +96,14 @@ public sealed class RootPage : ContentPage
 
 #if ANDROID
     private async Task OpenScanAsync(TemplateRepository t, ConditionRepository c) =>
-        await Navigation.PushModalAsync(new ScanPage(t, c, _github), animated: false);
+        await Navigation.PushModalAsync(new ScanPage(t, c, _github, _data, OpenJob), animated: false);
+
+    /// <summary>A job from another program was scanned: show it on the Print tab.</summary>
+    private void OpenJob(LabDomain.Doc job)
+    {
+        ShowTab(0);
+        _state.OpenJob(job);
+    }
 #endif
 
     private bool? _iconOnly;

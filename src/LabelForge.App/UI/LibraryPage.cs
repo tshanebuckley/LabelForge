@@ -12,14 +12,15 @@ public sealed class LibraryPage : ContentPage
     private readonly TemplateRepository _templates;
     private readonly ConditionRepository _conditions;
     private readonly AppState _state;
+    private readonly DataRepos _data;
     private readonly string _kind; // "templates" or "conditions"
     private readonly VerticalStackLayout _list = new() { Spacing = 8 };
     private readonly Label _status = Theme.Secondary("Loading…");
     private readonly Label _source = Theme.Secondary("");
 
-    public LibraryPage(GitHubLibraryService github, TemplateRepository templates, ConditionRepository conditions, AppState state, string kind)
+    public LibraryPage(GitHubLibraryService github, TemplateRepository templates, ConditionRepository conditions, DataRepos data, AppState state, string kind)
     {
-        _github = github; _templates = templates; _conditions = conditions; _state = state; _kind = kind;
+        _github = github; _templates = templates; _conditions = conditions; _data = data; _state = state; _kind = kind;
         this.Bg(Theme.Background);
         var close = Theme.Icon(Theme.Icons.Close, "Close (Esc)");
         close.Clicked += async (_, _) => await Navigation.PopModalAsync(animated: false);
@@ -66,7 +67,7 @@ public sealed class LibraryPage : ContentPage
     /// </summary>
     private View SettingsSection()
     {
-        var settings = new LibrarySettingsView(_github.Config, _github) { IsVisible = !_github.Has(_kind) };
+        var settings = new LibrarySettingsView(_github.Config, _github, _data) { IsVisible = !_github.Has(_kind) };
         settings.Changed += async () => await LoadAsync();
         var toggle = Theme.TextButton("Library settings", Theme.Icons.Settings);
         toggle.Clicked += (_, _) => settings.IsVisible = !settings.IsVisible;

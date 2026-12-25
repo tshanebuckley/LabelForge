@@ -13,11 +13,12 @@ public sealed class TemplatesPage : TabView
 
     private readonly ConditionRepository _conditions;
 
+    private readonly DataRepos _data;
     private readonly GitHubLibraryService _github;
 
-    public TemplatesPage(TemplateRepository repo, AppState state, ConditionRepository conditions, GitHubLibraryService github)
+    public TemplatesPage(TemplateRepository repo, AppState state, ConditionRepository conditions, GitHubLibraryService github, DataRepos data)
     {
-        _repo = repo; _state = state; _conditions = conditions; _github = github;
+        _repo = repo; _state = state; _conditions = conditions; _github = github; _data = data;
         Title = "Templates";
         this.Bg(Theme.Background);
 
@@ -37,7 +38,7 @@ public sealed class TemplatesPage : TabView
 
         var libraryButton = Theme.Outlined("Shared library", Theme.Icons.Public);
         libraryButton.Clicked += async (_, _) =>
-            await Navigation.PushModalAsync(new LibraryPage(_github, _repo, _conditions, _state, "templates"), animated: false);
+            await Navigation.PushModalAsync(new LibraryPage(_github, _repo, _conditions, _data, _state, "templates"), animated: false);
         var toolbar = Theme.Wrap(newButton, libraryButton, pasteButton, fileButton, restoreButton);
         foreach (var c in toolbar.Children.OfType<View>()) c.Margin = new Thickness(0, 0, 8, 8);
 

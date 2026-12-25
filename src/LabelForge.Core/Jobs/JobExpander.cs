@@ -25,6 +25,9 @@ public sealed class LabelRecord
     /// before layout; a placeholder of the same length for the preview, the real address when printing.
     /// </summary>
     public string? Link { get; set; }
+
+    /// <summary>The thing's own code (SL-A0004) where it has one: what a "code" QR code holds.</summary>
+    public string? Code { get; init; }
 }
 
 public sealed class ExpansionResult
@@ -53,11 +56,42 @@ public static class JobExpander
     public static ExpansionResult Expand(LabelSchema schema, FieldValues values, DateTime today) =>
         Expand(schema, values, today, ConditionLibrary.Empty);
 
-    public static ExpansionResult Expand(LabelSchema schema, FieldValues values, DateTime today, ConditionLibrary library)
+    public static ExpansionResult Expand(LabelSchema schema, FieldValues values, DateTime today, ConditionLibrary library) =>
+        Expand(schema, values, today, library, NoKeys, 0);
+
+    private static readonly HashSet<string> NoKeys = new();
+
+    /// <summary>
+    /// Labels for a list of particular things sent by another program: one each (times the template's own repeats and
+    /// copies), with the thing's values in place of the form's. See <see cref="LabItems"/>.
+    /// </summary>
+    public static ExpansionResult Expand(LabelSchema schema, FieldValues values, DateTime today, ConditionLibrary library, LabDomain.Doc job)
     {
         var res = new ExpansionResult();
-        ValidateValues(schema, values, res);
-        var conditions = ResolveConditions(schema, values, library, res);
+        var given = LabItems.Provided(schema, job);
+        foreach (var item in job.Items)
+        {
+            var one = Expand(schema, LabItems.Values(schema, library, values, item, given), today, library, given, res.Labels.Count);
+            foreach (var e in one.Errors) if (!res.Errors.Contains(e)) res.Errors.Add(e); // (the form's problems are the same for each)
+            foreach (var (key, message) in one.FieldErrors) res.FieldErrors.TryAdd(key, message);
+            res.Warnings.AddRange(one.Warnings.Where(w => !res.Warnings.Contains(w)));
+            res.Labels.AddRange(one.Labels);
+            if (res.Labels.Count > MaxLabels) { res.Errors.Add($"This would print more than {MaxLabels:N0} labels, the limit."); break; }
+        }
+        if (job.Items.Count == 0) res.Errors.Add("There is nothing in this list to print labels for.");
+        foreach (var l in res.Labels) ((Dictionary<string, VarValue>)l.Vars)["total"] = new VarValue(res.Labels.Count);
+        return res;
+    }
+
+    /// <summary>
+    /// <paramref name="given"/>: keys whose values came from another program with this one label's thing. They are printed as they
+    /// are (nobody can correct them here), and a set condition among them is all this one thing's, so it doesn't multiply.
+    /// </summary>
+    private static ExpansionResult Expand(LabelSchema schema, FieldValues values, DateTime today, ConditionLibrary library, IReadOnlySet<string> given, int before)
+    {
+        var res = new ExpansionResult();
+        ValidateValues(schema, values, res, given);
+        var conditions = ResolveConditions(schema, values, library, res, given);
         if (!res.Ok) return res;
 
         // Base variables: field values with their default formats.
@@ -74,7 +108,36 @@ public static class JobExpander
         foreach (var (key, def, enabled) in conditions)
         {
             if (!enabled) { baseVars[key] = new VarValue(""); continue; }
-            if (def.HasFields && def.IsSet)
+            if (given.Contains(key) && def.IsSet)
+            {
+                if (def.HasFields)
+                {
+                    var recs = values.SetRecords(key);
+                    var joined = new Dictionary<string, List<IReadOnlyDictionary<string, VarValue>>>(StringComparer.Ordinal);
+                    foreach (var r in recs)
+                    {
+                        var lists = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, VarValue>>>(StringComparer.Ordinal);
+                        RecordRenderer.Flatten(key, def, r, library, baseVars, lists);
+                        foreach (var (path, list) in lists)
+                        {
+                            if (!joined.TryGetValue(path, out var all)) joined[path] = all = new();
+                            all.AddRange(list);
+                        }
+                    }
+                    foreach (var (path, list) in joined) baseLists[path] = list;
+                    baseVars[key] = new VarValue(RecordRenderer.RenderList(def, recs, library, false));
+                    var detail = RecordRenderer.RenderList(def, recs, library, true);
+                    allData.Add((key, _ => detail));
+                }
+                else
+                {
+                    var list = values.SetValues(key);
+                    var text = string.Join(def.Joiner, list.Select(v => def.Display(v)));
+                    baseVars[key] = new VarValue(text, null, string.Join(def.Joiner, list.Select(def.ShortFor)));
+                    allData.Add((key, _ => text));
+                }
+            }
+            else if (def.HasFields && def.IsSet)
             {
                 var recs = values.SetRecords(key);
                 axes.Add((key, recs.Select(r => new VarValue(RecordRenderer.Render(def, r, library, false))).ToList(), def, recs));
@@ -131,7 +194,7 @@ public static class JobExpander
 
         // Odometer over the axes (last axis changes fastest).
         var idx = new int[axes.Count];
-        var n = 0;
+        var n = before;
         while (true)
         {
             for (var copy = 1; copy <= copies; copy++)
@@ -160,6 +223,7 @@ public static class JobExpander
                 {
                     Index = n, Vars = vars, AxisValues = axisVals, Lists = lists,
                     AllData = BuildAllData(schema, values, vars, allData),
+                    Code = Some(vars, "code"),
                 });
             }
 
@@ -176,10 +240,11 @@ public static class JobExpander
         return res;
     }
 
-    public static void ValidateValues(LabelSchema schema, FieldValues values, ExpansionResult res)
+    public static void ValidateValues(LabelSchema schema, FieldValues values, ExpansionResult res, IReadOnlySet<string>? given = null)
     {
         foreach (var f in schema.Fields)
         {
+            if (given?.Contains(f.Key) == true) continue;
             var v = values[f.Key];
             var name = f.DisplayLabel;
             switch (f.Type)
@@ -212,6 +277,10 @@ public static class JobExpander
             }
         }
     }
+
+    /// A variable's text where it has one, else null.
+    private static string? Some(IReadOnlyDictionary<string, VarValue> vars, string key) =>
+        vars.TryGetValue(key, out var v) && TemplateString.FormatValue(v.Value, null) is { Length: > 0 } text ? text : null;
 
     /// <summary>
     /// One "key: value" line per value, for an "all data" QR code: template, running number, date and fields,
@@ -283,7 +352,7 @@ public static class JobExpander
     }
 
     private static List<(string Key, ConditionDef Def, bool Enabled)> ResolveConditions(
-        LabelSchema schema, FieldValues values, ConditionLibrary library, ExpansionResult res)
+        LabelSchema schema, FieldValues values, ConditionLibrary library, ExpansionResult res, IReadOnlySet<string> given)
     {
         var list = new List<(string, ConditionDef, bool)>();
         foreach (var r in schema.Conditions)
@@ -295,9 +364,9 @@ public static class JobExpander
                 res.AddError(key, $"This template uses the condition '{r.Ref}', which isn't in your condition library.");
                 continue;
             }
-            var enabled = !r.Optional || values.IsEnabled(key);
+            var enabled = (!r.Optional && !given.Contains(key)) || values.IsEnabled(key);
             list.Add((key, def, enabled));
-            if (!enabled) continue;
+            if (!enabled || given.Contains(key)) continue;
 
             var name = def.DisplayName;
             if (def.HasFields)

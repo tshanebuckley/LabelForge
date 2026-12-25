@@ -316,11 +316,11 @@ public sealed class TemplateBuilderView : VerticalStackLayout
         var card = Section("QR code", "A square code on the label. Its size, place and what it holds can also be changed when printing.");
         card.Add(Check("A QR code on the labels", _s.Qr is not null, v => { _s.Qr = v ? new QrDef { Content = QrDef.Contents.All } : null; Build(); }));
         if (_s.Qr is not { } q) return Theme.Card(card);
-        var content = new Picker { ItemsSource = new List<string> { "All the details", "A link to a web page with the details", "Its own text" } };
-        content.SelectedIndex = q.Content switch { QrDef.Contents.Link => 1, QrDef.Contents.Template => 2, _ => 0 };
+        var content = new Picker { ItemsSource = new List<string> { "All the details", "A link to a web page with the details", "Its own text", "Just its code (looked up in labtrack's repository)" } };
+        content.SelectedIndex = q.Content switch { QrDef.Contents.Link => 1, QrDef.Contents.Template => 2, QrDef.Contents.Code => 3, _ => 0 };
         content.SelectedIndexChanged += (_, _) =>
         {
-            q.Content = content.SelectedIndex switch { 1 => QrDef.Contents.Link, 2 => QrDef.Contents.Template, _ => QrDef.Contents.All };
+            q.Content = content.SelectedIndex switch { 1 => QrDef.Contents.Link, 2 => QrDef.Contents.Template, 3 => QrDef.Contents.Code, _ => QrDef.Contents.All };
             Build();
         };
         card.Add(Theme.Field("It holds", content, null, out _));

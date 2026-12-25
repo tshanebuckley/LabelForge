@@ -3,13 +3,13 @@ using LabelForge.Core.Schema;
 namespace LabelForge.App.Services;
 
 /// <summary>
-/// Templates live as JSON files in the app's data folder. The built-in template (organoid slide) is copied there on
+/// Templates live as JSON files in the app's data folder. The built-in templates (organoid slide, tracked slide and tube) are copied there on
 /// first start. The calibration label is read straight from the app package and isn't listed with the templates.
 /// Other examples (standard slide, 1.5 ml tube) are in the repository under templates/examples for import.
 /// </summary>
 public sealed class TemplateRepository
 {
-    public static readonly string[] BuiltIn = { "slide-organoid" };
+    public static readonly string[] BuiltIn = { "slide-organoid", "slide-tracked", "tube-tracked" };
 
     /// <summary>Earlier built-ins that are no longer defaults; removed from the data folder once (v4).</summary>
     private static readonly string[] Retired = { "slide-standard", "tube-1-5ml", "calibration" };
@@ -50,6 +50,12 @@ public sealed class TemplateRepository
         {
             RestoreBuiltIns(overwrite: true);
             Preferences.Set("seeded-v8", true);
+        }
+        // v9: slides and tubes sent by labtrack. Only the new ones: templates changed on this phone stay as they are.
+        if (!Preferences.Get("seeded-v9", false))
+        {
+            RestoreBuiltIns(overwrite: false);
+            Preferences.Set("seeded-v9", true);
         }
     }
 
