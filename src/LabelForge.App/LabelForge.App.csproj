@@ -76,6 +76,12 @@
     <PackageReference Include="QRCoder" Version="1.6.0" />
     <!-- Modules, templates and data in repositories on GitHub: labdomain's Rust library (see labdomain/SPEC.md). -->
     <PackageReference Include="LabDomain.GitHub" Version="0.5.0" />
+    <!-- Not used here directly: LabLink brings it in, and before 18.1.2 a message could kill the app
+         that read it (CVE-2026-142212, CVSS 8.7). An anchored sequence aliasing itself, used as a
+         mapping key, overflows the stack when lablink's parser hashes it, and .NET cannot catch that.
+         LabLink 0.1.5 asks for 18.* itself, so this line can go once packages/ holds that release;
+         until then it is what keeps the shipped app off the vulnerable version. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>
