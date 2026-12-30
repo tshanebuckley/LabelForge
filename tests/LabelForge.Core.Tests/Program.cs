@@ -1021,6 +1021,31 @@ Test("labtrack slides: one label each, with its own values", () =>
     True(r.Labels[3].AllData.Contains("Cell type: Neural progenitor") || r.Labels[3].AllData.Contains("Cell type = "), "a coverslip's cell type");
 });
 
+Test("labtrack lineage: a pool of two wells stays two", () =>
+{
+    // This is what the old joined string could not say. PL-0001 is pooled from two wells of one
+    // plate, and travelled as "P-0001 B1, P-0001 B2": a reader had to split on commas and then on
+    // spaces, and a code containing either would have read as something else.
+    var job = Job("tubes");
+    var pool = job.Items.First(i => i.Code == "PL-0001");
+    Eq("2", pool.MadeFrom!.Count.ToString(), "two sources");
+    Eq("P-0001|P-0001", string.Join("|", pool.MadeFrom!.Select(f => f.Code)), "each code on its own");
+    Eq("B1|B2", string.Join("|", pool.MadeFrom!.Select(f => f.Well)), "each well in its own field");
+
+    // A single source with a well, and one with none, read the same way.
+    var lysate = job.Items.First(i => i.Code == "RL-0005");
+    Eq("P-0001 A5", lysate.MadeFrom![0].Named(), "a code and its well");
+    True(job.Items.All(i => i.Details?.ContainsKey("From") != true), "the old text key is gone from what labtrack sends");
+
+    // And the template still fills {from} from it.
+    var s = Load("tube-tracked");
+    var v = FieldValues.FromDefaults(s, lib, today);
+    var r = JobExpander.Expand(s, v, today, lib, job);
+    True(r.Ok, string.Join("; ", r.Errors));
+    var pooled = r.Labels.First(l => TemplateString.Render("{code}", l.Vars) == "PL-0001");
+    Eq("P-0001 B1, P-0001 B2", TemplateString.Render("{from}", pooled.Vars), "what a label prints for it");
+});
+
 Test("labtrack tubes: treatments, wells and boxes", () =>
 {
     var s = Load("tube-tracked");

@@ -3,6 +3,12 @@ using LabDomain;
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Schema;
 
+// LabDomain 0.5.0 carries a form vocabulary of its own, so FieldKinds now names two things: this
+// app's, and the shared one. They describe the same idea -- that is the duplication the shared
+// contract exists to end -- but until this app's conditions move onto it, the name here means this
+// app's. Deleting this alias is part of that move, not a tidy-up.
+using FieldKinds = LabelForge.Core.Conditions.FieldKinds;
+
 namespace LabelForge.Core.Jobs;
 
 /// <summary>
@@ -32,11 +38,20 @@ public static class LabItems
         ["storage_unit"] = i => i.Place?.Unit,
         ["box"] = i => i.Place?.Box,
         ["position"] = i => i.Place?.Position,
-        ["from"] = i => i.Details?.GetValueOrDefault("From"),
+        ["from"] = i => Lineage(i),
     };
 
     /// <summary>Template fields with these keys are filled in from each thing.</summary>
     public static IReadOnlyCollection<string> FieldKeys => Sources.Keys;
+
+    /// <summary>What a thing was made from, as one line: "P-0001 A5", or several joined by commas.</summary>
+    /// <remarks>
+    /// This came out of <c>Details["From"]</c> until LabDomain 0.5.0 -- a line labtrack had already
+    /// joined, with a well stuck to its code by a space, so a code containing a space read as a well.
+    /// It is a list of codes now, and this is the only place that flattens one.
+    /// </remarks>
+    static string? Lineage(Item i) =>
+        i.MadeFrom is { Count: > 0 } from ? string.Join(", ", from.Select(s => s.Named())) : null;
 
     /// <summary>"6 slides", "1 tube".</summary>
     public static string Count(Doc job)
@@ -169,8 +184,9 @@ public static class LabItems
             if (!used.Contains("position") && p.Position is { Length: > 0 }) place.Add(p.Position);
             Add("Stored", string.Join(", ", place));
         }
+        if (!used.Contains("from") && Lineage(item) is { Length: > 0 } madeFrom) Add("From", madeFrom);
         foreach (var (name, value) in item.Details ?? new())
-            if (!(name == "From" && used.Contains("from"))) Add(name, value);
+            Add(name, value);
         return string.Join("; ", parts);
 
         // Values this phone's condition has no field for (a stain's secondary, with an older condition file).
