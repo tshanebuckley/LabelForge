@@ -1,0 +1,53 @@
+# Runs the tests on every push and pull request.
+#
+# Android release is the only other workflow, and it runs on a version tag or by hand, so until this
+# existed a change could sit on main for days with nothing having built it. A dependency bump landed
+# that way more than once. This does not build the app: it needs no Android SDK, no MAUI workload
+# and no signing key, which is the difference between a minute and three quarters of an hour.
+#
+# Only LabDomain is fetched, not LabDomain.GitHub: the test projects reference LabelForge.Core, and
+# Core asks for LabDomain alone. The LabLink packages are in packages/ already.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # The version comes from the csproj, so this cannot fetch one the app does not ask for. If the
+      # release is not there yet, say which version is missing rather than failing on a restore error
+      # three steps later.
+      - name: LabDomain from labdomain's release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          core=$(grep -o 'Include="LabDomain" Version="[^"]*"' src/LabelForge.Core/LabelForge.Core.csproj \
+                 | grep -o 'Version="[^"]*"' | cut -d'"' -f2)
+          test -n "$core" || { echo "no LabDomain version in LabelForge.Core.csproj"; exit 1; }
+          echo "LabDomain $core"
+          gh release download "v$core" -R tshanebuckley/labdomain -D packages/ -p "LabDomain.$core.nupkg" \
+            || { echo "labdomain has no v$core release yet, or it carries no LabDomain.$core.nupkg"; exit 1; }
+
+      - name: Core tests
+        run: dotnet run --project tests/LabelForge.Core.Tests -c Release
+
+      - name: Render tests
+        run: dotnet run --project tests/LabelForge.Render.Tests -c Release
