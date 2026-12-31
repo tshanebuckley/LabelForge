@@ -15,8 +15,8 @@ in it, and the app would then fail to look up codes on the phone.
 
 For the version this app asks for now:
 
-    gh release download v0.6.0 -R tshanebuckley/labdomain -p "LabDomain.0.6.0.nupkg" -D packages/
-    gh release download v0.6.0 -R tshanebuckley/labdomain -p "LabDomain.GitHub.0.6.0.nupkg" -D packages/
+    gh release download v0.7.0 -R tshanebuckley/labdomain -p "LabDomain.0.7.0.nupkg" -D packages/
+    gh release download v0.7.0 -R tshanebuckley/labdomain -p "LabDomain.GitHub.0.7.0.nupkg" -D packages/
 
 That one holds all six: `runtimes/{android-arm64,android-x64,linux-x64,osx-arm64,osx-x64,win-x64}/native/`.
 

@@ -39,7 +39,7 @@ public sealed class ConditionEditorPage : ContentPage
         this.Bg(Theme.Background);
         _errorBox = Theme.Notice(error: true, out _errorLines);
 
-        _options = def.Options.Select(o => new Choice { Value = o.Value, Short = o.Short }).ToList();
+        _options = def.Options.Select(o => new Choice(o.Value, o.Short)).ToList();
         _defaults = new HashSet<string>(def.DefaultValues());
 
         _name.Text = def.Name;
@@ -60,7 +60,7 @@ public sealed class ConditionEditorPage : ContentPage
         _allowCustomRow.IsVisible = _inputDropdown.IsChecked;
 
         var addOption = Theme.Tonal("Add value", Theme.Icons.Add);
-        addOption.Clicked += (_, _) => { _options.Add(new Choice { Value = "" }); RebuildOptions(focusLast: true); };
+        addOption.Clicked += (_, _) => { _options.Add(new Choice("")); RebuildOptions(focusLast: true); };
 
         var save = Theme.FilledButton("Save", Theme.Icons.Save);
         ToolTipProperties.SetText(save, "Save on this phone");
@@ -257,7 +257,7 @@ public sealed class ConditionEditorPage : ContentPage
         c.Required = _required.IsToggled;
         c.MaxLength = int.TryParse(_maxLength.Text, out var ml) && ml > 0 ? ml : null;
         c.Options = _options.Where(o => !string.IsNullOrWhiteSpace(o.Value))
-                            .Select(o => new Choice { Value = o.Value.Trim(), Short = string.IsNullOrWhiteSpace(o.Short) ? null : o.Short.Trim() }).ToList();
+                            .Select(o => new Choice(o.Value.Trim(), string.IsNullOrWhiteSpace(o.Short) ? null : o.Short.Trim())).ToList();
         c.Fields = c.Fields.Where(f => !string.IsNullOrWhiteSpace(f.Key)).ToList();
         var ordered = c.Options.Select(o => o.Value).Where(_defaults.Contains).ToList();
         if (!c.HasFields)

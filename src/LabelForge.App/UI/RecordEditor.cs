@@ -163,7 +163,7 @@ public sealed class RecordForm : FlexLayout
 
     private View NestedList(Condition child, ConditionRecord rec, Field f, ConditionLibrary lib, int depth)
     {
-        var editor = new RecordListEditor(child, rec.Items(f.Key), lib, (int)f.MinItems, f.MaxItems, depth + 1, $"Add {child.DisplayName.ToLowerInvariant()}");
+        var editor = new RecordListEditor(child, rec.Items(f.Key), lib, f.MinItems, f.MaxItems, depth + 1, $"Add {child.DisplayName.ToLowerInvariant()}");
         editor.Changed += () => Changed?.Invoke();
         // Indent nested lists with a coloured rule so the hierarchy is visible.
         var rule = new BoxView { WidthRequest = 3 }.Bg(Theme.PrimaryContainer);
