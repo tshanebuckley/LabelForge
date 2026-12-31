@@ -54,6 +54,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- MAUI's implicit usings bring in Microsoft.Maui.Controls.Condition, which is the one that
+         goes inside a MultiTrigger. This app has never used it, and since LabDomain 0.6.0 carries
+         the condition model both apps share, plain `Condition` was ambiguous in six files. It means
+         the lab's kind here. Remove this only along with the last use of the shared type. -->
+    <Using Include="LabDomain.Condition" Alias="Condition" />
+  </ItemGroup>
+
+  <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon.svg" Color="#1F4E79" />
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#1F4E79" BaseSize="128,128" />
     <!-- Built-in templates, copied to the app's template folder on first start. -->
