@@ -6,6 +6,7 @@ using LabelForge.Core.Jobs;
 using LabelForge.Core.Layout;
 using LabelForge.Core.Schema;
 using LabelForge.Core.Text;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 

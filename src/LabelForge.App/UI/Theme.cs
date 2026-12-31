@@ -1,3 +1,5 @@
+using LabDomain;
+
 namespace LabelForge.App.UI;
 
 /// <summary>

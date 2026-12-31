@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Text;
+using LabDomain;
 
 namespace LabelForge.Core.Conditions;
 
@@ -13,7 +14,7 @@ public static partial class RecordRenderer
     private static partial Regex Spaces();
 
     /// <summary>Record → text using the condition's label format (or detail format for the QR code).</summary>
-    public static string Render(ConditionDef def, ConditionRecord rec, ConditionLibrary lib, bool detail, int depth = 0)
+    public static string Render(Condition def, ConditionRecord rec, ConditionLibrary lib, bool detail, int depth = 0)
     {
         var vars = FieldVars(def, rec, lib, detail, depth);
         if (detail && def.DetailFormat is null && def.HasFields)
@@ -37,14 +38,14 @@ public static partial class RecordRenderer
     }
 
     /// <summary>Several records joined with the condition's joiner.</summary>
-    public static string RenderList(ConditionDef def, IEnumerable<ConditionRecord> items, ConditionLibrary lib, bool detail, int depth = 0) =>
+    public static string RenderList(Condition def, IEnumerable<ConditionRecord> items, ConditionLibrary lib, bool detail, int depth = 0) =>
         string.Join(def.Joiner, items.Select(i => Render(def, i, lib, detail, depth)).Where(s => s.Length > 0));
 
     /// <summary>Collapses spaces and drops separators left dangling by empty fields ("CD3-" → "CD3").</summary>
     public static string Tidy(string s) => Spaces().Replace(s, " ").Trim().Trim('-', '|', ',', ';', ':', '/').Trim();
 
     /// <summary>The record's own fields as variables: {target}, {color|short}, {stains} (items rendered and joined).</summary>
-    public static Dictionary<string, VarValue> FieldVars(ConditionDef def, ConditionRecord rec, ConditionLibrary lib, bool detail = false, int depth = 0)
+    public static Dictionary<string, VarValue> FieldVars(Condition def, ConditionRecord rec, ConditionLibrary lib, bool detail = false, int depth = 0)
     {
         var vars = new Dictionary<string, VarValue>(StringComparer.Ordinal);
         foreach (var f in def.Fields)
@@ -60,7 +61,7 @@ public static partial class RecordRenderer
                 var v = rec.Text(f.Key).Trim();
                 if (f.Type == FieldKinds.Number)
                 {
-                    var shown = ConditionDef.Prefixed(v, detail ? f.DetailPrefix ?? f.Prefix : f.Prefix);
+                    var shown = ConditionExtensions.Prefixed(v, detail ? f.DetailPrefix ?? f.Prefix : f.Prefix);
                     if (v.Length > 0 && f.Units.Count > 0)
                     {
                         var unitValue = rec.Text(f.UnitKey);
@@ -86,7 +87,7 @@ public static partial class RecordRenderer
     /// Adds "{key}.{field}" variables for a record and, for each items field, the per-item variable sets used by
     /// lines with "forEach": "{key}.{field}" (one line per item, e.g. one line per section).
     /// </summary>
-    public static void Flatten(string key, ConditionDef def, ConditionRecord rec, ConditionLibrary lib,
+    public static void Flatten(string key, Condition def, ConditionRecord rec, ConditionLibrary lib,
                                IDictionary<string, VarValue> vars, IDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, VarValue>>> lists)
     {
         foreach (var (field, value) in FieldVars(def, rec, lib)) vars[$"{key}.{field}"] = value;

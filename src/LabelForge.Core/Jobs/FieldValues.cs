@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Schema;
+using LabDomain;
 
 namespace LabelForge.Core.Jobs;
 
@@ -99,7 +100,7 @@ public sealed class FieldValues
             }
             else
             {
-                var defaults = r.Default is not null ? new ConditionDef { Default = r.Default }.DefaultValues() : def?.DefaultValues() ?? new();
+                var defaults = r.Default is not null ? new Condition { Default = r.Default }.DefaultValues() : def?.DefaultValues() ?? new();
                 fv[r.EffectiveKey] = def is { IsSet: false } ? defaults.FirstOrDefault() ?? "" : defaults;
             }
             if (r.Optional && !r.Enabled) fv.Disabled.Add(r.EffectiveKey);

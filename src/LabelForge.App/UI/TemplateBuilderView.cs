@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Schema;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 

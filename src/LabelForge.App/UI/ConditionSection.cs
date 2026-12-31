@@ -1,5 +1,6 @@
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 
@@ -16,7 +17,7 @@ public sealed class ConditionSection : ContentView
     private const string OtherItem = "Other…";
     private const int ChipLimit = 12; // above this many known values, use a dropdown instead of chips
 
-    private readonly ConditionDef _def;
+    private readonly Condition _def;
     private readonly string _key;
     private readonly FieldValues _values;
     private readonly bool _removable;
@@ -33,7 +34,7 @@ public sealed class ConditionSection : ContentView
 
     private readonly ConditionLibrary _lib;
 
-    public ConditionSection(ConditionDef def, string key, FieldValues values, bool removable, string? titleOverride = null, ConditionLibrary? library = null)
+    public ConditionSection(Condition def, string key, FieldValues values, bool removable, string? titleOverride = null, ConditionLibrary? library = null)
     {
         _def = def; _key = key; _values = values; _removable = removable; _lib = library ?? ConditionLibrary.Empty;
 

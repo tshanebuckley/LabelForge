@@ -2,6 +2,7 @@ using LabelForge.App.Services;
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Schema;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 
@@ -208,7 +209,7 @@ public sealed class LibraryPage : ContentPage
         {
             var c = conditions.Load(id);
             var changed = new List<string>();
-            foreach (var used in c.Fields.Where(f => f.Condition is not null).Select(f => conditions.Library.Find(f.Condition!)).OfType<ConditionDef>())
+            foreach (var used in c.Fields.Where(f => f.Condition is not null).Select(f => conditions.Library.Find(f.Condition!)).OfType<Condition>())
                 if (await github.PublishAsync("conditions", used.Id, ConditionStore.Serialize(used), $"Update condition {used.DisplayName}") is not null)
                     changed.Add(used.DisplayName);
             var url = await github.PublishAsync("conditions", c.Id, ConditionStore.Serialize(c), $"Update condition {c.DisplayName}");

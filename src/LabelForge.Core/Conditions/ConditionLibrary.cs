@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LabelForge.Core.Schema;
+using LabDomain;
 
 namespace LabelForge.Core.Conditions;
 
@@ -20,7 +21,7 @@ public sealed class ConditionLibrary
         return problems;
     }
 
-    private int Depth(ConditionDef c, int d, HashSet<string> path)
+    private int Depth(Condition c, int d, HashSet<string> path)
     {
         if (!path.Add(c.Id) || d > 4) return -1;
         var max = d;
@@ -35,15 +36,15 @@ public sealed class ConditionLibrary
         return max;
     }
 
-    private readonly Dictionary<string, ConditionDef> _byId;
+    private readonly Dictionary<string, Condition> _byId;
 
-    public ConditionLibrary(IEnumerable<ConditionDef> conditions) =>
+    public ConditionLibrary(IEnumerable<Condition> conditions) =>
         _byId = conditions.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
 
-    public static ConditionLibrary Empty { get; } = new(Array.Empty<ConditionDef>());
+    public static ConditionLibrary Empty { get; } = new(Array.Empty<Condition>());
 
-    public ConditionDef? Find(string id) => _byId.TryGetValue(id, out var c) ? c : null;
-    public IReadOnlyCollection<ConditionDef> All => _byId.Values;
+    public Condition? Find(string id) => _byId.TryGetValue(id, out var c) ? c : null;
+    public IReadOnlyCollection<Condition> All => _byId.Values;
 }
 
 /// <summary>Saves conditions as one JSON file each, like templates.</summary>
@@ -59,10 +60,10 @@ public sealed class ConditionStore
 
     public sealed record Entry(string Id, string Name, string Kind, string Path, string? LoadError);
 
-    public static ConditionDef Parse(string json) =>
-        JsonSerializer.Deserialize<ConditionDef>(json, SchemaJson.Options) ?? throw new JsonException("Condition file is empty.");
+    public static Condition Parse(string json) =>
+        JsonSerializer.Deserialize<Condition>(json, SchemaJson.Options) ?? throw new JsonException("Condition file is empty.");
 
-    public static string Serialize(ConditionDef c) => JsonSerializer.Serialize(c, SchemaJson.Options);
+    public static string Serialize(Condition c) => JsonSerializer.Serialize(c, SchemaJson.Options);
 
     public IReadOnlyList<Entry> List()
     {
@@ -85,16 +86,16 @@ public sealed class ConditionStore
 
     public ConditionLibrary LoadLibrary()
     {
-        var all = new List<ConditionDef>();
+        var all = new List<Condition>();
         foreach (var e in List().Where(e => e.LoadError is null))
             all.Add(Parse(File.ReadAllText(e.Path)));
         return new ConditionLibrary(all);
     }
 
     public bool Exists(string id) => File.Exists(PathFor(id));
-    public ConditionDef Load(string id) => Parse(File.ReadAllText(PathFor(id)));
+    public Condition Load(string id) => Parse(File.ReadAllText(PathFor(id)));
 
-    public SchemaValidationResult Save(ConditionDef c)
+    public SchemaValidationResult Save(Condition c)
     {
         var r = ConditionValidator.Validate(c);
         if (!r.IsValid) return r;
@@ -140,7 +141,7 @@ public static partial class ConditionValidator
     [GeneratedRegex("^[a-z_][a-z0-9_]*$")]
     private static partial Regex IdRegex();
 
-    public static SchemaValidationResult Validate(ConditionDef c)
+    public static SchemaValidationResult Validate(Condition c)
     {
         var r = new SchemaValidationResult();
         if (c.SchemaVersion != 1) r.Errors.Add($"Unsupported schemaVersion {c.SchemaVersion}.");

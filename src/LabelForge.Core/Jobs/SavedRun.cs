@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Schema;
+using LabDomain;
 
 namespace LabelForge.Core.Jobs;
 
@@ -71,9 +72,9 @@ public sealed class SavedRun
     }
 
     /// <summary>The conditions a template uses, including ones used inside them (e.g. panel → section → stain).</summary>
-    public static List<ConditionDef> UsedConditions(LabelSchema schema, ConditionLibrary library)
+    public static List<Condition> UsedConditions(LabelSchema schema, ConditionLibrary library)
     {
-        var seen = new Dictionary<string, ConditionDef>(StringComparer.Ordinal);
+        var seen = new Dictionary<string, Condition>(StringComparer.Ordinal);
         void Visit(string? id)
         {
             if (id is null || seen.ContainsKey(id) || library.Find(id) is not { } def) return;

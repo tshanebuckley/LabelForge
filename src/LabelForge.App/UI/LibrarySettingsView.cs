@@ -1,6 +1,7 @@
 using LabelForge.App.Services;
 using LabelForge.Core.Jobs;
 using Microsoft.Maui.ApplicationModel.DataTransfer;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 

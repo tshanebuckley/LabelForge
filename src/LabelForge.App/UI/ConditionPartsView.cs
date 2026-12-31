@@ -1,5 +1,6 @@
 using System.Globalization;
 using LabelForge.Core.Conditions;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 
@@ -11,7 +12,7 @@ namespace LabelForge.App.UI;
 /// </summary>
 public sealed class ConditionPartsView : VerticalStackLayout
 {
-    private readonly ConditionDef _def;
+    private readonly Condition _def;
     private readonly ConditionLibrary _library;
     private static readonly string[] Types = { FieldKinds.Text, FieldKinds.Dropdown, FieldKinds.Number, FieldKinds.Date, FieldKinds.Items };
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -19,7 +20,7 @@ public sealed class ConditionPartsView : VerticalStackLayout
     /// <summary>Raised when the condition gains or loses its parts (the Values card shows only without).</summary>
     public event Action? PartsChanged;
 
-    public ConditionPartsView(ConditionDef def, ConditionLibrary library)
+    public ConditionPartsView(Condition def, ConditionLibrary library)
     {
         _def = def; _library = library;
         Spacing = 8;
@@ -38,7 +39,7 @@ public sealed class ConditionPartsView : VerticalStackLayout
             var had = _def.HasFields;
             var n = 1;
             while (_def.Fields.Any(f => f.Key == $"part{n}")) n++;
-            _def.Fields.Add(new ConditionField { Key = $"part{n}", Label = $"Part {n}" });
+            _def.Fields.Add(new Field { Key = $"part{n}", Label = $"Part {n}" });
             Build();
             if (!had) PartsChanged?.Invoke();
         };
@@ -52,7 +53,7 @@ public sealed class ConditionPartsView : VerticalStackLayout
                  Theme.Field("Most values", Number(_def.MaxItems, v => _def.MaxItems = v), "Empty: no limit.", out _)));
     }
 
-    private View Part(ConditionField f, int index)
+    private View Part(Field f, int index)
     {
         var type = new Picker { ItemsSource = Types.Select(TypeName).ToList(), SelectedIndex = Math.Max(0, Array.IndexOf(Types, f.Type)) };
         type.SelectedIndexChanged += (_, _) => { f.Type = Types[Math.Max(0, type.SelectedIndex)]; Build(); };
@@ -74,7 +75,7 @@ public sealed class ConditionPartsView : VerticalStackLayout
                 rows.Add(Theme.Field(f.Type == FieldKinds.Dropdown ? "Choices" : "Suggestions",
                     Entry(string.Join(", ", f.Options.Select(o => o.Short is { Length: > 0 } s ? $"{o.Value}={s}" : o.Value)), "Red, Green=Grn",
                         v => f.Options = v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                            .Select(x => x.Split('=', 2) is [var val, var sh] ? new ConditionOption(val.Trim(), sh.Trim()) : new ConditionOption(x)).ToList()),
+                            .Select(x => x.Split('=', 2) is [var val, var sh] ? new Choice(val.Trim(), sh.Trim()) : new Choice(x)).ToList()),
                     "Separated by commas; value=short for a short form.", out _));
                 if (f.Type == FieldKinds.Dropdown)
                 {
@@ -87,7 +88,7 @@ public sealed class ConditionPartsView : VerticalStackLayout
                 rows.Add(Pair(Theme.Field("Before the number", Entry(f.Prefix ?? "", "e.g. 1:", v => f.Prefix = Null(v)), "On the label and in the QR code.", out _),
                               Theme.Field("Units", Entry(string.Join(", ", f.Units.Select(o => o.Short is { Length: > 0 } s ? $"{o.Value}={s}" : o.Value)), "days post infection=dpi",
                                   v => f.Units = v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                                      .Select(x => x.Split('=', 2) is [var val, var sh] ? new ConditionOption(val.Trim(), sh.Trim()) : new ConditionOption(x)).ToList()),
+                                      .Select(x => x.Split('=', 2) is [var val, var sh] ? new Choice(val.Trim(), sh.Trim()) : new Choice(x)).ToList()),
                                   "Optional; unit=short. The first is the default.", out _)));
                 break;
             case FieldKinds.Date:

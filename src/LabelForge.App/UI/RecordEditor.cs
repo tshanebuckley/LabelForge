@@ -1,4 +1,5 @@
 using LabelForge.Core.Conditions;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 
@@ -10,7 +11,7 @@ namespace LabelForge.App.UI;
 /// </summary>
 public sealed class RecordListEditor : VerticalStackLayout
 {
-    private readonly ConditionDef _def;
+    private readonly Condition _def;
     private readonly List<ConditionRecord> _items;
     private readonly ConditionLibrary _lib;
     private readonly int? _max;
@@ -21,7 +22,7 @@ public sealed class RecordListEditor : VerticalStackLayout
 
     public event Action? Changed;
 
-    public RecordListEditor(ConditionDef def, List<ConditionRecord> items, ConditionLibrary lib, int min, int? max, int depth, string? addLabel = null)
+    public RecordListEditor(Condition def, List<ConditionRecord> items, ConditionLibrary lib, int min, int? max, int depth, string? addLabel = null)
     {
         _def = def; _items = items; _lib = lib; _min = min; _max = max; _depth = depth;
         Spacing = 8;
@@ -121,7 +122,7 @@ public sealed class RecordForm : FlexLayout
             FlexLayout.SetBasis((BindableObject)v, new Microsoft.Maui.Layouts.FlexBasis(1f / cols - 0.001f, true));
     }
 
-    public RecordForm(ConditionDef def, ConditionRecord rec, ConditionLibrary lib, int depth)
+    public RecordForm(Condition def, ConditionRecord rec, ConditionLibrary lib, int depth)
     {
         Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap;
         AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Start;
@@ -160,7 +161,7 @@ public sealed class RecordForm : FlexLayout
         }
     }
 
-    private View NestedList(ConditionDef child, ConditionRecord rec, ConditionField f, ConditionLibrary lib, int depth)
+    private View NestedList(Condition child, ConditionRecord rec, Field f, ConditionLibrary lib, int depth)
     {
         var editor = new RecordListEditor(child, rec.Items(f.Key), lib, f.MinItems, f.MaxItems, depth + 1, $"Add {child.DisplayName.ToLowerInvariant()}");
         editor.Changed += () => Changed?.Invoke();
@@ -172,7 +173,7 @@ public sealed class RecordForm : FlexLayout
         return g;
     }
 
-    private View TextControl(ConditionField f, ConditionRecord rec)
+    private View TextControl(Field f, ConditionRecord rec)
     {
         var isNumber = f.Type == FieldKinds.Number;
         var current = rec.Text(f.Key);
@@ -194,7 +195,7 @@ public sealed class RecordForm : FlexLayout
         {
             var page = Application.Current?.Windows.FirstOrDefault()?.Page;
             if (page is null) return;
-            var shown = f.Options.Select(o => isNumber ? ConditionDef.PrefixedPublic(o.Value, f.Prefix) : o.Value).ToArray();
+            var shown = f.Options.Select(o => isNumber ? ConditionExtensions.Prefixed(o.Value, f.Prefix) : o.Value).ToArray();
             var choice = await page.DisplayActionSheetAsync(f.DisplayLabel, "Cancel", null, shown);
             var i = Array.IndexOf(shown, choice);
             if (i >= 0) entry.Text = f.Options[i].Value;
@@ -206,7 +207,7 @@ public sealed class RecordForm : FlexLayout
     }
 
     /// <summary>Number + unit picker side by side (e.g. 10 [µM ▾], 3 [dpi ▾]). The unit is stored as "{key}_unit".</summary>
-    private View WithUnitPicker(ConditionField f, ConditionRecord rec, View numberBox)
+    private View WithUnitPicker(Field f, ConditionRecord rec, View numberBox)
     {
         var names = f.Units.Select(u => string.IsNullOrEmpty(u.Short) || u.Short == u.Value ? u.Value : $"{u.Short} ({u.Value})").ToList();
         var picker = new Picker { ItemsSource = names, Title = $"{f.DisplayLabel} unit", MinimumWidthRequest = 96 };
@@ -227,7 +228,7 @@ public sealed class RecordForm : FlexLayout
     }
 
     /// <summary>A date picker with a clear button; empty until a date is chosen. Stored as yyyy-MM-dd.</summary>
-    private View DateControl(ConditionField f, ConditionRecord rec)
+    private View DateControl(Field f, ConditionRecord rec)
     {
         var current = rec.Text(f.Key);
         var has = DateTime.TryParseExact(current, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
@@ -255,7 +256,7 @@ public sealed class RecordForm : FlexLayout
         return g;
     }
 
-    private View DropdownControl(ConditionField f, ConditionRecord rec)
+    private View DropdownControl(Field f, ConditionRecord rec)
     {
         var items = f.Options.Select(o => string.IsNullOrEmpty(o.Short) || o.Short == o.Value ? o.Value : $"{o.Value} ({o.Short})").ToList();
         if (f.AllowCustom) items.Add(OtherItem);

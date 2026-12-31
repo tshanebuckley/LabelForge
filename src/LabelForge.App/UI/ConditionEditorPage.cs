@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LabelForge.App.Services;
 using LabelForge.Core.Conditions;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 
@@ -10,7 +11,7 @@ public sealed class ConditionEditorPage : ContentPage
 {
     private readonly ConditionRepository _repo;
     private readonly GitHubLibraryService _github;
-    private readonly ConditionDef _def;
+    private readonly Condition _def;
     private readonly bool _isNew;
 
     private readonly Entry _name = new() { Placeholder = "e.g. Treatment" };
@@ -26,19 +27,19 @@ public sealed class ConditionEditorPage : ContentPage
     private readonly Entry _maxLength = new() { Keyboard = Keyboard.Numeric, Placeholder = "No limit", WidthRequest = 120, HorizontalOptions = LayoutOptions.Start };
     private readonly VerticalStackLayout _optionRows = new() { Spacing = 4 };
     private readonly VerticalStackLayout _defaultsHost = new() { Spacing = 4 };
-    private readonly List<ConditionOption> _options;
+    private readonly List<Choice> _options;
     private readonly HashSet<string> _defaults;
     private readonly Border _errorBox;
     private readonly VerticalStackLayout _errorLines;
 
-    public ConditionEditorPage(ConditionRepository repo, GitHubLibraryService github, ConditionDef def, bool isNew)
+    public ConditionEditorPage(ConditionRepository repo, GitHubLibraryService github, Condition def, bool isNew)
     {
         _repo = repo; _github = github; _def = def; _isNew = isNew;
         Title = isNew ? "New condition" : $"Edit {def.DisplayName}";
         this.Bg(Theme.Background);
         _errorBox = Theme.Notice(error: true, out _errorLines);
 
-        _options = def.Options.Select(o => new ConditionOption(o.Value, o.Short)).ToList();
+        _options = def.Options.Select(o => new Choice(o.Value, o.Short)).ToList();
         _defaults = new HashSet<string>(def.DefaultValues());
 
         _name.Text = def.Name;
@@ -59,7 +60,7 @@ public sealed class ConditionEditorPage : ContentPage
         _allowCustomRow.IsVisible = _inputDropdown.IsChecked;
 
         var addOption = Theme.Tonal("Add value", Theme.Icons.Add);
-        addOption.Clicked += (_, _) => { _options.Add(new ConditionOption("")); RebuildOptions(focusLast: true); };
+        addOption.Clicked += (_, _) => { _options.Add(new Choice("")); RebuildOptions(focusLast: true); };
 
         var save = Theme.FilledButton("Save", Theme.Icons.Save);
         ToolTipProperties.SetText(save, "Save on this phone");
@@ -72,7 +73,7 @@ public sealed class ConditionEditorPage : ContentPage
         all.Clicked += async (_, _) => await Navigation.PushAsync(new JsonSettingsPage($"All settings: {(_name.Text ?? "").Trim()}",
             ConditionStore.Serialize(BuildCurrent()), async json =>
             {
-                ConditionDef c;
+                Condition c;
                 try { c = ConditionStore.Parse(json); }
                 catch (Exception ex) { return "A setting can't be read: " + ex.Message; }
                 var r = _repo.Save(c);
@@ -244,7 +245,7 @@ public sealed class ConditionEditorPage : ContentPage
     }
 
     /// <summary>The condition as the form now has it: the condition itself with the form's values applied.</summary>
-    private ConditionDef BuildCurrent()
+    private Condition BuildCurrent()
     {
         var c = ConditionStore.Parse(ConditionStore.Serialize(_def));
         c.Id = _isNew ? _repo.Store.UniqueId(_name.Text ?? "") : _def.Id;
@@ -256,7 +257,7 @@ public sealed class ConditionEditorPage : ContentPage
         c.Required = _required.IsToggled;
         c.MaxLength = int.TryParse(_maxLength.Text, out var ml) && ml > 0 ? ml : null;
         c.Options = _options.Where(o => !string.IsNullOrWhiteSpace(o.Value))
-                            .Select(o => new ConditionOption(o.Value.Trim(), string.IsNullOrWhiteSpace(o.Short) ? null : o.Short.Trim())).ToList();
+                            .Select(o => new Choice(o.Value.Trim(), string.IsNullOrWhiteSpace(o.Short) ? null : o.Short.Trim())).ToList();
         c.Fields = c.Fields.Where(f => !string.IsNullOrWhiteSpace(f.Key)).ToList();
         var ordered = c.Options.Select(o => o.Value).Where(_defaults.Contains).ToList();
         if (!c.HasFields)

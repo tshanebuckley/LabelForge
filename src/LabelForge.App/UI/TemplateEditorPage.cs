@@ -1,6 +1,7 @@
 using System.Globalization;
 using LabelForge.App.Services;
 using LabelForge.Core.Schema;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 

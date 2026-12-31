@@ -1,6 +1,7 @@
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Schema;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 
@@ -29,10 +30,10 @@ public sealed class DynamicForm : VerticalStackLayout
             if (f.Type == FieldTypes.List)
             {
                 // Legacy list fields get the same row editor as set conditions (no free-text blocks).
-                var def = new ConditionDef
+                var def = new Condition
                 {
                     Id = f.Key, Name = f.DisplayLabel, Kind = ConditionKinds.Set, Input = ConditionInputs.Text,
-                    Options = (f.Options ?? new()).Select(o => new ConditionOption(o)).ToList(),
+                    Options = (f.Options ?? new()).Select(o => new Choice(o)).ToList(),
                     MaxLength = f.MaxLength, Required = f.Required, Description = f.Help,
                 };
                 if (values[f.Key] is not List<string>) values[f.Key] = new List<string>();

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Schema;
 using LabelForge.Core.Text;
+using LabDomain;
 
 namespace LabelForge.Core.Jobs;
 
@@ -102,7 +103,7 @@ public static class JobExpander
         foreach (var f in schema.Fields) baseVars[f.Key] = new VarValue(values[f.Key], f.Format);
 
         // Conditions: singles are fixed values; sets become the outermost axes, in template order.
-        var axes = new List<(string Name, List<VarValue> Values, ConditionDef? Def, List<ConditionRecord>? Records)>();
+        var axes = new List<(string Name, List<VarValue> Values, Condition? Def, List<ConditionRecord>? Records)>();
         var baseLists = new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, VarValue>>>(StringComparer.Ordinal);
         var allData = new List<(string Key, Func<Dictionary<string, VarValue>, string> Value)>();
         foreach (var (key, def, enabled) in conditions)
@@ -315,7 +316,7 @@ public static class JobExpander
         return string.Join("\n", lines);
     }
 
-    private static void ValidateRecord(string key, ConditionDef def, ConditionRecord rec, ConditionLibrary library,
+    private static void ValidateRecord(string key, Condition def, ConditionRecord rec, ConditionLibrary library,
                                        string path, ExpansionResult res, int depth)
     {
         if (depth > 4) return;
@@ -351,10 +352,10 @@ public static class JobExpander
         }
     }
 
-    private static List<(string Key, ConditionDef Def, bool Enabled)> ResolveConditions(
+    private static List<(string Key, Condition Def, bool Enabled)> ResolveConditions(
         LabelSchema schema, FieldValues values, ConditionLibrary library, ExpansionResult res, IReadOnlySet<string> given)
     {
-        var list = new List<(string, ConditionDef, bool)>();
+        var list = new List<(string, Condition, bool)>();
         foreach (var r in schema.Conditions)
         {
             var key = r.EffectiveKey;

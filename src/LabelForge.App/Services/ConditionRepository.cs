@@ -1,4 +1,5 @@
 using LabelForge.Core.Conditions;
+using LabDomain;
 
 namespace LabelForge.App.Services;
 
@@ -60,9 +61,9 @@ public sealed class ConditionRepository
     public ConditionLibrary Library => _library ??= Store.LoadLibrary();
 
     public IReadOnlyList<ConditionStore.Entry> List() => Store.List();
-    public ConditionDef Load(string id) => Store.Load(id);
+    public Condition Load(string id) => Store.Load(id);
 
-    public LabelForge.Core.Schema.SchemaValidationResult Save(ConditionDef c)
+    public LabelForge.Core.Schema.SchemaValidationResult Save(Condition c)
     {
         var r = Store.Save(c);
         if (r.IsValid) Invalidate();
@@ -85,7 +86,7 @@ public sealed class ConditionRepository
         return Store.Save(Packaged(id)).IsValid;
     }
 
-    private static ConditionDef Packaged(string id)
+    private static Condition Packaged(string id)
     {
         using var stream = FileSystem.OpenAppPackageFileAsync($"conditions/{id}.json").GetAwaiter().GetResult();
         using var reader = new StreamReader(stream);

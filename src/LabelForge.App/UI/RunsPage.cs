@@ -1,5 +1,6 @@
 using LabelForge.App.Services;
 using LabelForge.Core.Jobs;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 

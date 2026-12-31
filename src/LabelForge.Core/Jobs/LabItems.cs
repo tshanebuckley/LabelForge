@@ -3,11 +3,6 @@ using LabDomain;
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Schema;
 
-// LabDomain 0.5.0 carries a form vocabulary of its own, so FieldKinds now names two things: this
-// app's, and the shared one. They describe the same idea -- that is the duplication the shared
-// contract exists to end -- but until this app's conditions move onto it, the name here means this
-// app's. Deleting this alias is part of that move, not a tidy-up.
-using FieldKinds = LabelForge.Core.Conditions.FieldKinds;
 
 namespace LabelForge.Core.Jobs;
 
@@ -120,7 +115,7 @@ public static class LabItems
     }
 
     /// <summary>A record for LabelForge's condition: the days it was applied and ended go into its date fields, where it has them.</summary>
-    private static ConditionRecord ToRecord(Exposure x, ConditionDef? def)
+    private static ConditionRecord ToRecord(Exposure x, Condition? def)
     {
         var r = x.Record is null ? new ConditionRecord() : ConditionRecord.FromJson(x.Record);
         void Date(string key, string? when)
@@ -190,7 +185,7 @@ public static class LabItems
         return string.Join("; ", parts);
 
         // Values this phone's condition has no field for (a stain's secondary, with an older condition file).
-        void Unknown(ConditionDef def, ConditionRecord r, string of)
+        void Unknown(Condition def, ConditionRecord r, string of)
         {
             var known = def.Fields.SelectMany(f => new[] { f.Key, f.UnitKey }).ToHashSet();
             var name = def.Fields.Select(f => r.Text(f.Key)).FirstOrDefault(t => t.Length > 0) ?? def.DisplayName;
@@ -200,7 +195,7 @@ public static class LabItems
                 if (library.Find(f.Condition!) is { } child)
                     foreach (var one in r.Items(f.Key)) Unknown(child, one, child.Fields.Any(c => c.Type == FieldKinds.Items) ? "" : of.Length > 0 ? of : Position(def, r));
         }
-        static string Position(ConditionDef def, ConditionRecord r) =>
+        static string Position(Condition def, ConditionRecord r) =>
             def.Fields.FirstOrDefault(f => f.Unique) is { } f ? f.ShortFor(r.Text(f.Key)) : "";
     }
 

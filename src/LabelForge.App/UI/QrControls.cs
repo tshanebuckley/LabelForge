@@ -1,4 +1,5 @@
 using LabelForge.Core.Schema;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 

@@ -1,5 +1,6 @@
 using LabelForge.App.Services;
 using LabelForge.Core.Conditions;
+using LabDomain;
 
 namespace LabelForge.App.UI;
 
@@ -151,7 +152,7 @@ public sealed class ConditionsPage : TabView
     private async Task OpenEditorAsync(string? id)
     {
         var def = id is null
-            ? new ConditionDef { Name = "", Kind = ConditionKinds.Set, Input = ConditionInputs.Dropdown, AllowCustom = true }
+            ? new Condition { Name = "", Kind = ConditionKinds.Set, Input = ConditionInputs.Dropdown, AllowCustom = true }
             : _repo.Load(id);
         await Navigation.PushAsync(new ConditionEditorPage(_repo, _github, def, isNew: id is null));
     }

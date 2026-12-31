@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using LabelForge.Core.Conditions;
 using LabelForge.Core.Jobs;
 using LabelForge.Core.Text;
+using LabDomain;
 
 namespace LabelForge.Core.Schema;
 
@@ -144,7 +145,7 @@ public static partial class SchemaValidator
                     // Without the library, item fields can't be checked: accept any simple name.
                     foreach (var n in TemplateString.PlaceholderNames(line.Text)) lineNames.Add(n);
                 }
-                else if (field is null || field.Type != Conditions.FieldKinds.Items)
+                else if (field is null || field.Type != FieldKinds.Items)
                 {
                     r.Errors.Add($"Line {i + 1}: forEach '{fe}' must name a list field of the condition '{cref.Ref}'.");
                     continue;

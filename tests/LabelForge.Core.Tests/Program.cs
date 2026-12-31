@@ -4,6 +4,7 @@ using LabelForge.Core.Jobs;
 using LabelForge.Core.Layout;
 using LabelForge.Core.Schema;
 using LabelForge.Core.Text;
+using LabDomain;
 
 var today = new DateTime(2026, 12, 13);
 var measurer = new ApproxMeasurer();
