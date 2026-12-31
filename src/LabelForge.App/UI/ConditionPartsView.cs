@@ -75,7 +75,7 @@ public sealed class ConditionPartsView : VerticalStackLayout
                 rows.Add(Theme.Field(f.Type == FieldKinds.Dropdown ? "Choices" : "Suggestions",
                     Entry(string.Join(", ", f.Options.Select(o => o.Short is { Length: > 0 } s ? $"{o.Value}={s}" : o.Value)), "Red, Green=Grn",
                         v => f.Options = v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                            .Select(x => x.Split('=', 2) is [var val, var sh] ? new Choice(val.Trim(), sh.Trim()) : new Choice(x)).ToList()),
+                            .Select(x => x.Split('=', 2) is [var val, var sh] ? new Choice { Value = val.Trim(), Short = sh.Trim() } : new Choice { Value = x }).ToList()),
                     "Separated by commas; value=short for a short form.", out _));
                 if (f.Type == FieldKinds.Dropdown)
                 {
@@ -88,7 +88,7 @@ public sealed class ConditionPartsView : VerticalStackLayout
                 rows.Add(Pair(Theme.Field("Before the number", Entry(f.Prefix ?? "", "e.g. 1:", v => f.Prefix = Null(v)), "On the label and in the QR code.", out _),
                               Theme.Field("Units", Entry(string.Join(", ", f.Units.Select(o => o.Short is { Length: > 0 } s ? $"{o.Value}={s}" : o.Value)), "days post infection=dpi",
                                   v => f.Units = v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                                      .Select(x => x.Split('=', 2) is [var val, var sh] ? new Choice(val.Trim(), sh.Trim()) : new Choice(x)).ToList()),
+                                      .Select(x => x.Split('=', 2) is [var val, var sh] ? new Choice { Value = val.Trim(), Short = sh.Trim() } : new Choice { Value = x }).ToList()),
                                   "Optional; unit=short. The first is the default.", out _)));
                 break;
             case FieldKinds.Date:
@@ -101,7 +101,7 @@ public sealed class ConditionPartsView : VerticalStackLayout
                 rows.Add(others.Count > 0
                     ? Theme.Field("A list of", pick, "Another module with parts, e.g. a section holds stains.", out _)
                     : Theme.Secondary("Make the module it holds first (a condition with parts, e.g. Stain)."));
-                rows.Add(Pair(Theme.Field("At least", Number(f.MinItems == 0 ? null : f.MinItems, v => f.MinItems = v ?? 0), null, out _),
+                rows.Add(Pair(Theme.Field("At least", Number(f.MinItems == 0 ? null : (int)f.MinItems, v => f.MinItems = (uint)(v ?? 0)), null, out _),
                               Theme.Field("At most", Number(f.MaxItems, v => f.MaxItems = v), null, out _)));
                 break;
         }

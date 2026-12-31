@@ -33,7 +33,7 @@ public sealed class DynamicForm : VerticalStackLayout
                 var def = new Condition
                 {
                     Id = f.Key, Name = f.DisplayLabel, Kind = ConditionKinds.Set, Input = ConditionInputs.Text,
-                    Options = (f.Options ?? new()).Select(o => new Choice(o)).ToList(),
+                    Options = (f.Options ?? new()).Select(o => new Choice { Value = o }).ToList(),
                     MaxLength = f.MaxLength, Required = f.Required, Description = f.Help,
                 };
                 if (values[f.Key] is not List<string>) values[f.Key] = new List<string>();

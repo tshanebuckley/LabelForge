@@ -5,6 +5,7 @@ using LabelForge.Core.Schema;
 using Microsoft.Maui.ApplicationModel.DataTransfer;
 using ZXing.Net.Maui;
 using ZXing.Net.Maui.Controls;
+using LabelForge.Core.Conditions;
 
 namespace LabelForge.App.UI;
 
